@@ -1,0 +1,253 @@
+/* ============================================================
+   SESIFY CMS design tokens — SSOT: kova-admin/src/index.css
+   Light/dark memakai mekanisme class `.dark` + accent switcher
+   `:root[data-accent]`. Lapisan alias lama (`--bg`, `--fg`, dst.)
+   dipetakan ke token kova agar halaman tahap 2 belum rusak.
+   ============================================================ */
+
+@theme {
+  --font-display: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
+
+  /* Light neutrals */
+  --color-canvas: #f7f9fb;
+  --color-surface: #ffffff;
+  --color-subtle: #f1f4f8;
+  --color-hairline: #e8ecef;
+  --color-inkPrimary: #111318;
+  --color-inkSecondary: #6b7280;
+  --color-inkMuted: #9ca3af;
+
+  /* Dark neutrals */
+  --color-darkCanvas: #0b0d11;
+  --color-darkCard: #13161d;
+  --color-darkSubtle: #1a1e27;
+  --color-darkHairline: #232834;
+  --color-darkInk: #f3f5f8;
+  --color-darkSecondary: #94a0b4;
+
+  /* Brand, semantic & card tints */
+  --color-limeAccent: #e4e64a;
+  --color-tealAccent: #2ec4be;
+  --color-softMint: #a4e5e0;
+  --color-periwinkle: #b6c7fa;
+  --color-promoLight: #eef3fe;
+  --color-promoDark: #1b2135;
+  --color-promoBorder: #dce6fb;
+  --color-promoBorderDark: #2a3352;
+  --color-sageCard: #d3e9da;
+  --color-sageDark: #163029;
+  --color-sageInk: #17281f;
+  --color-sageInkDark: #a7f3d0;
+  --color-sageSubtle: #4a6656;
+  --color-authVoid: #0b0e14;
+  --color-danger: #ef4444;
+
+  /* Elevation shadows */
+  --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.03);
+  --shadow-cardDark: 0 4px 20px rgba(0, 0, 0, 0.28);
+  --shadow-drawer: 0 24px 60px rgba(15, 23, 42, 0.16);
+  --shadow-popover: 0 14px 36px rgba(15, 23, 42, 0.14);
+}
+
+:root {
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+
+  /* ---------- Compatibility aliases → kova tokens (light) ---------- */
+  --bg: var(--color-canvas);
+  --elevated: var(--color-surface);
+  --shell-from: var(--color-surface);
+  --shell-to: var(--color-canvas);
+  --shell-bg: linear-gradient(180deg, var(--shell-from), var(--shell-to));
+  --fg: var(--color-inkPrimary);
+  --muted-fg: var(--color-inkSecondary);
+  --hairline-c: #e8ecef;
+  --hairline-soft: var(--color-subtle);
+  --control-bg: var(--color-subtle);
+  --control-border: var(--hairline-c);
+  --primary: var(--color-inkPrimary);
+  --primary-hover: #252a33;
+  --accent: var(--color-limeAccent);
+  --accent-soft: color-mix(in oklab, var(--color-limeAccent) 22%, transparent);
+  --accent-soft-strong: color-mix(in oklab, var(--color-limeAccent) 34%, transparent);
+  --on-accent: var(--color-inkPrimary);
+  --inverse-bg: var(--color-inkPrimary);
+  --on-inverse: var(--color-surface);
+  --on-primary: var(--color-surface);
+
+  --status-ok-bg: var(--color-sageCard);
+  --status-ok-fg: var(--color-sageInk);
+  --status-warn-bg: color-mix(in oklab, var(--color-limeAccent) 30%, transparent);
+  --status-warn-fg: var(--color-inkPrimary);
+  --status-info-bg: var(--color-promoLight);
+  --status-info-fg: #4f46e5;
+  --status-danger-bg: #fef2f2;
+  --status-danger-fg: var(--color-danger);
+  --status-neutral-bg: var(--color-subtle);
+  --status-neutral-fg: var(--color-inkSecondary);
+
+  --chart-1: var(--color-tealAccent);
+  --chart-2: var(--color-limeAccent);
+  --chart-3: var(--color-periwinkle);
+  --chart-4: var(--color-inkPrimary);
+  --chart-grid: #e8ecef;
+  --chart-axis: var(--color-inkSecondary);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+
+  --rail-from: var(--color-surface);
+  --rail-to: var(--color-surface);
+  --rail-fg: var(--color-inkPrimary);
+  --rail-muted: var(--color-inkSecondary);
+  --rail-hover-bg: var(--color-subtle);
+  --rail-active-bg: var(--color-inkPrimary);
+  --rail-active-fg: var(--color-surface);
+  --rail-icon-active-bg: transparent;
+  --rail-panel-bg: var(--color-subtle);
+  --rail-panel-ring: color-mix(in oklab, var(--color-inkPrimary) 6%, transparent);
+  --rail-hairline: #e8ecef;
+  --rail-sheen: none;
+
+  --auth-panel-from: var(--color-authVoid);
+  --auth-panel-to: var(--color-authVoid);
+  --auth-panel-fg: #ffffff;
+  --auth-panel-muted: rgb(255 255 255 / 0.6);
+  --auth-panel-hairline: rgb(255 255 255 / 0.1);
+
+  --card-radius: 24px;
+  --control-radius: 14px;
+  --pill-radius: 9999px;
+  --bezel-pad: 0px;
+  --bezel-radius: 24px;
+
+  --shadow-ambient: var(--shadow-card);
+  --shadow-ambient-strong: var(--shadow-drawer);
+  --shadow-inset-hi: inset 0 1px 0 rgb(255 255 255 / 0.7);
+
+  --focus-ring-color: color-mix(in oklab, var(--color-tealAccent) 30%, transparent);
+  --focus-ring: 0 0 0 3px var(--focus-ring-color);
+  --ease-out-soft: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-in-out-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-soft: var(--ease-out-soft);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 420ms;
+  --dur-spring: 320ms;
+
+  --grain-opacity: 0.03;
+  --rhythm-line: rgb(17 19 24 / 0.06);
+  --mesh-line: rgb(17 19 24 / 0.04);
+  --crystal-line: color-mix(in oklab, var(--color-tealAccent) 22%, transparent);
+  --crystal-fill: color-mix(in oklab, var(--color-tealAccent) 10%, transparent);
+  --refraction: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.14) 30%,
+    color-mix(in oklab, var(--color-limeAccent) 18%, transparent) 47%,
+    color-mix(in oklab, var(--color-tealAccent) 14%, transparent) 63%,
+    transparent 86%
+  );
+}
+
+:root[data-accent="mint"] {
+  --color-limeAccent: #5eead4;
+}
+:root[data-accent="sky"] {
+  --color-limeAccent: #7dd3fc;
+}
+:root[data-accent="lavender"] {
+  --color-limeAccent: #c4b5fd;
+}
+:root[data-accent="peach"] {
+  --color-limeAccent: #fdba74;
+}
+:root[data-accent="rose"] {
+  --color-limeAccent: #fda4af;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* ---------- Compatibility aliases → kova tokens (dark) ---------- */
+  --bg: var(--color-darkCanvas);
+  --elevated: var(--color-darkCard);
+  --shell-from: var(--color-darkCard);
+  --shell-to: var(--color-darkCanvas);
+  --shell-bg: linear-gradient(180deg, var(--shell-from), var(--shell-to));
+  --fg: var(--color-darkInk);
+  --muted-fg: var(--color-darkSecondary);
+  --hairline-c: var(--color-darkHairline);
+  --hairline-soft: var(--color-darkSubtle);
+  --control-bg: var(--color-darkSubtle);
+  --control-border: var(--color-darkHairline);
+  --primary: var(--color-limeAccent);
+  --primary-hover: color-mix(in oklab, var(--color-limeAccent) 85%, white);
+  --accent: var(--color-limeAccent);
+  --accent-soft: color-mix(in oklab, var(--color-limeAccent) 16%, transparent);
+  --accent-soft-strong: color-mix(in oklab, var(--color-limeAccent) 26%, transparent);
+  --on-accent: var(--color-inkPrimary);
+  --inverse-bg: var(--color-darkInk);
+  --on-inverse: var(--color-inkPrimary);
+  --on-primary: var(--color-inkPrimary);
+
+  --status-ok-bg: var(--color-sageDark);
+  --status-ok-fg: var(--color-sageInkDark);
+  --status-warn-bg: color-mix(in oklab, var(--color-limeAccent) 16%, transparent);
+  --status-warn-fg: var(--color-limeAccent);
+  --status-info-bg: var(--color-promoDark);
+  --status-info-fg: var(--color-periwinkle);
+  --status-danger-bg: rgb(69 10 10 / 0.4);
+  --status-danger-fg: #f87171;
+  --status-neutral-bg: var(--color-darkSubtle);
+  --status-neutral-fg: var(--color-darkSecondary);
+
+  --chart-1: var(--color-tealAccent);
+  --chart-2: var(--color-limeAccent);
+  --chart-3: var(--color-periwinkle);
+  --chart-4: var(--color-softMint);
+  --chart-grid: var(--color-darkHairline);
+  --chart-axis: var(--color-darkSecondary);
+
+  --rail-from: var(--color-darkCard);
+  --rail-to: var(--color-darkCard);
+  --rail-fg: var(--color-darkInk);
+  --rail-muted: var(--color-darkSecondary);
+  --rail-hover-bg: var(--color-darkSubtle);
+  --rail-active-bg: var(--color-limeAccent);
+  --rail-active-fg: var(--color-inkPrimary);
+  --rail-icon-active-bg: color-mix(in oklab, var(--color-inkPrimary) 12%, transparent);
+  --rail-panel-bg: var(--color-darkSubtle);
+  --rail-panel-ring: var(--color-darkHairline);
+  --rail-hairline: var(--color-darkHairline);
+  --rail-sheen: none;
+
+  --auth-panel-from: var(--color-authVoid);
+  --auth-panel-to: var(--color-authVoid);
+  --auth-panel-fg: var(--color-darkInk);
+  --auth-panel-muted: var(--color-darkSecondary);
+  --auth-panel-hairline: rgb(255 255 255 / 0.1);
+
+  --shadow-ambient: 0 4px 20px rgba(0, 0, 0, 0.28);
+  --shadow-ambient-strong: var(--shadow-drawer);
+  --shadow-inset-hi: inset 0 1px 0 rgb(255 255 255 / 0.04);
+
+  --focus-ring-color: color-mix(in oklab, var(--color-tealAccent) 34%, transparent);
+  --focus-ring: 0 0 0 3px var(--focus-ring-color);
+
+  --grain-opacity: 0.06;
+  --rhythm-line: rgb(255 255 255 / 0.045);
+  --mesh-line: rgb(255 255 255 / 0.035);
+  --crystal-line: color-mix(in oklab, var(--color-tealAccent) 28%, transparent);
+  --crystal-fill: color-mix(in oklab, var(--color-tealAccent) 10%, transparent);
+  --refraction: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.1) 30%,
+    color-mix(in oklab, var(--color-limeAccent) 14%, transparent) 47%,
+    color-mix(in oklab, var(--color-tealAccent) 12%, transparent) 63%,
+    transparent 86%
+  );
+}

@@ -1,0 +1,119 @@
+import type { AxiosInstance, InternalAxiosRequestConfig } from "axios";
+import axios from "axios";
+import { USE_MOCK } from "@/mock/adapter";
+
+export const API_URL =
+  (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3110";
+
+const ACCESS_KEY = "sesify.access_token";
+const REFRESH_KEY = "sesify.refresh_token";
+
+export function getAccessToken(): string | null {
+  return localStorage.getItem(ACCESS_KEY);
+}
+
+export function getRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_KEY);
+}
+
+export function setTokens(access: string, refresh: string): void {
+  localStorage.setItem(ACCESS_KEY, access);
+  localStorage.setItem(REFRESH_KEY, refresh);
+}
+
+export function clearTokens(): void {
+  localStorage.removeItem(ACCESS_KEY);
+  localStorage.removeItem(REFRESH_KEY);
+}
+
+function attachAuth(client: AxiosInstance): void {
+  client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+    const token = getAccessToken();
+    if (token) config.headers.set("Authorization", `Bearer ${token}`);
+    return config;
+  });
+}
+
+// Mock bersifat OPT-IN dan dimuat lewat import() dinamis.
+// Import statis membuat bundler ikut membawa seluruh modul mock ke produksi
+// (terbukti: bundle produksi memuat "mock.local" dan "sesify.mock.session").
+// Client dibuat sinkron dengan adapter default; adapter mock dipasang belakangan
+// bila USE_MOCK=true. Tanpa mock, tidak ada satu byte pun modul mock di bundle.
+export const api: AxiosInstance = axios.create({
+  baseURL: API_URL,
+  timeout: 30_000,
+  headers: { "Content-Type": "application/json" },
+});
+
+export const publicApi: AxiosInstance = axios.create({
+  baseURL: API_URL,
+  timeout: 30_000,
+  headers: { "Content-Type": "application/json" },
+});
+
+if (USE_MOCK) {
+  void (async () => {
+    const adapter = await (await import("@/mock/adapter")).mockAdapter;
+    api.defaults.adapter = adapter;
+    publicApi.defaults.adapter = adapter;
+  })();
+}
+
+attachAuth(api);
+
+// API membungkus respons {success, code, data}. Buka envelope sekali di sini
+// supaya semua halaman menerima payload mentah (array/objek data).
+api.interceptors.response.use((res) => {
+  const body = res.data as { data?: unknown } | null | undefined;
+  if (body && typeof body === "object" && "data" in body) {
+    res.data = (body as { data: unknown }).data;
+  }
+  return res;
+});
+
+let refreshing: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshing) {
+    refreshing = (async () => {
+      const refresh = getRefreshToken();
+      if (!refresh) return null;
+      try {
+        const res = await publicApi.post("/api/public/v1/auth/refresh", { refresh_token: refresh });
+        const pair = (
+          res.data as { data?: { access_token?: string; refresh_token?: string } } | null
+        )?.data;
+        const access = pair?.access_token;
+        const nextRefresh = pair?.refresh_token;
+        if (access) {
+          setTokens(access, nextRefresh ?? refresh);
+          return access;
+        }
+        return null;
+      } catch {
+        clearTokens();
+        return null;
+      } finally {
+        refreshing = null;
+      }
+    })();
+  }
+  return refreshing;
+}
+
+api.interceptors.response.use(
+  (res) => res,
+  async (error) => {
+    const original = error?.config;
+    if (error?.response?.status === 401 && original && !original._retry) {
+      original._retry = true;
+      const next = await refreshAccessToken();
+      if (next) {
+        original.headers = original.headers ?? {};
+        original.headers.Authorization = `Bearer ${next}`;
+        return api(original);
+      }
+    }
+    return Promise.reject(error);
+  },
+);

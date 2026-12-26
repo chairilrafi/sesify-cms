@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SESIFY — Dashboard</title>
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("sesify.theme");
+          var mode = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
+          var resolved =
+            mode === "system"
+              ? window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light"
+              : mode;
+          if (resolved === "dark") document.documentElement.classList.add("dark");
+          document.documentElement.setAttribute("data-theme", resolved);
+          document.documentElement.style.colorScheme = resolved;
+          var accent = localStorage.getItem("sesify.accent");
+          if (accent && accent !== "lime") {
+            document.documentElement.dataset.accent = accent;
+          }
+        } catch (e) {
+          /* no-op: fallback ke prefers-color-scheme via CSS */
+        }
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen bg-canvas dark:bg-darkCanvas text-inkPrimary dark:text-darkInk">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,203 @@
+import type { LinkProps } from "@tanstack/react-router";
+import type * as React from "react";
+import type { Role } from "@/lib/auth";
+import {
+  IconBook,
+  IconBuilding,
+  IconCalendar,
+  IconCard,
+  IconClock,
+  IconGlobe,
+  IconHelpCircle,
+  IconHistory,
+  IconImage,
+  IconLayers,
+  IconLink,
+  IconOverview,
+  IconPackage,
+  IconPalette,
+  IconScan,
+  IconSettings,
+  IconShield,
+  IconSliders,
+  IconTag,
+  IconTenants,
+  IconTicket,
+  IconUsers,
+  IconWallet,
+} from "@/shared/icons";
+
+export interface NavChildItem {
+  to: string;
+  label: string;
+  icon?: React.ReactNode;
+  search?: Record<string, string>;
+}
+
+export interface NavItem {
+  to: string;
+  label: string;
+  icon: React.ReactNode;
+  search?: Record<string, string>;
+  children?: NavChildItem[];
+}
+
+export interface NavGroup {
+  label?: string;
+  items: NavItem[];
+}
+
+/** Satu sumber kebenaran navigasi — dipakai sidebar dan breadcrumb topbar. */
+export const NAV: Record<Role, NavGroup[]> = {
+  superadmin: [
+    {
+      items: [
+        { to: "/console/overview", label: "Home", icon: <IconOverview /> },
+        { to: "/console/tenants", label: "Tenants", icon: <IconTenants /> },
+        { to: "/console/bookings", label: "Booking", icon: <IconTicket /> },
+        { to: "/console/payouts", label: "Payout", icon: <IconWallet /> },
+        { to: "/console/domains", label: "Domain", icon: <IconGlobe /> },
+        { to: "/console/users", label: "Users", icon: <IconUsers /> },
+        { to: "/console/audit", label: "Audit", icon: <IconHistory /> },
+        { to: "/console/settings", label: "Pengaturan", icon: <IconSettings /> },
+      ],
+    },
+  ],
+  owner: [
+    {
+      items: [
+        { to: "/overview", label: "Home", icon: <IconOverview /> },
+        { to: "/calendar", label: "Kalender", icon: <IconCalendar /> },
+        { to: "/bookings", label: "Booking", icon: <IconTicket /> },
+        { to: "/sites", label: "Cabang", icon: <IconBuilding /> },
+      ],
+    },
+    {
+      label: "Katalog",
+      items: [
+        { to: "/resources", label: "Resources", icon: <IconSliders /> },
+        { to: "/addons", label: "Add-ons", icon: <IconLayers /> },
+        { to: "/facilities", label: "Fasilitas", icon: <IconLayers /> },
+        { to: "/instructors", label: "Instruktur", icon: <IconUsers /> },
+        {
+          to: "/content",
+          label: "Kelas",
+          icon: <IconClock />,
+          search: { section: "kelas" },
+        },
+      ],
+    },
+    {
+      label: "Website",
+      items: [
+        {
+          to: "/content",
+          label: "Website Booking",
+          icon: <IconPalette />,
+          children: [
+            {
+              to: "/content",
+              label: "Tampilan & Hero",
+              icon: <IconPalette size={14} />,
+              search: { section: "tema" },
+            },
+            {
+              to: "/content",
+              label: "Galeri",
+              icon: <IconImage size={14} />,
+              search: { section: "galeri" },
+            },
+            {
+              to: "/content",
+              label: "FAQ",
+              icon: <IconHelpCircle size={14} />,
+              search: { section: "faq" },
+            },
+            {
+              to: "/content",
+              label: "SEO",
+              icon: <IconGlobe size={14} />,
+              search: { section: "seo" },
+            },
+          ],
+        },
+        { to: "/domains", label: "Domains", icon: <IconLink /> },
+        {
+          to: "/content",
+          label: "Kebijakan",
+          icon: <IconShield />,
+          search: { section: "kebijakan" },
+        },
+        {
+          to: "/content",
+          label: "Panduan pemula",
+          icon: <IconBook />,
+          search: { section: "panduan_pemula" },
+        },
+      ],
+    },
+    {
+      label: "Penjualan",
+      items: [
+        { to: "/promos", label: "Promo", icon: <IconTag /> },
+        { to: "/packages", label: "Paket", icon: <IconPackage /> },
+        { to: "/payment", label: "Pembayaran", icon: <IconCard /> },
+      ],
+    },
+    {
+      label: "Tim & Pengaturan",
+      items: [
+        { to: "/users", label: "Users", icon: <IconUsers /> },
+        { to: "/settings", label: "Pengaturan", icon: <IconSettings /> },
+      ],
+    },
+  ],
+  staff: [
+    {
+      items: [
+        { to: "/staff/today", label: "Home", icon: <IconOverview /> },
+        { to: "/staff/calendar", label: "Kalender", icon: <IconCalendar /> },
+        { to: "/staff/checkin", label: "Check-in", icon: <IconScan /> },
+      ],
+    },
+  ],
+};
+
+export interface Crumb {
+  label: string;
+  to?: LinkProps["to"];
+}
+
+/**
+ * Breadcrumb dari pathname, memakai label nav agar konsisten dengan sidebar.
+ * Segmen area (`console`/`staff`) sengaja tidak ditampilkan karena konstan di
+ * setiap halaman dan hanya menambah kebisingan. Path owner ada di root level,
+ * jadi bisa hanya satu segmen.
+ */
+export function crumbsFor(pathname: string, role: Role, siteName?: string): Crumb[] {
+  const segments = pathname.split("/").filter(Boolean);
+  if (!segments.length) return [];
+
+  const path = `/${segments.join("/")}`;
+  const items = (NAV[role] ?? []).flatMap((g) => g.items.map((it) => ({ ...it, group: g.label })));
+  // Cocokkan path persis, atau path induk (mis. /bookings/<id> → /bookings).
+  const match =
+    items.find((it) => it.to === path) ?? items.find((it) => path.startsWith(`${it.to}/`));
+  if (!match) return [];
+
+  const crumbs: Crumb[] = [];
+  if (match.group && match.group !== match.label) crumbs.push({ label: match.group });
+  crumbs.push({ label: match.label, to: match.to as LinkProps["to"] });
+  // Halaman detail: tambahkan segmen id agar pengguna tahu posisinya.
+  const extra = segments.slice(match.to.split("/").filter(Boolean).length);
+  const last = extra[extra.length - 1];
+  if (last === "new") {
+    crumbs.push({ label: "Create" });
+  } else if (last === "edit") {
+    // Nama entitas diambil dari data list; sementara memuat, pakai id pendek.
+    crumbs.push({ label: siteName || extra[0].slice(0, 8) }, { label: "Edit" });
+  } else if (extra.length) {
+    crumbs.push({ label: extra[0].slice(0, 8) });
+  }
+  return crumbs;
+}
