@@ -19,6 +19,7 @@ import ConsoleDomainsPage from "@/app/ConsoleDomainsPage";
 import ConsoleOverviewPage from "@/app/ConsoleOverviewPage";
 import ConsolePayoutsPage from "@/app/ConsolePayoutsPage";
 import ConsoleSettingsPage from "@/app/ConsoleSettingsPage";
+import ConsoleTemplatesPage from "@/app/ConsoleTemplatesPage";
 import ConsoleTenantsPage from "@/app/ConsoleTenantsPage";
 import ConsoleUsersPage from "@/app/ConsoleUsersPage";
 import ContentThemePage from "@/app/ContentThemePage";
@@ -205,6 +206,7 @@ const consoleDomainsRoute = consoleLeaf("/console/domains", ConsoleDomainsPage);
 const consolePayoutsRoute = consoleLeaf("/console/payouts", ConsolePayoutsPage);
 const consoleAuditRoute = consoleLeaf("/console/audit", ConsoleAuditPage);
 const consoleSettingsRoute = consoleLeaf("/console/settings", ConsoleSettingsPage);
+const consoleTemplatesRoute = consoleLeaf("/console/templates", ConsoleTemplatesPage);
 
 const overviewRoute = tenantLeaf("/overview", OwnerOverviewPage);
 const onboardingRoute = tenantLeaf("/onboarding", OnboardingPage);
@@ -259,6 +261,7 @@ const routeTree = rootRoute.addChildren([
       consolePayoutsRoute,
       consoleAuditRoute,
       consoleSettingsRoute,
+      consoleTemplatesRoute,
     ]),
     tenantRoute.addChildren([
       overviewRoute,

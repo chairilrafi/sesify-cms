@@ -18,10 +18,24 @@ Editor konten landing per section + tema tenant. Owner.
 | GET | `/api/tenant/v1/theme` | tema (`?site_id=`) |
 | PUT | `/api/tenant/v1/theme` | ubah tema |
 | GET | `/api/tenant/v1/content` | semua section (`?site_id=`) |
+| GET | `/api/tenant/v1/templates` | katalog template + `allowed` per plan tenant (`{ items, total }`) |
 | PUT | `/api/tenant/v1/content` | ubah satu section (`{ section, data, enabled }`) |
 | GET | `/api/tenant/v1/sites` | pilihan site |
 
 ## Tema & preset
+
+- Picker template membaca katalog dari `GET /api/tenant/v1/templates` (service
+  `listTenantTemplates()`). `title`, `description`, `thumbnail_url`, urutan,
+  `plans`, `is_active`, dan `allowed` datang dari API; `TEMPLATE_PRESET` lokal
+  hanya untuk warna/font preview + label fallback (dipakai juga bila katalog
+  gagal dimuat).
+- Thumbnail kartu memakai `<img src={item.thumbnail_url}>`, fallback ke
+  `TemplateMiniHero` (preset) bila URL kosong/gagal dimuat.
+- `allowed=false` → kartu terkunci (`disabled`, `aria-disabled`, grayscale +
+  overlay "Tersedia di paket {Basic, Pro, …}"); tidak memanggil `onTemplate`.
+  Template terpasang tetap "Dipakai" dan bisa dipertahankan (grandfather).
+- `PUT /api/tenant/v1/theme` gagal 403 → banner + toast "Template tidak
+  tersedia untuk paket Anda." lalu katalog di-invalidate.
 
 - Theme: `{ template_id, primary_color, font, logo_url }`.
 - `template_id` registry (8 nilai valid, sinkron `sesify-api`): `sporty | clinical | wellness | athletic | daun-raga | korta | teduh | apex`.
@@ -62,6 +76,7 @@ Section tanpa `site_id` berlaku sebagai default tenant; penulisan dengan `site_i
 
 ## Changelog
 
+- 2026-12-27: picker template dari katalog API `GET /api/tenant/v1/templates` (judul, deskripsi, thumbnail, urutan, `allowed`); lock plan (`allowed=false` terkunci + badge paket); pesan 403 `PUT /theme`.
 - 2026-12-26: registry 8 `template_id` + 5 preset tema V2 (`athletic`, `daun-raga`, `korta`, `teduh`, `apex`), font baru `Outfit`/`Space Grotesk`/`Barlow Condensed`/`JetBrains Mono`, editor konten kanonis V2 (hero `highlight_text`/`secondary_cta_text`/`badges`/`marquee`, fasilitas `category_tag`/`image`/`specs`, kelas `category`/`unit_label`/`capacity_label`/`linked_schedule_category`/`image`, instruktur `credential`/`branch_slug`/`linked_category`/`highlight_stat`/`rating`/`cta_text`) dan preservasi field seed V2 (`metrics`, `live_badge`, `live_summary`, `meta`, `intake`, `category_badge`, `stat_badge`, `tenure`).
 - 2026-12-22: sinkron font & preset template (`sporty`/`wellness`/`clinical`), tambah field opsional (`hero.eyebrow`/`cta_text`/`wa_label`, `harga.*`, `seo.vertical`), longgarkan validasi, tambah tab `Section Lanjutan` untuk `instruktur`, `kelas`, `testimoni`, `kebijakan`, `panduan_pemula` beserta toggle `enabled`.
 - 2026-09-19: dokumentasi modul.

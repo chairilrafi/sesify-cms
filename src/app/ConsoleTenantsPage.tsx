@@ -19,6 +19,7 @@ interface Tenant {
   name: string;
   vertical: string;
   status: "trial" | "active" | "suspended";
+  plan?: string;
   template_id?: string;
   site_count?: number;
   resource_count?: number;
@@ -35,6 +36,16 @@ const STATUS_LABEL: Record<Tenant["status"], string> = {
   trial: "Trial",
   suspended: "Suspended",
 };
+
+const PLAN_LABEL: Record<string, string> = {
+  trial: "Trial",
+  basic: "Basic",
+  pro: "Pro",
+  business: "Business",
+  enterprise: "Enterprise",
+};
+
+const PLAN_OPTIONS = Object.entries(PLAN_LABEL).map(([value, label]) => ({ value, label }));
 
 const VERTICAL_LABEL: Record<string, string> = {
   padel: "Padel",
@@ -112,7 +123,12 @@ export default function ConsoleTenantsPage() {
   });
 
   const [editing, setEditing] = React.useState<Tenant | null>(null);
-  const [editForm, setEditForm] = React.useState({ name: "", vertical: "padel", status: "trial" });
+  const [editForm, setEditForm] = React.useState({
+    name: "",
+    vertical: "padel",
+    status: "trial",
+    plan: "trial",
+  });
 
   const saveEdit = useMutation({
     mutationFn: async () => {
@@ -121,6 +137,7 @@ export default function ConsoleTenantsPage() {
         name: editForm.name.trim(),
         vertical: editForm.vertical,
         status: editForm.status,
+        plan: editForm.plan,
       });
     },
     onSuccess: () => {
@@ -168,6 +185,15 @@ export default function ConsoleTenantsPage() {
                 header: "Resources",
                 align: "right",
                 cell: (t) => t.resource_count ?? "—",
+              },
+              {
+                key: "plan",
+                header: "Paket",
+                cell: (t) => (
+                  <Badge tone="info" dot={false}>
+                    {PLAN_LABEL[t.plan ?? "trial"] ?? t.plan}
+                  </Badge>
+                ),
               },
               {
                 key: "status",
@@ -229,6 +255,7 @@ export default function ConsoleTenantsPage() {
                     name: t.name,
                     vertical: t.vertical,
                     status: t.status,
+                    plan: t.plan ?? "trial",
                   });
                 },
               },
@@ -359,6 +386,14 @@ export default function ConsoleTenantsPage() {
                 { value: "pilates", label: "Pilates" },
                 { value: "other", label: "Lainnya" },
               ]}
+            />
+          </Field>
+          <Field label="Paket" hint="Menentukan template yang boleh dipakai tenant.">
+            <Select
+              className="w-full"
+              value={editForm.plan}
+              onChange={(v) => setEditForm({ ...editForm, plan: v })}
+              options={PLAN_OPTIONS}
             />
           </Field>
           <Field label="Status">

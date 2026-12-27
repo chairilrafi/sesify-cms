@@ -8,6 +8,7 @@ import {
   IconCard,
   IconClock,
   IconGlobe,
+  IconGrid,
   IconHelpCircle,
   IconHistory,
   IconImage,
@@ -54,6 +55,7 @@ export const NAV: Record<Role, NavGroup[]> = {
       items: [
         { to: "/console/overview", label: "Home", icon: <IconOverview /> },
         { to: "/console/tenants", label: "Tenants", icon: <IconTenants /> },
+        { to: "/console/templates", label: "Template", icon: <IconGrid /> },
         { to: "/console/bookings", label: "Booking", icon: <IconTicket /> },
         { to: "/console/payouts", label: "Payout", icon: <IconWallet /> },
         { to: "/console/domains", label: "Domain", icon: <IconGlobe /> },

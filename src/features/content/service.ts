@@ -382,3 +382,21 @@ export {
   emptySeo,
   emptyTestimoni,
 };
+
+export interface TenantTemplate {
+  id: string;
+  title: string;
+  description: string;
+  thumbnail_url: string;
+  plans: string[];
+  sort_order: number;
+  is_active: boolean;
+  allowed: boolean;
+}
+
+/** Katalog template untuk tenant (urutan + `allowed` dari API). */
+export async function listTenantTemplates(): Promise<TenantTemplate[]> {
+  const res = await api.get("/api/tenant/v1/templates");
+  const data = res.data as { items?: TenantTemplate[] } | TenantTemplate[] | null;
+  return Array.isArray(data) ? data : (data?.items ?? []);
+}

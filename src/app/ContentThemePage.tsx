@@ -28,8 +28,10 @@ import {
   apiErrorMessage,
   fetchContentTheme,
   fetchTenantSlug,
+  listTenantTemplates,
   saveSingleSection,
   saveThemeOnly,
+  type TenantTemplate,
 } from "@/features/content/service";
 import { WebsiteReadinessCard } from "@/features/content/WebsiteReadiness";
 import { formatIDR } from "@/lib/format";
@@ -37,7 +39,6 @@ import { publicSectionUrl, publicSiteUrl } from "@/lib/public-site";
 import { Banner } from "@/shared/Banner";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { Dialog } from "@/shared/Dialog";
 import { FilterDropdown } from "@/shared/FilterDropdown";
 import { ImageField, ImageListField } from "@/shared/ImageDropzone";
 import { Field, Input, Select, Textarea } from "@/shared/Input";
@@ -52,12 +53,14 @@ import {
   IconLayers,
   IconPalette,
   IconPlus,
+  IconShield,
   IconTrash,
 } from "@/shared/icons";
 import { LogoMark } from "@/shared/Logo";
 import { parseWeekHours, type WeekHours } from "@/shared/opening-hours";
 import { PageHeader } from "@/shared/PageHeader";
 import { SegmentedControl } from "@/shared/SegmentedControl";
+import { SidePanel } from "@/shared/SidePanel";
 import { ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
@@ -241,6 +244,11 @@ export default function ContentThemePage() {
     queryKey: ["tenant-settings-slug"],
     queryFn: fetchTenantSlug,
     staleTime: 5 * 60_000,
+  });
+
+  const catalogQ = useQuery({
+    queryKey: ["tenant-templates"],
+    queryFn: listTenantTemplates,
   });
 
   const [template, setTemplate] = React.useState<TemplateId>("sporty");
@@ -499,9 +507,17 @@ export default function ContentThemePage() {
       toast({ title: `${label} tersimpan`, tone: "ok" });
     },
     onError: (err) => {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const locked = status === 403 && active === "tema";
       const message = apiErrorMessage(err, `Gagal menyimpan ${NAV_LABEL[active]}`);
-      setBanner({ tone: "danger", title: "Gagal menyimpan.", detail: message });
-      toast({ title: "Gagal menyimpan", description: message, tone: "danger" });
+      const title = locked ? "Template tidak tersedia untuk paket Anda." : "Gagal menyimpan.";
+      setBanner({ tone: "danger", title, detail: message });
+      toast({
+        title: locked ? "Template terkunci" : "Gagal menyimpan",
+        description: message,
+        tone: "danger",
+      });
+      if (locked) void qc.invalidateQueries({ queryKey: ["tenant-templates"] });
     },
   });
 
@@ -536,7 +552,7 @@ export default function ContentThemePage() {
 
   if (query.isError) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="animate-page space-y-6">
         <PageHeader title="Website Booking" />
         <ErrorState onRetry={() => void query.refetch()} />
       </div>
@@ -591,6 +607,7 @@ export default function ContentThemePage() {
           <div className="flex min-w-0 flex-col gap-4">
             {active === "tema" ? (
               <ThemeCard
+                catalog={catalogQ.data}
                 template={template}
                 color={color}
                 font={font}
@@ -1437,7 +1454,35 @@ function TemplateMiniHero({
   );
 }
 
+function planLabel(plan: string): string {
+  return plan.charAt(0).toUpperCase() + plan.slice(1);
+}
+
+/** Thumbnail katalog API; bila tidak ada / gagal dimuat pakai mini hero preset. */
+function TemplateThumb({
+  url,
+  alt,
+  fallback,
+}: {
+  url: string;
+  alt: string;
+  fallback: React.ReactNode;
+}) {
+  const [failed, setFailed] = React.useState(false);
+  if (!url || failed) return <>{fallback}</>;
+  return (
+    <img
+      src={url}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="aspect-[16/10] w-full rounded-[10px] border border-hairline dark:border-darkHairline bg-surface dark:bg-darkCard object-cover"
+    />
+  );
+}
+
 function ThemeCard({
+  catalog,
   template,
   color,
   font,
@@ -1451,6 +1496,7 @@ function ThemeCard({
   onLogoUrl,
   onHero,
 }: {
+  catalog: TenantTemplate[] | undefined;
   template: TemplateId;
   color: string;
   font: string;
@@ -1466,7 +1512,26 @@ function ThemeCard({
 }) {
   const [previewId, setPreviewId] = React.useState<TemplateId | null>(null);
   const [viewport, setViewport] = React.useState<"desktop" | "mobile">("desktop");
+  const templates: TenantTemplate[] = React.useMemo(
+    () =>
+      catalog && catalog.length > 0
+        ? catalog
+        : TEMPLATE_ORDER.map((id) => ({
+            id,
+            title: TEMPLATE_PRESET[id].label,
+            description: TEMPLATE_PRESET[id].mood,
+            thumbnail_url: "",
+            plans: [],
+            sort_order: 0,
+            is_active: true,
+            allowed: true,
+          })),
+    [catalog],
+  );
   const previewPreset = previewId ? TEMPLATE_PRESET[previewId] : null;
+  const previewItem = previewId ? templates.find((it) => it.id === previewId) : undefined;
+  const previewTitle = previewItem?.title || previewPreset?.label || "Template";
+  const previewLocked = previewItem?.allowed === false;
   const previewColor = previewId === template ? color : (previewPreset?.color ?? color);
   const previewFont = previewId === template ? font : (previewPreset?.font ?? font);
   const price = Number(form.harga.per_jam);
@@ -1477,14 +1542,13 @@ function ThemeCard({
       {/* Kolom kiri: template + brand + hero (compact) */}
       <div className="flex min-w-0 flex-col gap-3.5">
         <Card>
-          <Card.Header
-            title="Template halaman publik"
-            meta={`${TEMPLATE_ORDER.length} gaya visual`}
-          />
+          <Card.Header title="Template halaman publik" meta={`${templates.length} gaya visual`} />
           <Card.Body className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {TEMPLATE_ORDER.map((id) => {
-              const preset = TEMPLATE_PRESET[id];
+            {templates.map((item) => {
+              const id = item.id as TemplateId;
+              const preset = TEMPLATE_PRESET[id] ?? TEMPLATE_PRESET.sporty;
               const selected = template === id;
+              const locked = !item.allowed;
               const displayColor = selected ? color : preset.color;
               const displayFont = selected ? font : preset.font;
 
@@ -1495,48 +1559,91 @@ function ThemeCard({
                     "group flex flex-col gap-2.5 rounded-[14px] border p-2.5 transition-[border-color,background-color,box-shadow] ease-soft",
                     selected
                       ? "border-tealAccent/60 bg-[var(--status-info-bg)]/30 shadow-[0_1px_2px_rgb(10_21_51/0.06)]"
-                      : "border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle hover:border-tealAccent/60",
+                      : locked
+                        ? "border-hairline dark:border-darkHairline bg-subtle/60 dark:bg-darkSubtle/60"
+                        : "border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle hover:border-tealAccent/60",
                   )}
                 >
                   <button
                     type="button"
-                    onClick={() => onTemplate(id)}
+                    onClick={() => (locked ? undefined : onTemplate(id))}
+                    disabled={locked}
+                    aria-disabled={locked}
                     aria-pressed={selected}
-                    className="w-full rounded-[10px] text-left outline-none focus-visible:ring-[3px] focus-visible:ring-tealAccent/30"
+                    title={
+                      locked
+                        ? `Tersedia di paket ${item.plans.map(planLabel).join(", ")}`
+                        : undefined
+                    }
+                    className="relative w-full rounded-[10px] text-left outline-none focus-visible:ring-[3px] focus-visible:ring-tealAccent/30 disabled:cursor-not-allowed"
                   >
-                    <TemplateMiniHero
-                      id={id}
-                      presetColor={displayColor}
-                      presetFont={displayFont}
-                      title={form.hero.title || "Booking lebih cepat"}
-                      logoUrl={selected ? logoUrl : ""}
-                    />
+                    <div className={clsx(locked && "opacity-45 grayscale")}>
+                      <TemplateThumb
+                        url={item.thumbnail_url}
+                        alt={item.title}
+                        fallback={
+                          <TemplateMiniHero
+                            id={id}
+                            presetColor={displayColor}
+                            presetFont={displayFont}
+                            title={form.hero.title || "Booking lebih cepat"}
+                            logoUrl={selected ? logoUrl : ""}
+                          />
+                        }
+                      />
+                    </div>
+                    {locked ? (
+                      <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-[10px] bg-canvas/40 dark:bg-darkCanvas/40 text-center">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-surface dark:bg-darkCard px-2 py-1 text-[10.5px] font-semibold text-inkPrimary dark:text-darkInk shadow-[0_1px_2px_rgb(10_21_51/0.14)]">
+                          <IconShield size={11} />
+                          Tersedia di paket {item.plans.map(planLabel).join(", ")}
+                        </span>
+                      </span>
+                    ) : null}
                   </button>
 
                   <div className="flex items-start justify-between gap-2 px-0.5">
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 text-xs font-semibold text-inkPrimary dark:text-darkInk">
-                        {preset.label}
+                        {item.title || preset.label}
                         {selected ? (
                           <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--status-info-bg)] px-1.5 py-0.5 text-[10px] font-medium text-tealAccent">
                             <IconCheck size={10} />
                             Dipakai
                           </span>
                         ) : null}
+                        {locked ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-subtle dark:bg-darkSubtle px-1.5 py-0.5 text-[10px] font-medium text-inkSecondary dark:text-darkSecondary">
+                            <IconShield size={10} />
+                            Terkunci
+                          </span>
+                        ) : null}
                       </p>
-                      <p className="mt-0.5 truncate text-[12px] text-inkSecondary dark:text-darkSecondary">
-                        {preset.mood}
+                      <p className="mt-0.5 line-clamp-2 text-[12px] text-inkSecondary dark:text-darkSecondary">
+                        {item.description || preset.mood}
                       </p>
-                      <p className="truncate text-[10.5px] text-inkSecondary/80 dark:text-darkSecondary/80">
-                        {preset.vertical}
-                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {item.plans.map((p) => (
+                          <span
+                            key={p}
+                            className="rounded-full bg-subtle dark:bg-darkSubtle px-1.5 py-0.5 text-[10px] font-medium text-inkSecondary dark:text-darkSecondary"
+                          >
+                            {planLabel(p)}
+                          </span>
+                        ))}
+                        {!item.is_active ? (
+                          <span className="rounded-full bg-subtle dark:bg-darkSubtle px-1.5 py-0.5 text-[10px] font-medium text-inkSecondary dark:text-darkSecondary">
+                            Nonaktif
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => setPreviewId(id)}
-                      title={`Pratinjau besar ${preset.label}`}
-                      aria-label={`Pratinjau besar ${preset.label}`}
+                      title={`Pratinjau besar ${item.title || preset.label}`}
+                      aria-label={`Pratinjau besar ${item.title || preset.label}`}
                       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-hairline dark:border-darkHairline bg-surface dark:bg-darkCard text-inkSecondary dark:text-darkSecondary transition-colors ease-soft hover:border-tealAccent hover:text-inkPrimary dark:hover:text-darkInk"
                     >
                       <IconEye size={13} />
@@ -1872,11 +1979,11 @@ function ThemeCard({
       </Card>
 
       {/* Modal preview template besar */}
-      <Dialog
+      <SidePanel
         open={previewId !== null}
         onClose={() => setPreviewId(null)}
-        size="xl"
-        title={previewPreset ? `Pratinjau template ${previewPreset.label}` : "Pratinjau template"}
+        width="w-full sm:w-[620px]"
+        title={previewPreset ? `Pratinjau template ${previewTitle}` : "Pratinjau template"}
         description={
           previewPreset
             ? `Menampilkan teks & logo asli tenant kamu (${previewPreset.vertical}).`
@@ -1890,12 +1997,21 @@ function ThemeCard({
             {previewId && previewId !== template ? (
               <Button
                 size="sm"
+                disabled={previewLocked}
+                title={
+                  previewLocked
+                    ? `Tersedia di paket ${(previewItem?.plans ?? []).map(planLabel).join(", ")}`
+                    : undefined
+                }
                 onClick={() => {
+                  if (previewLocked) return;
                   onTemplate(previewId);
                   setPreviewId(null);
                 }}
               >
-                Gunakan {previewPreset?.label}
+                {previewLocked
+                  ? `Butuh paket ${(previewItem?.plans ?? []).map(planLabel).join(", ")}`
+                  : `Gunakan ${previewTitle}`}
               </Button>
             ) : null}
           </div>
@@ -2004,7 +2120,7 @@ function ThemeCard({
             ) : null}
           </div>
         ) : null}
-      </Dialog>
+      </SidePanel>
     </div>
   );
 }

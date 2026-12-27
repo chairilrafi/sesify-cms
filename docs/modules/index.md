@@ -11,6 +11,7 @@ untuk halaman ramping.
 | Auth & sesi | `/login`, `/register` | publik | [module-auth.md](./module-auth.md) |
 | Onboarding mandiri | `/onboarding` | owner | [module-onboarding.md](./module-onboarding.md) |
 | Tenant | `/console/tenants` | superadmin | [module-tenant.md](./module-tenant.md) |
+| Template | `/console/templates` | superadmin | [module-template.md](./module-template.md) |
 | Site (cabang) | `/sites` | owner | [module-site.md](./module-site.md) |
 | Resource | `/resources` | owner | [module-resource.md](./module-resource.md) |
 | Fasilitas | `/facilities` | owner | [module-content-theme.md](./module-content-theme.md) |
@@ -42,6 +43,7 @@ untuk halaman ramping.
 
 ## Changelog
 
+- 2026-12-27: modul `template` (`/console/templates`); katalog template tenant + lock plan di `/content`; `plan` tenant di `/console/tenants`.
 - 2026-12-27: index dilengkapi — halaman `/facilities` & `/instructors` (editor section `fasilitas`/`instruktur`).
 - 2026-12-26: style disamakan persis ke SSOT kova-admin: token kova (`@theme`), dark class `.dark`, accent switcher kova, sidebar 260/76 + topbar 64 + Command Palette, auth split kova, overlay (dialog/sidepanel/toast) & primitif shared/chart kova. Route & logika halaman tetap.
 - 2026-12-26: rebrand `sesify-cms` + desain hybrid SESIFY/kova-admin (token `--sesify-*`, accent switcher, shell/topbar/auth/komponen shared baru). Route & fitur tetap.
