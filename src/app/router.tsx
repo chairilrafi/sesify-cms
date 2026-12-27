@@ -41,6 +41,7 @@ import SiteFormPage from "@/app/SiteFormPage";
 import SitesPage from "@/app/SitesPage";
 import StaffTodayPage from "@/app/StaffTodayPage";
 import UsersPage from "@/app/UsersPage";
+import VerifyEmailPage from "@/app/VerifyEmailPage";
 import { AppLayout } from "@/layout/AppLayout";
 import { AuthLayout } from "@/layout/AuthLayout";
 import { getAccessToken } from "@/lib/api";
@@ -83,10 +84,17 @@ const loginRoute = createRoute({
 const registerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/register",
-  validateSearch: (search: Record<string, unknown>): { vertical?: string; email?: string } => {
-    const out: { vertical?: string; email?: string } = {};
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    vertical?: string;
+    email?: string;
+    promo?: string;
+  } => {
+    const out: { vertical?: string; email?: string; promo?: string } = {};
     if (typeof search.vertical === "string") out.vertical = search.vertical;
     if (typeof search.email === "string") out.email = search.email;
+    if (typeof search.promo === "string") out.promo = search.promo;
     return out;
   },
   component: () => (
@@ -102,6 +110,21 @@ const forgotPasswordRoute = createRoute({
   component: () => (
     <AuthLayout>
       <ForgotPasswordPage />
+    </AuthLayout>
+  ),
+});
+
+const verifyEmailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/verify-email",
+  validateSearch: (search: Record<string, unknown>): { token?: string } => {
+    const out: { token?: string } = {};
+    if (typeof search.token === "string") out.token = search.token;
+    return out;
+  },
+  component: () => (
+    <AuthLayout>
+      <VerifyEmailPage />
     </AuthLayout>
   ),
 });
@@ -223,6 +246,7 @@ const routeTree = rootRoute.addChildren([
   registerRoute,
   forgotPasswordRoute,
   resetPasswordRoute,
+  verifyEmailRoute,
   protectedRoute.addChildren([
     indexRoute,
     consoleRoute.addChildren([

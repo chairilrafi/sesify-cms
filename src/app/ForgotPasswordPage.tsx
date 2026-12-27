@@ -5,22 +5,29 @@ import { publicApi } from "@/lib/api";
 import { Button } from "@/shared/Button";
 import { Field, Input } from "@/shared/Input";
 import { IconArrowUpRight } from "@/shared/icons";
+import { TurnstileWidget } from "@/shared/TurnstileWidget";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = React.useState("");
   const [sent, setSent] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = React.useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await publicApi.post("/api/public/v1/auth/forgot-password", { email });
+      await publicApi.post("/api/public/v1/auth/forgot-password", {
+        email,
+        turnstile_token: turnstileToken ?? "",
+      });
       setSent(true);
     } catch (err) {
       setError(messageFor(err));
+      setTurnstileKey((k) => k + 1);
     } finally {
       setBusy(false);
     }
@@ -55,6 +62,12 @@ export default function ForgotPasswordPage() {
               placeholder="nama@venue.id"
             />
           </Field>
+
+          <TurnstileWidget
+            onToken={setTurnstileToken}
+            resetKey={turnstileKey}
+            className="flex justify-center"
+          />
 
           {error ? (
             <div

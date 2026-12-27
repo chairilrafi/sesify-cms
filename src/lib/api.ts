@@ -1,5 +1,6 @@
 import type { AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
+import { getAuthSnapshot } from "@/lib/auth-snapshot";
 import { USE_MOCK } from "@/mock/adapter";
 
 export const API_URL =
@@ -26,10 +27,32 @@ export function clearTokens(): void {
   localStorage.removeItem(REFRESH_KEY);
 }
 
+export const READ_ONLY_MESSAGE =
+  "Masa demo habis — akun baca saja. Hubungi admin untuk mengaktifkan.";
+
+const SAFE_METHODS = new Set(["get", "head", "options"]);
+
 function attachAuth(client: AxiosInstance): void {
   client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     const token = getAccessToken();
     if (token) config.headers.set("Authorization", `Bearer ${token}`);
+    // Tenant suspended → tolak mutasi sebelum request (server juga 403).
+    const user = getAuthSnapshot().user;
+    const method = (config.method ?? "get").toLowerCase();
+    if (
+      user?.role !== "superadmin" &&
+      user?.tenant_status === "suspended" &&
+      !SAFE_METHODS.has(method) &&
+      config.url?.startsWith("/api/tenant/v1")
+    ) {
+      const err = new Error(READ_ONLY_MESSAGE) as Error & { response?: unknown; status?: number };
+      err.status = 403;
+      err.response = {
+        status: 403,
+        data: { success: false, code: 403, message: READ_ONLY_MESSAGE },
+      };
+      return Promise.reject(err);
+    }
     return config;
   });
 }

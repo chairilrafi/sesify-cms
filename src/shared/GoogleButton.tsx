@@ -4,6 +4,9 @@ import { IconGoogle } from "@/shared/icons";
 
 const CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? "";
 
+/** True bila Google Sign-In dikonfigurasi; dipakai untuk menyembunyikan divider "atau". */
+export const GOOGLE_ENABLED = CLIENT_ID.trim().length > 0;
+
 interface GsiIdConfig {
   client_id: string;
   callback: (res: { credential?: string }) => void;

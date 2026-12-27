@@ -7,6 +7,7 @@ import { Topbar } from "@/layout/Topbar";
 import { homeForRole, type Role, useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { usePersistentFlag } from "@/lib/ui-state";
+import { Banner } from "@/shared/Banner";
 import { IconMoon, IconSun } from "@/shared/icons";
 import { LogoMark } from "@/shared/Logo";
 
@@ -43,7 +44,7 @@ const ROLE_LABEL: Record<Role, string> = {
 };
 
 export function AppLayout() {
-  const { user } = useAuth();
+  const { user, isReadOnly } = useAuth();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const [collapsed, setCollapsed] = usePersistentFlag(RAIL_KEY, false);
@@ -195,6 +196,13 @@ export function AppLayout() {
         />
 
         <main className="animate-page flex-1 p-4 sm:p-6 lg:p-7 max-w-[1440px] w-full mx-auto">
+          {isReadOnly ? (
+            <Banner
+              tone="warn"
+              className="mb-4"
+              title="Masa demo habis — mode baca saja. Hubungi admin untuk mengaktifkan."
+            />
+          ) : null}
           <Outlet />
         </main>
       </div>

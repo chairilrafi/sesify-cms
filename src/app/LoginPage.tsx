@@ -3,18 +3,23 @@ import * as React from "react";
 import { AuthCard } from "@/layout/AuthLayout";
 import { homeForRole, useAuth } from "@/lib/auth";
 import { Button } from "@/shared/Button";
-import { GoogleButton } from "@/shared/GoogleButton";
+import { GOOGLE_ENABLED, GoogleButton } from "@/shared/GoogleButton";
 import { Field, Input } from "@/shared/Input";
 import { IconArrowUpRight, IconEye, IconEyeOff } from "@/shared/icons";
+import { TurnstileWidget } from "@/shared/TurnstileWidget";
 
 export default function LoginPage() {
-  const { login, loginWithGoogle, user } = useAuth();
+  const { login, loginWithGoogle, resendVerification, user } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = React.useState(0);
+  const [needsVerify, setNeedsVerify] = React.useState(false);
+  const [resendNote, setResendNote] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (user) void navigate({ to: homeForRole(user.role), replace: true });
@@ -24,10 +29,36 @@ export default function LoginPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setNeedsVerify(false);
+    setResendNote(null);
     try {
-      await login(email, password);
-    } catch {
-      setError("Login gagal. Periksa email / password.");
+      await login(email, password, turnstileToken ?? "");
+    } catch (err) {
+      if ((err as { code?: string })?.code === "EMAIL_NOT_VERIFIED") {
+        setError("Email belum diverifikasi. Cek kotak masuk Anda.");
+        setNeedsVerify(true);
+      } else {
+        setError("Login gagal. Periksa email / password.");
+      }
+      setTurnstileKey((k) => k + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleResend() {
+    setBusy(true);
+    setResendNote(null);
+    try {
+      await resendVerification(email);
+      setResendNote("Email verifikasi terkirim. Cek kotak masuk atau folder spam.");
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setError(
+        status === 429
+          ? "Terlalu banyak permintaan kirim ulang. Coba lagi beberapa menit lagi."
+          : "Gagal mengirim ulang email. Coba lagi.",
+      );
     } finally {
       setBusy(false);
     }
@@ -69,19 +100,23 @@ export default function LoginPage() {
         Superadmin untuk operasional platform, owner &amp; staff untuk tenant.
       </p>
 
-      <div className="mt-6">
-        <GoogleButton onCredential={handleGoogle} onError={handleGoogleError} />
-      </div>
+      {GOOGLE_ENABLED ? (
+        <>
+          <div className="mt-6">
+            <GoogleButton onCredential={handleGoogle} onError={handleGoogleError} />
+          </div>
 
-      <div className="my-5 flex items-center gap-3" aria-hidden="true">
-        <span className="h-px flex-1 bg-hairline dark:bg-darkHairline" />
-        <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
-          atau
-        </span>
-        <span className="h-px flex-1 bg-hairline dark:bg-darkHairline" />
-      </div>
+          <div className="my-5 flex items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-hairline dark:bg-darkHairline" />
+            <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
+              atau
+            </span>
+            <span className="h-px flex-1 bg-hairline dark:bg-darkHairline" />
+          </div>
+        </>
+      ) : null}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
         <Field label="Email">
           <Input
             type="email"
@@ -113,18 +148,46 @@ export default function LoginPage() {
           </div>
         </Field>
 
+        <TurnstileWidget
+          onToken={setTurnstileToken}
+          resetKey={turnstileKey}
+          className="flex justify-center"
+        />
+
         {error ? (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
+            className="flex flex-col gap-2 rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
             style={{ background: "var(--status-danger-bg)", color: "var(--status-danger-fg)" }}
           >
-            <span
-              className="mt-[6px] h-[5px] w-[5px] shrink-0 rotate-45"
-              style={{ background: "currentColor" }}
-              aria-hidden="true"
-            />
-            {error}
+            <span className="flex items-start gap-2.5">
+              <span
+                className="mt-[6px] h-[5px] w-[5px] shrink-0 rotate-45"
+                style={{ background: "currentColor" }}
+                aria-hidden="true"
+              />
+              {error}
+            </span>
+            {needsVerify ? (
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={busy || email.length === 0}
+                className="self-start font-semibold underline underline-offset-2 disabled:opacity-50"
+              >
+                Kirim ulang verifikasi
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {resendNote ? (
+          <div
+            role="status"
+            className="rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
+            style={{ background: "var(--status-ok-bg)", color: "var(--status-ok-fg)" }}
+          >
+            {resendNote}
           </div>
         ) : null}
 

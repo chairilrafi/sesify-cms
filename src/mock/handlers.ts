@@ -222,7 +222,8 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
     });
   }
 
-  /* Register — backend asli membuat tenant + owner. Mock memakai role owner. */
+  /* Register — backend asli membuat tenant + owner. Jalur password tidak
+     menerbitkan token (email verifikasi dulu); jalur Google langsung login. */
   if (path === "/api/public/v1/auth/register" && m === "POST") {
     const email = String(payload.email ?? "");
     const password = String(payload.password ?? "");
@@ -237,14 +238,34 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
     if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
       return fail(409, "Email is already registered");
     }
+    if (credential) {
+      localStorage.setItem(SESSION_KEY, "owner");
+      return ok(
+        {
+          tokens: { access_token: "mock.owner.token", refresh_token: "mock.owner.refresh" },
+          user: { ...sessions.owner, email },
+        },
+        201,
+      );
+    }
+    return ok({ verification_sent: true, email, expires_in_minutes: 1440 }, 201);
+  }
+
+  /* Verifikasi email — token mock apa pun diterima; token kosong → 400. */
+  if (path === "/api/public/v1/auth/verify-email" && m === "POST") {
+    const token = String(payload.token ?? "");
+    if (!token) return fail(400, "Invalid or expired verification token");
     localStorage.setItem(SESSION_KEY, "owner");
-    return ok(
-      {
-        tokens: { access_token: "mock.owner.token", refresh_token: "mock.owner.refresh" },
-        user: { ...sessions.owner, email },
-      },
-      201,
-    );
+    return ok({
+      tokens: { access_token: "mock.owner.token", refresh_token: "mock.owner.refresh" },
+      user: sessions.owner,
+    });
+  }
+
+  if (path === "/api/public/v1/auth/resend-verification" && m === "POST") {
+    const email = String(payload.email ?? "");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, "Invalid email");
+    return ok({ sent: true });
   }
 
   if (path === "/api/console/v1/auth/me" && m === "GET") {

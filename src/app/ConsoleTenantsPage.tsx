@@ -2,17 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { api } from "@/lib/api";
 import { Badge, type BadgeTone } from "@/shared/Badge";
+import { Banner } from "@/shared/Banner";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { DataTable } from "@/shared/DataTable";
 import { ConfirmDialog, Dialog } from "@/shared/Dialog";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
 import { Field, Input, Select } from "@/shared/Input";
 import { IconCheck, IconClose, IconEdit, IconTenants, IconTrash } from "@/shared/icons";
-import { ListToolbar } from "@/shared/ListToolbar";
 import { PageHeader } from "@/shared/PageHeader";
-import { SegmentedControl } from "@/shared/SegmentedControl";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
+import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
 
 interface Tenant {
@@ -57,7 +55,10 @@ export default function ConsoleTenantsPage() {
   const { toast } = useToast();
   const query = useQuery({ queryKey: ["console-tenants"], queryFn: fetchTenants });
   const [filter, setFilter] = React.useState<Filter>("semua");
+  const [q, setQ] = React.useState("");
   const [pendingDelete, setPendingDelete] = React.useState<Tenant | null>(null);
+  const [pendingHard, setPendingHard] = React.useState<Tenant | null>(null);
+  const [hardConfirm, setHardConfirm] = React.useState("");
 
   const approve = useMutation({
     mutationFn: async (id: string) => {
@@ -78,6 +79,24 @@ export default function ConsoleTenantsPage() {
       toast({ title: "Tenant dihapus" });
       setPendingDelete(null);
       void qc.invalidateQueries({ queryKey: ["console-tenants"] });
+    },
+  });
+
+  const hardDelete = useMutation({
+    mutationFn: async ({ id, confirm }: { id: string; confirm: string }) => {
+      await api.delete(`/api/console/v1/tenants/${id}/hard`, { data: { confirm } });
+    },
+    onSuccess: () => {
+      toast({ title: "Tenant dihapus permanen" });
+      setPendingHard(null);
+      setHardConfirm("");
+      void qc.invalidateQueries({ queryKey: ["console-tenants"] });
+    },
+    onError: (err) => {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        "Gagal menghapus permanen tenant";
+      toast({ title: message, tone: "danger" });
     },
   });
 
@@ -116,104 +135,126 @@ export default function ConsoleTenantsPage() {
   const items = filter === "semua" ? all : all.filter((t) => t.status === filter);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Tenants"
         description="Setujui trial dari main-site, pantau status, dan kelola pelanggan platform."
       />
 
-      <ListToolbar
-        filters={
-          <SegmentedControl<Filter>
-            ariaLabel="Filter status tenant"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "semua", label: `Semua ${all.length}` },
-              { value: "trial", label: `Trial ${all.filter((t) => t.status === "trial").length}` },
-              {
-                value: "active",
-                label: `Aktif ${all.filter((t) => t.status === "active").length}`,
-              },
-              { value: "suspended", label: "Suspended" },
-            ]}
-          />
-        }
-      />
-
       <Card>
         <Card.Header title="Daftar tenant" meta={`${items.length} tenant`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={5} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconTenants size={16} />}
-              title="Belum ada tenant"
-              hint="Tenant trial dari main-site akan muncul di sini."
-            />
-          ) : (
-            <Table
-              head={["Nama", "Slug", "Vertikal", "Cabang", "Resources", "Status", "Aksi"]}
-              align={["left", "left", "left", "right", "right", "left", "right"]}
-            >
-              {items.map((t) => (
-                <Tr key={t.id}>
-                  <Td>{t.name}</Td>
-                  <Td mono>{t.slug}</Td>
-                  <Td>{VERTICAL_LABEL[t.vertical] ?? t.vertical}</Td>
-                  <Td align="right">{t.site_count ?? "—"}</Td>
-                  <Td align="right">{t.resource_count ?? "—"}</Td>
-                  <Td>
-                    <Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</Badge>
-                  </Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      {t.status !== "active" ? (
-                        <ActionIconButton
-                          label="Setujui tenant"
-                          icon={<IconCheck size={14} />}
-                          onClick={() => approve.mutate(t.id)}
-                          disabled={approve.isPending}
-                        />
-                      ) : (
-                        <ActionIconButton
-                          label="Suspend tenant"
-                          icon={<IconClose size={14} />}
-                          onClick={() => suspend.mutate(t.id)}
-                          disabled={suspend.isPending}
-                        />
-                      )}
-                      <ActionIconButton
-                        label="Ubah"
-                        icon={<IconEdit size={14} />}
-                        onClick={() => {
-                          setEditing(t);
-                          setEditForm({
-                            name: t.name,
-                            vertical: t.vertical,
-                            status: t.status,
-                          });
-                        }}
-                      />
-                      <ActionIconButton
-                        label="Hapus"
-                        tone="danger"
-                        icon={<IconTrash size={14} />}
-                        onClick={() => setPendingDelete(t)}
-                      />
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? (
-                <TableEmpty>Tidak ada tenant pada filter ini.</TableEmpty>
-              ) : null}
-            </Table>
-          )}
+          <DataTable
+            columns={[
+              { key: "name", header: "Nama", cell: (t) => t.name },
+              {
+                key: "slug",
+                header: "Slug",
+                cell: (t) => <span className="font-mono text-xs">{t.slug}</span>,
+              },
+              {
+                key: "vertical",
+                header: "Vertikal",
+                cell: (t) => VERTICAL_LABEL[t.vertical] ?? t.vertical,
+              },
+              {
+                key: "sites",
+                header: "Cabang",
+                align: "right",
+                cell: (t) => t.site_count ?? "—",
+              },
+              {
+                key: "resources",
+                header: "Resources",
+                align: "right",
+                cell: (t) => t.resource_count ?? "—",
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (t) => <Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</Badge>,
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: q,
+              onChange: setQ,
+              placeholder: "Cari tenant…",
+              ariaLabel: "Cari tenant",
+            }}
+            filters={[
+              {
+                kind: "pills",
+                ariaLabel: "Filter status tenant",
+                value: filter,
+                onChange: (v) => setFilter(v as Filter),
+                options: [
+                  { value: "semua", label: `Semua ${all.length}` },
+                  {
+                    value: "trial",
+                    label: `Trial ${all.filter((t) => t.status === "trial").length}`,
+                  },
+                  {
+                    value: "active",
+                    label: `Aktif ${all.filter((t) => t.status === "active").length}`,
+                  },
+                  { value: "suspended", label: "Suspended" },
+                ],
+              },
+            ]}
+            actions={(t) => [
+              {
+                label: "Setujui tenant",
+                icon: <IconCheck size={14} />,
+                onClick: () => approve.mutate(t.id),
+                disabled: approve.isPending,
+                hidden: t.status === "active",
+              },
+              {
+                label: "Suspend tenant",
+                icon: <IconClose size={14} />,
+                onClick: () => suspend.mutate(t.id),
+                disabled: suspend.isPending,
+                hidden: t.status === "active",
+              },
+              {
+                label: "Ubah",
+                icon: <IconEdit size={14} />,
+                onClick: () => {
+                  setEditing(t);
+                  setEditForm({
+                    name: t.name,
+                    vertical: t.vertical,
+                    status: t.status,
+                  });
+                },
+              },
+              {
+                label: "Hapus",
+                tone: "danger",
+                icon: <IconTrash size={14} />,
+                onClick: () => setPendingDelete(t),
+              },
+              {
+                label: "Hapus permanen",
+                tone: "danger",
+                icon: <IconTrash size={14} />,
+                onClick: () => {
+                  setHardConfirm("");
+                  setPendingHard(t);
+                },
+                disabled: hardDelete.isPending,
+              },
+            ]}
+            empty={{
+              icon: <IconTenants size={16} />,
+              title: "Belum ada tenant",
+              hint: "Tenant trial dari main-site akan muncul di sini.",
+            }}
+          />
         </Card.Body>
       </Card>
 
@@ -233,8 +274,57 @@ export default function ConsoleTenantsPage() {
       />
 
       <Dialog
+        open={pendingHard !== null}
+        onClose={() => {
+          setHardConfirm("");
+          setPendingHard(null);
+        }}
+        title="Hapus permanen tenant?"
+        description={pendingHard ? `${pendingHard.name} · ${pendingHard.slug}` : undefined}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setHardConfirm("");
+                setPendingHard(null);
+              }}
+              disabled={hardDelete.isPending}
+            >
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() =>
+                pendingHard && hardDelete.mutate({ id: pendingHard.id, confirm: hardConfirm })
+              }
+              disabled={hardDelete.isPending || !pendingHard || hardConfirm !== pendingHard.slug}
+            >
+              {hardDelete.isPending ? "Memproses…" : "Hapus permanen"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Banner tone="danger" title="Tidak bisa dibatalkan">
+            Semua data tenant (tenant, site, resource, slot, booking, pembayaran, users) dihapus
+            permanen. Tidak bisa dibatalkan.
+          </Banner>
+          <Field label={`Ketik slug tenant untuk konfirmasi: ${pendingHard?.slug ?? ""}`} required>
+            <Input
+              value={hardConfirm}
+              autoComplete="off"
+              onChange={(e) => setHardConfirm(e.target.value)}
+              placeholder={pendingHard?.slug ?? ""}
+            />
+          </Field>
+        </div>
+      </Dialog>
+
+      <SidePanel
         open={editing !== null}
         onClose={() => setEditing(null)}
+        width="w-full sm:w-[440px]"
         title="Ubah tenant"
         description={editing?.slug}
         footer={
@@ -284,7 +374,7 @@ export default function ConsoleTenantsPage() {
             />
           </Field>
         </div>
-      </Dialog>
+      </SidePanel>
     </div>
   );
 }
