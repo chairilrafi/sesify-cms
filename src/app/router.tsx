@@ -9,8 +9,8 @@ import {
 } from "@tanstack/react-router";
 import AddonsPage from "@/app/AddonsPage";
 import { ConsoleBookingDetailPage, TenantBookingDetailPage } from "@/app/BookingDetailPage";
-import BookingFormPage from "@/app/BookingFormPage";
 import BillingPage from "@/app/BillingPage";
+import BookingFormPage from "@/app/BookingFormPage";
 import BookingsPage from "@/app/BookingsPage";
 import CalendarPage from "@/app/CalendarPage";
 import CheckinPage from "@/app/CheckinPage";
