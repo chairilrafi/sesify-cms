@@ -131,6 +131,8 @@ export const NAV: Record<Role, NavGroup[]> = {
         { to: "/domains", label: "Domains", icon: <IconLink /> },
         { to: "/posts", label: "Blog & Artikel", icon: <IconBook /> },
         { to: "/banners", label: "Banner & Info", icon: <IconImage /> },
+        { to: "/reviews", label: "Ulasan", icon: <IconTicket /> },
+        { to: "/share-qr", label: "Poster QR", icon: <IconScan /> },
         {
           to: "/content",
           label: "Kebijakan",

@@ -43,7 +43,9 @@ import RegisterPage from "@/app/RegisterPage";
 import ResetPasswordPage from "@/app/ResetPasswordPage";
 import ResourcesPage from "@/app/ResourcesPage";
 import SettingsPage from "@/app/SettingsPage";
+import ReviewsPage from "@/app/ReviewsPage";
 import SiteDetailPage from "@/app/SiteDetailPage";
+import ShareQRPage from "@/app/ShareQRPage";
 import SiteFormPage from "@/app/SiteFormPage";
 import SitesPage from "@/app/SitesPage";
 import StaffTodayPage from "@/app/StaffTodayPage";
@@ -259,6 +261,11 @@ const checkinRoute = staffLeaf("/staff/checkin", CheckinPage);
 const billingRoute = tenantLeaf("/billing", BillingPage);
 const postsRoute = tenantLeaf("/posts", TenantPostsPage);
 const bannersRoute = tenantLeaf("/banners", TenantBannersPage);
+const shareQRRoute = tenantLeaf("/share-qr", ShareQRPage);
+const reviewsRoute = tenantLeaf("/reviews", ReviewsPage);
+const billingRoute = tenantLeaf("/billing", BillingPage);
+const postsRoute = tenantLeaf("/posts", TenantPostsPage);
+const bannersRoute = tenantLeaf("/banners", TenantBannersPage);
 
 const billingRoute = tenantLeaf("/billing", BillingPage);
 const routeTree = rootRoute.addChildren([
@@ -312,6 +319,10 @@ const routeTree = rootRoute.addChildren([
       promosRoute,
       packagesRoute,
       settingsRoute,
+    ]),
+    staffRoute.addChildren([todayRoute, staffCalendarRoute, checkinRoute]),
+      shareQRRoute,
+      reviewsRoute,
     ]),
     staffRoute.addChildren([todayRoute, staffCalendarRoute, checkinRoute]),
       billingRoute,
