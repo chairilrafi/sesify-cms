@@ -19,6 +19,7 @@ import ConsoleDomainsPage from "@/app/ConsoleDomainsPage";
 import ConsoleOverviewPage from "@/app/ConsoleOverviewPage";
 import ConsolePayoutsPage from "@/app/ConsolePayoutsPage";
 import ConsoleSettingsPage from "@/app/ConsoleSettingsPage";
+import ConsolePlansPage from "@/app/ConsolePlansPage";
 import ConsoleTemplatesPage from "@/app/ConsoleTemplatesPage";
 import ConsoleTenantsPage from "@/app/ConsoleTenantsPage";
 import ConsoleUsersPage from "@/app/ConsoleUsersPage";
@@ -214,6 +215,7 @@ const sitesRoute = tenantLeaf("/sites", SitesPage);
 const siteNewRoute = tenantLeaf("/sites/new", SiteFormPage);
 const siteDetailRoute = tenantLeaf("/sites/$id", SiteDetailPage);
 const siteEditRoute = tenantLeaf("/sites/$id/edit", SiteFormPage);
+const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
 const resourcesRoute = tenantLeaf("/resources", ResourcesPage);
 const addonsRoute = tenantLeaf("/addons", AddonsPage);
 const facilitiesRoute = tenantLeaf("/facilities", FacilitiesPage);
@@ -271,6 +273,7 @@ const routeTree = rootRoute.addChildren([
       siteDetailRoute,
       siteEditRoute,
       resourcesRoute,
+      consolePlansRoute,
       addonsRoute,
       facilitiesRoute,
       instructorsRoute,
