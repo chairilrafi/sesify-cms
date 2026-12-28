@@ -30,6 +30,7 @@ import ContentThemePage from "@/app/ContentThemePage";
 import DomainsPage from "@/app/DomainsPage";
 import FacilitiesPage from "@/app/FacilitiesPage";
 import ForgotPasswordPage from "@/app/ForgotPasswordPage";
+import InstructorMasterPage from "@/app/InstructorMasterPage";
 import InstructorsPage from "@/app/InstructorsPage";
 import LoginPage from "@/app/LoginPage";
 import OnboardingPage from "@/app/OnboardingPage";
@@ -230,6 +231,7 @@ const bookingNewRoute = tenantLeaf("/bookings/new", BookingFormPage);
 const bookingDetailRoute = tenantLeaf("/bookings/$id", TenantBookingDetailPage);
 const bookingEditRoute = tenantLeaf("/bookings/$id/edit", BookingFormPage);
 const calendarRoute = tenantLeaf("/calendar", CalendarPage);
+const instructorMasterRoute = tenantLeaf("/instructors/master", InstructorMasterPage);
 const usersRoute = tenantLeaf("/users", UsersPage);
 const contentRoute = createRoute({
   getParentRoute: () => tenantRoute,
@@ -291,6 +293,7 @@ const routeTree = rootRoute.addChildren([
       bookingEditRoute,
       calendarRoute,
       usersRoute,
+      instructorMasterRoute,
       contentRoute,
       domainsRoute,
       paymentRoute,

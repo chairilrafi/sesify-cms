@@ -83,6 +83,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         { to: "/addons", label: "Add-ons", icon: <IconLayers /> },
         { to: "/facilities", label: "Fasilitas", icon: <IconLayers /> },
         { to: "/instructors", label: "Instruktur", icon: <IconUsers /> },
+        { to: "/instructors/master", label: "Master Instruktur", icon: <IconUsers /> },
         {
           to: "/content",
           label: "Kelas",
