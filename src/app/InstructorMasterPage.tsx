@@ -11,6 +11,7 @@ import {
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { FilterDropdown } from "@/shared/FilterDropdown";
 import { Field, Input, Textarea } from "@/shared/Input";
 import { IconEdit, IconPlus, IconUsers } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
@@ -293,18 +294,13 @@ export default function InstructorMasterPage() {
               />
             </Field>
             <Field label="Cabang">
-              <select
+              <FilterDropdown
+                fullWidth
                 value={form.site_id}
-                onChange={(e) => setForm((f) => ({ ...f, site_id: e.target.value }))}
-                className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink"
-              >
-                <option value="">Semua cabang</option>
-                {sites.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setForm((f) => ({ ...f, site_id: value }))}
+                placeholder="Semua cabang"
+                options={sites.map((s) => ({ value: s.id, label: s.name }))}
+              />
             </Field>
           </div>
           <Field label="URL Foto (opsional)">
