@@ -81,19 +81,11 @@ export const NAV: Record<Role, NavGroup[]> = {
       items: [
         { to: "/resources", label: "Resources", icon: <IconSliders /> },
         { to: "/addons", label: "Add-ons", icon: <IconLayers /> },
-        { to: "/facilities", label: "Fasilitas", icon: <IconLayers /> },
-        { to: "/instructors", label: "Instruktur", icon: <IconUsers /> },
-        { to: "/instructors/master", label: "Master Instruktur", icon: <IconUsers /> },
-        {
-          to: "/content",
-          label: "Kelas",
-          icon: <IconClock />,
-          search: { section: "kelas" },
-        },
+        { to: "/instructors/master", label: "Instruktur", icon: <IconUsers /> },
       ],
     },
     {
-      label: "Website",
+      label: "Direct Booking",
       items: [
         {
           to: "/content",
@@ -105,6 +97,14 @@ export const NAV: Record<Role, NavGroup[]> = {
               label: "Tampilan & Hero",
               icon: <IconPalette size={14} />,
               search: { section: "tema" },
+            },
+            { to: "/facilities", label: "Fasilitas", icon: <IconLayers size={14} /> },
+            { to: "/instructors", label: "Instruktur Web", icon: <IconUsers size={14} /> },
+            {
+              to: "/content",
+              label: "Kelas",
+              icon: <IconClock size={14} />,
+              search: { section: "kelas" },
             },
             {
               to: "/content",
