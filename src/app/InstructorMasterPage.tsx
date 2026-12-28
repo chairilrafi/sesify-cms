@@ -12,6 +12,7 @@ import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { FilterDropdown } from "@/shared/FilterDropdown";
+import { ImageField } from "@/shared/ImageDropzone";
 import { Field, Input, Textarea } from "@/shared/Input";
 import { IconEdit, IconPlus, IconUsers } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
@@ -303,13 +304,14 @@ export default function InstructorMasterPage() {
               />
             </Field>
           </div>
-          <Field label="URL Foto (opsional)">
-            <Input
-              value={form.photo_url}
-              placeholder="https://…"
-              onChange={(e) => setForm((f) => ({ ...f, photo_url: e.target.value }))}
-            />
-          </Field>
+          <ImageField
+            label="Foto profil"
+            hint="PNG/JPG/WebP maks 8 MB"
+            value={form.photo_url}
+            alt={form.name || "Foto instruktur"}
+            folder="instruktur"
+            onChange={(photo_url) => setForm((f) => ({ ...f, photo_url }))}
+          />
           <Field label="Bio singkat">
             <Textarea
               rows={2}
