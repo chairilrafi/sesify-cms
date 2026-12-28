@@ -8,7 +8,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import AddonsPage from "@/app/AddonsPage";
-import { ConsoleBookingDetailPage, TenantBookingDetailPage } from "@/app/BookingDetailPage";
+import { ConsoleBannersPage, TenantBannersPage } from "@/app/BannersPage";
 import BillingPage from "@/app/BillingPage";
 import BookingFormPage from "@/app/BookingFormPage";
 import BookingsPage from "@/app/BookingsPage";
@@ -38,6 +38,7 @@ import OwnerOverviewPage from "@/app/OwnerOverviewPage";
 import PackagesPage from "@/app/PackagesPage";
 import PaymentPage from "@/app/PaymentPage";
 import PromosPage from "@/app/PromosPage";
+import { ConsolePostsPage, TenantPostsPage } from "@/app/PostsPage";
 import RegisterPage from "@/app/RegisterPage";
 import ResetPasswordPage from "@/app/ResetPasswordPage";
 import ResourcesPage from "@/app/ResourcesPage";
@@ -219,6 +220,10 @@ const sitesRoute = tenantLeaf("/sites", SitesPage);
 const siteNewRoute = tenantLeaf("/sites/new", SiteFormPage);
 const siteDetailRoute = tenantLeaf("/sites/$id", SiteDetailPage);
 const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
+const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
+const consoleSubscriptionsRoute = consoleLeaf("/console/subscriptions", ConsoleSubscriptionsPage);
+const consolePostsRoute = consoleLeaf("/console/posts", ConsolePostsPage);
+const consoleBannersRoute = consoleLeaf("/console/banners", ConsoleBannersPage);
 const consoleSubscriptionsRoute = consoleLeaf("/console/subscriptions", ConsoleSubscriptionsPage);
 const siteEditRoute = tenantLeaf("/sites/$id/edit", SiteFormPage);
 const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
@@ -251,6 +256,9 @@ const settingsRoute = tenantLeaf("/settings", SettingsPage);
 const todayRoute = staffLeaf("/staff/today", StaffTodayPage);
 const staffCalendarRoute = staffLeaf("/staff/calendar", CalendarPage);
 const checkinRoute = staffLeaf("/staff/checkin", CheckinPage);
+const billingRoute = tenantLeaf("/billing", BillingPage);
+const postsRoute = tenantLeaf("/posts", TenantPostsPage);
+const bannersRoute = tenantLeaf("/banners", TenantBannersPage);
 
 const billingRoute = tenantLeaf("/billing", BillingPage);
 const routeTree = rootRoute.addChildren([
@@ -277,6 +285,10 @@ const routeTree = rootRoute.addChildren([
       overviewRoute,
       onboardingRoute,
       sitesRoute,
+      consolePlansRoute,
+      consoleSubscriptionsRoute,
+      consolePostsRoute,
+      consoleBannersRoute,
       siteNewRoute,
       siteDetailRoute,
       consolePlansRoute,
@@ -302,6 +314,9 @@ const routeTree = rootRoute.addChildren([
       settingsRoute,
     ]),
     staffRoute.addChildren([todayRoute, staffCalendarRoute, checkinRoute]),
+      billingRoute,
+      postsRoute,
+      bannersRoute,
   ]),
 ]);
 
