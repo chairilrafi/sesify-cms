@@ -57,6 +57,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         { to: "/console/tenants", label: "Tenants", icon: <IconTenants /> },
         { to: "/console/templates", label: "Template", icon: <IconGrid /> },
         { to: "/console/plans", label: "Paket & Harga", icon: <IconPackage /> },
+        { to: "/console/subscriptions", label: "Langganan", icon: <IconCard /> },
         { to: "/console/bookings", label: "Booking", icon: <IconTicket /> },
         { to: "/console/payouts", label: "Payout", icon: <IconWallet /> },
         { to: "/console/domains", label: "Domain", icon: <IconGlobe /> },
@@ -151,6 +152,7 @@ export const NAV: Record<Role, NavGroup[]> = {
       label: "Tim & Pengaturan",
       items: [
         { to: "/users", label: "Users", icon: <IconUsers /> },
+        { to: "/billing", label: "Langganan", icon: <IconCard /> },
         { to: "/settings", label: "Pengaturan", icon: <IconSettings /> },
       ],
     },

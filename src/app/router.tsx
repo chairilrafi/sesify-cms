@@ -10,6 +10,7 @@ import {
 import AddonsPage from "@/app/AddonsPage";
 import { ConsoleBookingDetailPage, TenantBookingDetailPage } from "@/app/BookingDetailPage";
 import BookingFormPage from "@/app/BookingFormPage";
+import BillingPage from "@/app/BillingPage";
 import BookingsPage from "@/app/BookingsPage";
 import CalendarPage from "@/app/CalendarPage";
 import CheckinPage from "@/app/CheckinPage";
@@ -20,6 +21,8 @@ import ConsoleOverviewPage from "@/app/ConsoleOverviewPage";
 import ConsolePayoutsPage from "@/app/ConsolePayoutsPage";
 import ConsoleSettingsPage from "@/app/ConsoleSettingsPage";
 import ConsolePlansPage from "@/app/ConsolePlansPage";
+import ConsoleSettingsPage from "@/app/ConsoleSettingsPage";
+import ConsoleSubscriptionsPage from "@/app/ConsoleSubscriptionsPage";
 import ConsoleTemplatesPage from "@/app/ConsoleTemplatesPage";
 import ConsoleTenantsPage from "@/app/ConsoleTenantsPage";
 import ConsoleUsersPage from "@/app/ConsoleUsersPage";
@@ -214,6 +217,8 @@ const onboardingRoute = tenantLeaf("/onboarding", OnboardingPage);
 const sitesRoute = tenantLeaf("/sites", SitesPage);
 const siteNewRoute = tenantLeaf("/sites/new", SiteFormPage);
 const siteDetailRoute = tenantLeaf("/sites/$id", SiteDetailPage);
+const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
+const consoleSubscriptionsRoute = consoleLeaf("/console/subscriptions", ConsoleSubscriptionsPage);
 const siteEditRoute = tenantLeaf("/sites/$id/edit", SiteFormPage);
 const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
 const resourcesRoute = tenantLeaf("/resources", ResourcesPage);
@@ -245,6 +250,7 @@ const todayRoute = staffLeaf("/staff/today", StaffTodayPage);
 const staffCalendarRoute = staffLeaf("/staff/calendar", CalendarPage);
 const checkinRoute = staffLeaf("/staff/checkin", CheckinPage);
 
+const billingRoute = tenantLeaf("/billing", BillingPage);
 const routeTree = rootRoute.addChildren([
   loginRoute,
   registerRoute,
@@ -271,6 +277,8 @@ const routeTree = rootRoute.addChildren([
       sitesRoute,
       siteNewRoute,
       siteDetailRoute,
+      consolePlansRoute,
+      consoleSubscriptionsRoute,
       siteEditRoute,
       resourcesRoute,
       consolePlansRoute,
@@ -295,6 +303,7 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export const router = createRouter({ routeTree });
+      billingRoute,
 
 declare module "@tanstack/react-router" {
   interface Register {
