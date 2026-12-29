@@ -3,7 +3,7 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-ARG VITE_API_URL=https://sesify-api.chairil.net
+ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 # Mock layer harus mati di build produksi; hanya aktif bila eksplisit "true".
 ARG VITE_USE_MOCK=false

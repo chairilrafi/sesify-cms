@@ -4,8 +4,7 @@ import { getAuthSnapshot } from "@/lib/auth-snapshot";
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
 
-export const API_URL =
-  (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3110";
+export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.trim() || "";
 
 const ACCESS_KEY = "sesify.access_token";
 const REFRESH_KEY = "sesify.refresh_token";
