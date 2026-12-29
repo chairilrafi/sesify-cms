@@ -9,7 +9,8 @@ const FOCUSABLE =
 
 /**
  * Panel samping floating kova: inset di bawah topbar (`.sidepanel-shell`),
- * sudut rounded 24px, backdrop tipis (`.sidepanel-scrim`).
+ * sudut rounded 24px, backdrop tipis (`.sidepanel-scrim`). Selalu ter-mount
+ * seperti kova agar slide-in/out memakai transisi CSS (bukan remount).
  */
 export function SidePanel({
   open,
@@ -18,7 +19,7 @@ export function SidePanel({
   description,
   children,
   footer,
-  width = "w-full sm:w-[400px]",
+  width,
 }: {
   open: boolean;
   onClose: () => void;
@@ -29,17 +30,21 @@ export function SidePanel({
   width?: string;
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
   const titleId = React.useId();
   const descId = React.useId();
 
-  const [mounted, setMounted] = React.useState(open);
-
+  // Konten tetap ter-render selama animasi slide-out (0.36s) agar panel tidak
+  // kosong saat menutup; setelah itu di-unmount supaya tidak ada beban/query
+  // tersembunyi ketika panel tertutup.
+  const [keepContent, setKeepContent] = React.useState(open);
   React.useEffect(() => {
     if (open) {
-      setMounted(true);
+      setKeepContent(true);
       return;
     }
-    const id = window.setTimeout(() => setMounted(false), 360);
+    const id = window.setTimeout(() => setKeepContent(false), 380);
     return () => window.clearTimeout(id);
   }, [open]);
 
@@ -47,13 +52,15 @@ export function SidePanel({
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
+    const body = panel?.querySelector<HTMLElement>("[data-sidepanel-body]");
+    const bodyFirst = body?.querySelector<HTMLElement>(FOCUSABLE);
     const focusables = panel ? Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)) : [];
-    (focusables[0] ?? panel)?.focus();
+    (bodyFirst ?? focusables[0] ?? panel)?.focus();
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== "Tab" || !panel) return;
@@ -75,12 +82,8 @@ export function SidePanel({
       document.removeEventListener("keydown", onKeyDown);
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
-  if (!mounted) return null;
-
-  // `.sidepanel-shell` (CSS kova, unlayered) memenangkan lebar default; beri
-  // `!` pada kelas lebar dari prop agar pemanggil yang meng-override tetap menang.
   const widthClass = width
     ? width
         .split(/\s+/)
@@ -91,7 +94,7 @@ export function SidePanel({
   return createPortal(
     <>
       <div
-        onClick={onClose}
+        onClick={() => onCloseRef.current()}
         className={clsx("sidepanel-scrim", open && "open")}
         aria-hidden="true"
       />
@@ -101,6 +104,8 @@ export function SidePanel({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
+        aria-hidden={!open}
+        inert={!open}
         tabIndex={-1}
         className={twMerge(
           clsx(
@@ -127,7 +132,7 @@ export function SidePanel({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             aria-label="Tutup"
             className="w-8 h-8 rounded-full bg-subtle dark:bg-darkSubtle hover:bg-hairline dark:hover:bg-darkHairline flex items-center justify-center text-inkSecondary dark:text-darkSecondary shrink-0"
           >
@@ -135,9 +140,11 @@ export function SidePanel({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">{children}</div>
+        <div data-sidepanel-body className="flex-1 overflow-y-auto p-6 space-y-5">
+          {keepContent ? children : null}
+        </div>
 
-        {footer ? (
+        {keepContent && footer ? (
           <div className="px-6 py-4 border-t border-hairline dark:border-darkHairline flex justify-end gap-2.5 shrink-0">
             {footer}
           </div>

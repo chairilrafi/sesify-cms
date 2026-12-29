@@ -16,13 +16,12 @@ import { formatDate, formatIDR } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { ConfirmDialog, Dialog } from "@/shared/Dialog";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import { DataTable } from "@/shared/DataTable";
+import { ConfirmDialog } from "@/shared/Dialog";
 import { Field, Input, Select } from "@/shared/Input";
 import { IconEdit, IconPlus, IconTag, IconTrash } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
+import { SidePanel } from "@/shared/SidePanel";
 import { Tabs } from "@/shared/Tabs";
 import { useToast } from "@/shared/Toast";
 
@@ -62,7 +61,7 @@ const emptyForm: PromoInput = {
 export default function PromosPage() {
   const [tab, setTab] = React.useState("promos");
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Promo & voucher"
         description="Voucher ber-kode dan promo otomatis. Diskon diterapkan saat tamu menahan slot."
@@ -161,82 +160,81 @@ function PromosTab() {
           }
         />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={4} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconTag size={16} />}
-              title="Belum ada promo"
-              hint="Buat voucher ber-kode atau promo otomatis untuk menarik tamu."
-            />
-          ) : (
-            <Table
-              head={[
-                "Nama",
-                "Tipe",
-                "Kode",
-                "Diskon",
-                "Berlaku untuk",
-                "Kuota",
-                "Periode",
-                "Status",
-                "Aksi",
-              ]}
-              align={["left", "left", "left", "left", "left", "left", "left", "left", "right"]}
-            >
-              {items.map((p) => (
-                <Tr key={p.id}>
-                  <Td>{p.name}</Td>
-                  <Td>
-                    <Badge tone={p.kind === "voucher" ? "info" : "neutral"}>
-                      {p.kind === "voucher" ? "Voucher" : "Otomatis"}
-                    </Badge>
-                  </Td>
-                  <Td mono>{p.code ?? "—"}</Td>
-                  <Td>{describeDiscount(p)}</Td>
-                  <Td>{APPLIES_LABEL[p.applies_to] ?? p.applies_to}</Td>
-                  <Td>{p.max_uses > 0 ? `${p.max_uses}x` : "∞"}</Td>
-                  <Td>
-                    {p.valid_from || p.valid_until
-                      ? `${p.valid_from ? formatDate(p.valid_from) : "…"} – ${
-                          p.valid_until ? formatDate(p.valid_until) : "…"
-                        }`
-                      : "Selalu"}
-                  </Td>
-                  <Td>
-                    <Badge tone={STATUS_TONE[p.status]}>{STATUS_LABEL[p.status]}</Badge>
-                  </Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      <ActionIconButton
-                        label="Ubah"
-                        icon={<IconEdit size={14} />}
-                        onClick={() => openEdit(p)}
-                      />
-                      <ActionIconButton
-                        label="Hapus"
-                        tone="danger"
-                        icon={<IconTrash size={14} />}
-                        onClick={() => setPendingDelete(p)}
-                      />
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada promo.</TableEmpty> : null}
-            </Table>
-          )}
+          <DataTable<Promo>
+            columns={[
+              { key: "name", header: "Nama", cell: (p) => p.name },
+              {
+                key: "kind",
+                header: "Tipe",
+                cell: (p) => (
+                  <Badge tone={p.kind === "voucher" ? "info" : "neutral"}>
+                    {p.kind === "voucher" ? "Voucher" : "Otomatis"}
+                  </Badge>
+                ),
+              },
+              {
+                key: "code",
+                header: "Kode",
+                cell: (p) => <span className="font-mono text-xs">{p.code ?? "—"}</span>,
+              },
+              { key: "discount", header: "Diskon", cell: (p) => describeDiscount(p) },
+              {
+                key: "applies",
+                header: "Berlaku untuk",
+                cell: (p) => APPLIES_LABEL[p.applies_to] ?? p.applies_to,
+              },
+              {
+                key: "quota",
+                header: "Kuota",
+                cell: (p) => (p.max_uses > 0 ? `${p.max_uses}x` : "∞"),
+              },
+              {
+                key: "period",
+                header: "Periode",
+                cell: (p) =>
+                  p.valid_from || p.valid_until
+                    ? `${p.valid_from ? formatDate(p.valid_from) : "…"} – ${
+                        p.valid_until ? formatDate(p.valid_until) : "…"
+                      }`
+                    : "Selalu",
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (p) => <Badge tone={STATUS_TONE[p.status]}>{STATUS_LABEL[p.status]}</Badge>,
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            actions={(p) => [
+              {
+                label: "Ubah",
+                icon: <IconEdit size={14} />,
+                onClick: () => openEdit(p),
+              },
+              {
+                label: "Hapus",
+                tone: "danger",
+                icon: <IconTrash size={14} />,
+                onClick: () => setPendingDelete(p),
+              },
+            ]}
+            empty={{
+              icon: <IconTag size={16} />,
+              title: "Belum ada promo",
+              hint: "Buat voucher ber-kode atau promo otomatis untuk menarik tamu.",
+            }}
+          />
         </Card.Body>
       </Card>
 
-      <Dialog
+      <SidePanel
         open={open}
         onClose={() => setOpen(false)}
+        width="w-full sm:w-[520px]"
         title={editing ? "Ubah promo" : "Promo baru"}
-        size="xl"
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={save.isPending}>
@@ -347,7 +345,7 @@ function PromosTab() {
             />
           </Field>
         </div>
-      </Dialog>
+      </SidePanel>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -377,33 +375,43 @@ function RedemptionsTab() {
     <Card>
       <Card.Header title="Riwayat penebusan" meta={`${items.length} penebusan`} />
       <Card.Body className="p-0">
-        {query.isError ? (
-          <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-        ) : query.isLoading ? (
-          <LoadingState className="p-3.5" rows={3} />
-        ) : items.length === 0 ? (
-          <EmptyState
-            className="m-3.5"
-            icon={<IconTag size={16} />}
-            title="Belum ada penebusan"
-            hint="Setiap kali tamu memakai voucher, catatannya muncul di sini."
-          />
-        ) : (
-          <Table head={["Tanggal", "Kode", "Booking", "Diskon", "Pelanggan", "Status"]}>
-            {items.map((r) => (
-              <Tr key={r.id}>
-                <Td>{formatDate(r.created_at)}</Td>
-                <Td mono>{r.code ?? "—"}</Td>
-                <Td mono>{r.booking_id.slice(0, 8)}</Td>
-                <Td>{formatIDR(r.discount)}</Td>
-                <Td mono>{r.customer_wa ?? "—"}</Td>
-                <Td>
-                  <Badge tone={r.status === "redeemed" ? "ok" : "neutral"}>{r.status}</Badge>
-                </Td>
-              </Tr>
-            ))}
-          </Table>
-        )}
+        <DataTable
+          columns={[
+            { key: "date", header: "Tanggal", cell: (r) => formatDate(r.created_at) },
+            {
+              key: "code",
+              header: "Kode",
+              cell: (r) => <span className="font-mono text-xs">{r.code ?? "—"}</span>,
+            },
+            {
+              key: "booking",
+              header: "Booking",
+              cell: (r) => <span className="font-mono text-xs">{r.booking_id.slice(0, 8)}</span>,
+            },
+            { key: "discount", header: "Diskon", cell: (r) => formatIDR(r.discount) },
+            {
+              key: "customer",
+              header: "Pelanggan",
+              cell: (r) => <span className="font-mono text-xs">{r.customer_wa ?? "—"}</span>,
+            },
+            {
+              key: "status",
+              header: "Status",
+              cell: (r) => (
+                <Badge tone={r.status === "redeemed" ? "ok" : "neutral"}>{r.status}</Badge>
+              ),
+            },
+          ]}
+          rows={items}
+          isLoading={query.isLoading}
+          error={query.isError}
+          onRetry={() => void query.refetch()}
+          empty={{
+            icon: <IconTag size={16} />,
+            title: "Belum ada penebusan",
+            hint: "Setiap kali tamu memakai voucher, catatannya muncul di sini.",
+          }}
+        />
       </Card.Body>
     </Card>
   );

@@ -21,7 +21,7 @@ export function SearchInput({
     <div className={twMerge(clsx("relative", className))}>
       <IconSearch
         size={14}
-        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-inkSecondary dark:text-darkSecondary"
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-inkSecondary dark:text-darkSecondary"
       />
       <Input
         type="text"
@@ -29,7 +29,7 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
-        className="h-9 rounded-full py-0 pl-8 pr-8 text-[12.5px]"
+        className="h-9 rounded-full border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle py-0 pl-9 pr-8 text-[12.5px]"
       />
       {value ? (
         <button

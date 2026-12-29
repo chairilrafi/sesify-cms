@@ -3,11 +3,10 @@ import { BookingBadge, type BookingStatus } from "@/features/bookings/BookingBad
 import { api } from "@/lib/api";
 import { formatTime } from "@/lib/format";
 import { Card } from "@/shared/Card";
+import { DataTable } from "@/shared/DataTable";
 import { IconCalendar } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { StatCard } from "@/shared/StatCard";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
 
 interface Booking {
   id: string;
@@ -48,48 +47,49 @@ export default function StaffTodayPage() {
   const arrived = items.filter((b) => b.status === "checked_in").length;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader title="Jadwal hari ini" description="Cabang dikunci dari sesi Anda." />
 
-      {query.isError ? <ErrorState onRetry={() => void query.refetch()} /> : null}
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="Total booking" value={items.length} hint="hari ini" />
-        <StatCard label="Belum check-in" value={upcoming} hint="perlu disiapkan" />
-        <StatCard label="Sudah check-in" value={arrived} tone="primary" hint="selesai" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total booking" value={items.length} />
+        <StatCard label="Belum check-in" value={upcoming} />
+        <StatCard label="Sudah check-in" value={arrived} />
       </div>
 
       <Card>
         <Card.Header title="Daftar jadwal" meta={`${items.length} booking`} />
         <Card.Body className="p-0">
-          {query.isLoading ? (
-            <LoadingState className="p-3.5" rows={5} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconCalendar size={16} />}
-              title="Tidak ada jadwal"
-              hint="Belum ada booking untuk hari ini."
-            />
-          ) : (
-            <Table head={["Jam", "Resource", "Pelanggan", "Status"]}>
-              {items.map((t) => (
-                <Tr key={t.id}>
-                  <Td mono>
+          <DataTable
+            columns={[
+              {
+                key: "time",
+                header: "Jam",
+                cell: (t) => (
+                  <span className="font-mono text-xs">
                     {t.start_at
                       ? `${formatTime(t.start_at)}${t.end_at ? `–${formatTime(t.end_at)}` : ""}`
                       : "-"}
-                  </Td>
-                  <Td>{t.resource_name ?? "-"}</Td>
-                  <Td>{t.customer_name ?? "-"}</Td>
-                  <Td>
-                    <BookingBadge status={t.status} />
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Tidak ada jadwal.</TableEmpty> : null}
-            </Table>
-          )}
+                  </span>
+                ),
+              },
+              { key: "resource", header: "Resource", cell: (t) => t.resource_name ?? "-" },
+              { key: "customer", header: "Pelanggan", cell: (t) => t.customer_name ?? "-" },
+              {
+                key: "status",
+                header: "Status",
+                cell: (t) => <BookingBadge status={t.status} />,
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            empty={{
+              icon: <IconCalendar size={16} />,
+              title: "Tidak ada jadwal",
+              hint: "Belum ada booking untuk hari ini.",
+            }}
+          />
         </Card.Body>
       </Card>
     </div>

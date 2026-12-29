@@ -156,10 +156,10 @@ export default function SettingsPage() {
 
   if (query.isError) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="animate-page space-y-6">
         <PageHeader title="Pengaturan" description="Profil tenant dan jam operasional." />
         <Card>
-          <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
+          <ErrorState onRetry={() => void query.refetch()} />
         </Card>
       </div>
     );
@@ -175,7 +175,7 @@ export default function SettingsPage() {
   const siteUrl = settings?.slug ? publicSiteUrl(settings.slug) : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Pengaturan"
         description="Profil tenant yang tampil di halaman publik, invoice, dan instruksi bayar."
@@ -206,7 +206,7 @@ export default function SettingsPage() {
 
       {query.isLoading ? (
         <Card>
-          <LoadingState className="p-3.5" rows={4} />
+          <LoadingState rows={4} />
         </Card>
       ) : (
         <>

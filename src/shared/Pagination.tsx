@@ -42,7 +42,7 @@ export function Pagination({
   return (
     <div
       className={clsx(
-        "flex flex-wrap items-center justify-between gap-3 border-t border-hairline dark:border-darkHairline px-4 py-3",
+        "flex flex-wrap items-center justify-between gap-3 border-t border-hairline dark:border-darkHairline pt-3",
         className,
       )}
     >

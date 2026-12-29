@@ -3,11 +3,9 @@ import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { Badge } from "@/shared/Badge";
 import { Card } from "@/shared/Card";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import { DataTable } from "@/shared/DataTable";
 import { IconCheck, IconGlobe } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
 import { useToast } from "@/shared/Toast";
 
 interface Domain {
@@ -61,7 +59,7 @@ export default function ConsoleDomainsPage() {
   const items = query.data ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Domain"
         description="Custom domain lintas tenant. Verifikasi setelah DNS mengarah ke cname.chairil.net."
@@ -70,53 +68,53 @@ export default function ConsoleDomainsPage() {
       <Card>
         <Card.Header title="Domain terdaftar" meta={`${items.length} domain`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={4} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconGlobe size={16} />}
-              title="Belum ada domain"
-              hint="Domain yang didaftarkan tenant akan muncul di sini."
-            />
-          ) : (
-            <Table
-              head={["Domain", "Tenant", "Status", "Terverifikasi", "Aksi"]}
-              align={["left", "left", "left", "left", "right"]}
-            >
-              {items.map((d) => (
-                <Tr key={d.domain}>
-                  <Td mono>{d.domain}</Td>
-                  <Td>{nameOf.get(d.tenant_id) ?? d.tenant_id.slice(0, 8)}</Td>
-                  <Td>
-                    {d.status === "active" ? (
-                      <Badge tone="ok">Aktif</Badge>
-                    ) : (
-                      <Badge tone="warn">Pending</Badge>
-                    )}
-                  </Td>
-                  <Td>{d.verified_at ? formatDateTime(d.verified_at) : "—"}</Td>
-                  <Td align="right">
-                    {d.status !== "active" ? (
-                      <HoverActions className="justify-end">
-                        <ActionIconButton
-                          label="Verifikasi domain"
-                          icon={<IconCheck size={14} />}
-                          onClick={() => verify.mutate(d.domain)}
-                          disabled={verify.isPending}
-                        />
-                      </HoverActions>
-                    ) : (
-                      <span className="text-xs text-inkSecondary dark:text-darkSecondary">—</span>
-                    )}
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada domain.</TableEmpty> : null}
-            </Table>
-          )}
+          <DataTable
+            columns={[
+              {
+                key: "domain",
+                header: "Domain",
+                cell: (d) => <span className="font-mono text-xs">{d.domain}</span>,
+              },
+              {
+                key: "tenant",
+                header: "Tenant",
+                cell: (d) => nameOf.get(d.tenant_id) ?? d.tenant_id.slice(0, 8),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (d) =>
+                  d.status === "active" ? (
+                    <Badge tone="ok">Aktif</Badge>
+                  ) : (
+                    <Badge tone="warn">Pending</Badge>
+                  ),
+              },
+              {
+                key: "verified",
+                header: "Terverifikasi",
+                cell: (d) => (d.verified_at ? formatDateTime(d.verified_at) : "—"),
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            actions={(d) => [
+              {
+                label: "Verifikasi domain",
+                icon: <IconCheck size={14} />,
+                onClick: () => verify.mutate(d.domain),
+                disabled: verify.isPending,
+                hidden: d.status === "active",
+              },
+            ]}
+            empty={{
+              icon: <IconGlobe size={16} />,
+              title: "Belum ada domain",
+              hint: "Domain yang didaftarkan tenant akan muncul di sini.",
+            }}
+          />
         </Card.Body>
       </Card>
     </div>

@@ -3,13 +3,9 @@ import * as React from "react";
 import { api } from "@/lib/api";
 import { Badge } from "@/shared/Badge";
 import { Card } from "@/shared/Card";
-import { Select } from "@/shared/Input";
+import { DataTable } from "@/shared/DataTable";
 import { IconUsers } from "@/shared/icons";
-import { ListToolbar } from "@/shared/ListToolbar";
 import { PageHeader } from "@/shared/PageHeader";
-import { SearchInput } from "@/shared/SearchInput";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
 
 interface ConsoleUser {
   id: string;
@@ -63,94 +59,80 @@ export default function ConsoleUsersPage() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Semua user"
         description="Lintas tenant. Filter berdasarkan tenant, role, atau email."
       />
 
-      <ListToolbar
-        search={
-          <SearchInput
-            value={q}
-            onChange={setQ}
-            placeholder="Cari email…"
-            ariaLabel="Cari user berdasarkan email"
-            className="w-full"
-          />
-        }
-        filters={
-          <>
-            <Select
-              className="h-8 text-xs"
-              value={role}
-              onChange={setRole}
-              placeholder="Semua role"
-              ariaLabel="Filter role"
-              options={[
-                { value: "superadmin", label: "Superadmin" },
-                { value: "owner", label: "Owner" },
-                { value: "staff", label: "Staff" },
-                { value: "customer", label: "Customer" },
-              ]}
-            />
-            <Select
-              className="h-8 w-44 text-xs"
-              value={tenantId}
-              onChange={setTenantId}
-              placeholder="Semua tenant"
-              ariaLabel="Filter tenant"
-              options={[
-                { value: "", label: "Semua tenant" },
-                ...(tenantsQ.data ?? []).map((t) => ({ value: t.id, label: t.name })),
-              ]}
-            />
-          </>
-        }
-      />
-
       <Card>
         <Card.Header title="Daftar user" meta={`${items.length} user`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={5} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconUsers size={16} />}
-              title="Belum ada user"
-              hint="User dari semua tenant akan tampil di sini."
-            />
-          ) : (
-            <Table head={["Email", "Nama", "Role", "Tenant", "Status"]}>
-              {items.map((u) => (
-                <Tr key={u.id}>
-                  <Td>{u.email}</Td>
-                  <Td>{u.name ?? "-"}</Td>
-                  <Td>
-                    {u.role === "staff" ? (
-                      <Badge>staff</Badge>
-                    ) : (
-                      <Badge tone="info">{u.role}</Badge>
-                    )}
-                  </Td>
-                  <Td mono>
+          <DataTable
+            columns={[
+              { key: "email", header: "Email", cell: (u) => u.email },
+              { key: "name", header: "Nama", cell: (u) => u.name ?? "-" },
+              {
+                key: "role",
+                header: "Role",
+                cell: (u) =>
+                  u.role === "staff" ? <Badge>staff</Badge> : <Badge tone="info">{u.role}</Badge>,
+              },
+              {
+                key: "tenant",
+                header: "Tenant",
+                cell: (u) => (
+                  <span className="font-mono text-xs">
                     {u.tenant_id ? (tenantName.get(u.tenant_id) ?? u.tenant_id.slice(0, 8)) : "-"}
-                  </Td>
-                  <Td>
-                    {u.is_active === false ? (
-                      <Badge>Nonaktif</Badge>
-                    ) : (
-                      <Badge tone="ok">Aktif</Badge>
-                    )}
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Tidak ada user.</TableEmpty> : null}
-            </Table>
-          )}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (u) =>
+                  u.is_active === false ? <Badge>Nonaktif</Badge> : <Badge tone="ok">Aktif</Badge>,
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: q,
+              onChange: setQ,
+              placeholder: "Cari email…",
+              ariaLabel: "Cari user berdasarkan email",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter role",
+                placeholder: "Semua role",
+                value: role,
+                onChange: setRole,
+                options: [
+                  { value: "superadmin", label: "Superadmin" },
+                  { value: "owner", label: "Owner" },
+                  { value: "staff", label: "Staff" },
+                  { value: "customer", label: "Customer" },
+                ],
+              },
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter tenant",
+                placeholder: "Semua tenant",
+                value: tenantId,
+                onChange: setTenantId,
+                options: (tenantsQ.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+              },
+            ]}
+            empty={{
+              icon: <IconUsers size={16} />,
+              title: "Belum ada user",
+              hint: "User dari semua tenant akan tampil di sini.",
+            }}
+          />
         </Card.Body>
       </Card>
     </div>

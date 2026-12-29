@@ -11,13 +11,11 @@ import { formatDate, formatIDR } from "@/lib/format";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { Dialog } from "@/shared/Dialog";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import { DataTable } from "@/shared/DataTable";
 import { Field, Input, Select, Textarea } from "@/shared/Input";
 import { IconCheck, IconPlus, IconWallet } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
+import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
 
 const STATUS_LABEL: Record<Payout["status"], string> = {
@@ -73,7 +71,7 @@ export default function ConsolePayoutsPage() {
   const items = query.data ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Payout"
         description="Pencairan dana tenant (mode managed). Payout menyimpan snapshot saldo ledger."
@@ -87,66 +85,65 @@ export default function ConsolePayoutsPage() {
       <Card>
         <Card.Header title="Riwayat payout" meta={`${items.length} payout`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={4} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconWallet size={16} />}
-              title="Belum ada payout"
-              hint="Buat payout setelah ledger tenant terisi dari booking managed."
-            />
-          ) : (
-            <Table
-              head={["Tenant", "Periode", "Bruto", "Fee", "Netto", "Status", "Ref", "Aksi"]}
-              align={["left", "left", "left", "left", "left", "left", "left", "right"]}
-            >
-              {items.map((p) => (
-                <Tr key={p.id}>
-                  <Td>{nameOf.get(p.tenant_id) ?? p.tenant_id.slice(0, 8)}</Td>
-                  <Td>
-                    {p.period_start && p.period_end
-                      ? `${formatDate(p.period_start)} – ${formatDate(p.period_end)}`
-                      : "—"}
-                  </Td>
-                  <Td>{formatIDR(p.gross)}</Td>
-                  <Td>{formatIDR(p.fee)}</Td>
-                  <Td>{formatIDR(p.net)}</Td>
-                  <Td>
-                    <Badge tone={p.status === "paid" ? "ok" : "warn"}>
-                      {STATUS_LABEL[p.status]}
-                    </Badge>
-                  </Td>
-                  <Td mono>{p.transfer_ref ?? "—"}</Td>
-                  <Td align="right">
-                    {p.status === "pending" ? (
-                      <HoverActions className="justify-end">
-                        <ActionIconButton
-                          label="Tandai payout cair"
-                          icon={<IconCheck size={14} />}
-                          onClick={() => {
-                            setPaying(p);
-                            setTransferRef("");
-                          }}
-                        />
-                      </HoverActions>
-                    ) : (
-                      <span className="text-xs text-inkSecondary dark:text-darkSecondary">—</span>
-                    )}
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada payout.</TableEmpty> : null}
-            </Table>
-          )}
+          <DataTable
+            columns={[
+              {
+                key: "tenant",
+                header: "Tenant",
+                cell: (p) => nameOf.get(p.tenant_id) ?? p.tenant_id.slice(0, 8),
+              },
+              {
+                key: "period",
+                header: "Periode",
+                cell: (p) =>
+                  p.period_start && p.period_end
+                    ? `${formatDate(p.period_start)} – ${formatDate(p.period_end)}`
+                    : "—",
+              },
+              { key: "gross", header: "Bruto", cell: (p) => formatIDR(p.gross) },
+              { key: "fee", header: "Fee", cell: (p) => formatIDR(p.fee) },
+              { key: "net", header: "Netto", cell: (p) => formatIDR(p.net) },
+              {
+                key: "status",
+                header: "Status",
+                cell: (p) => (
+                  <Badge tone={p.status === "paid" ? "ok" : "warn"}>{STATUS_LABEL[p.status]}</Badge>
+                ),
+              },
+              {
+                key: "ref",
+                header: "Ref",
+                cell: (p) => <span className="font-mono text-xs">{p.transfer_ref ?? "—"}</span>,
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            actions={(p) => [
+              {
+                label: "Tandai payout cair",
+                icon: <IconCheck size={14} />,
+                onClick: () => {
+                  setPaying(p);
+                  setTransferRef("");
+                },
+                hidden: p.status !== "pending",
+              },
+            ]}
+            empty={{
+              icon: <IconWallet size={16} />,
+              title: "Belum ada payout",
+              hint: "Buat payout setelah ledger tenant terisi dari booking managed.",
+            }}
+          />
         </Card.Body>
       </Card>
 
-      <Dialog
+      <SidePanel
         open={open}
         onClose={() => setOpen(false)}
+        width="w-full sm:w-[440px]"
         title="Buat payout"
         description="Snapshot saldo ledger tenant yang belum tercakup payout."
         footer={
@@ -178,11 +175,12 @@ export default function ConsolePayoutsPage() {
             />
           </Field>
         </div>
-      </Dialog>
+      </SidePanel>
 
-      <Dialog
+      <SidePanel
         open={paying !== null}
         onClose={() => setPaying(null)}
+        width="w-full sm:w-[440px]"
         title="Tandai payout cair"
         description={paying ? formatIDR(paying.net) : undefined}
         footer={
@@ -204,7 +202,7 @@ export default function ConsolePayoutsPage() {
             autoFocus
           />
         </Field>
-      </Dialog>
+      </SidePanel>
     </div>
   );
 }

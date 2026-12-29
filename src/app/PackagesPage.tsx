@@ -21,8 +21,8 @@ import { formatDate, formatDateTime, formatIDR } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { ConfirmDialog, Dialog } from "@/shared/Dialog";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import { DataTable } from "@/shared/DataTable";
+import { ConfirmDialog } from "@/shared/Dialog";
 import { Field, Input, Select, Textarea } from "@/shared/Input";
 import {
   IconCheck,
@@ -34,11 +34,8 @@ import {
   IconSliders,
   IconTrash,
 } from "@/shared/icons";
-import { ListToolbar } from "@/shared/ListToolbar";
 import { PageHeader } from "@/shared/PageHeader";
-import { SegmentedControl } from "@/shared/SegmentedControl";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
+import { SidePanel } from "@/shared/SidePanel";
 import { Tabs } from "@/shared/Tabs";
 import { useToast } from "@/shared/Toast";
 
@@ -90,7 +87,7 @@ export default function PackagesPage() {
   });
   const pendingCount = pendingQuery.data?.length ?? 0;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Paket & membership"
         description="Jual paket kredit sesi. Kredit otomatis terpakai saat member booking lewat WA."
@@ -196,66 +193,63 @@ function CatalogTab() {
           }
         />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={3} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconPackage size={16} />}
-              title="Belum ada paket"
-              hint="Contoh: Paket 10 sesi Rp1.800.000 berlaku 90 hari."
-            />
-          ) : (
-            <Table
-              head={["Nama", "Kredit", "Harga", "Masa berlaku", "Status", "Aksi"]}
-              align={["left", "left", "left", "left", "left", "right"]}
-            >
-              {items.map((p) => (
-                <Tr key={p.id}>
-                  <Td>
-                    <div className="flex flex-col">
-                      <span>{p.name}</span>
-                      {p.description ? (
-                        <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-                          {p.description}
-                        </span>
-                      ) : null}
-                    </div>
-                  </Td>
-                  <Td>{p.credit_total} sesi</Td>
-                  <Td>{formatIDR(p.price)}</Td>
-                  <Td>{p.valid_days} hari</Td>
-                  <Td>{p.is_active ? <Badge tone="ok">Aktif</Badge> : <Badge>Nonaktif</Badge>}</Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      <ActionIconButton
-                        label="Ubah"
-                        icon={<IconEdit size={14} />}
-                        onClick={() => openEdit(p)}
-                      />
-                      <ActionIconButton
-                        label="Hapus"
-                        tone="danger"
-                        icon={<IconTrash size={14} />}
-                        onClick={() => setPendingDelete(p)}
-                      />
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada paket.</TableEmpty> : null}
-            </Table>
-          )}
+          <DataTable
+            columns={[
+              {
+                key: "name",
+                header: "Nama",
+                cell: (p) => (
+                  <div className="flex flex-col">
+                    <span>{p.name}</span>
+                    {p.description ? (
+                      <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+                        {p.description}
+                      </span>
+                    ) : null}
+                  </div>
+                ),
+              },
+              { key: "credit", header: "Kredit", cell: (p) => `${p.credit_total} sesi` },
+              { key: "price", header: "Harga", cell: (p) => formatIDR(p.price) },
+              { key: "valid", header: "Masa berlaku", cell: (p) => `${p.valid_days} hari` },
+              {
+                key: "status",
+                header: "Status",
+                cell: (p) =>
+                  p.is_active ? <Badge tone="ok">Aktif</Badge> : <Badge>Nonaktif</Badge>,
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            actions={(p) => [
+              {
+                label: "Ubah",
+                icon: <IconEdit size={14} />,
+                onClick: () => openEdit(p),
+              },
+              {
+                label: "Hapus",
+                tone: "danger",
+                icon: <IconTrash size={14} />,
+                onClick: () => setPendingDelete(p),
+              },
+            ]}
+            empty={{
+              icon: <IconPackage size={16} />,
+              title: "Belum ada paket",
+              hint: "Contoh: Paket 10 sesi Rp1.800.000 berlaku 90 hari.",
+            }}
+          />
         </Card.Body>
       </Card>
 
-      <Dialog
+      <SidePanel
         open={open}
         onClose={() => setOpen(false)}
+        width="w-full sm:w-[440px]"
         title={editing ? "Ubah paket" : "Paket baru"}
-        size="md"
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={save.isPending}>
@@ -343,7 +337,7 @@ function CatalogTab() {
             </Field>
           </div>
         </div>
-      </Dialog>
+      </SidePanel>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -421,95 +415,94 @@ function MembersTab() {
 
   return (
     <>
-      <ListToolbar
-        filters={
-          <SegmentedControl
-            ariaLabel="Filter status member"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "active", label: "Aktif" },
-              { value: "used", label: "Habis" },
-              { value: "expired", label: "Kedaluwarsa" },
-              { value: "semua", label: "Semua" },
-            ]}
-          />
-        }
-        actions={
-          <Button
-            size="sm"
-            leadingIcon={<IconPlus size={14} />}
-            onClick={() => {
-              setSellForm({
-                package_id: packages[0]?.id ?? "",
-                name: "",
-                wa: "",
-                email: "",
-                note: "",
-              });
-              setSellOpen(true);
-            }}
-            disabled={packages.length === 0}
-          >
-            Jual paket
-          </Button>
-        }
-      />
       <Card>
-        <Card.Header title="Member & kredit" meta={`${items.length} paket aktif`} />
-        <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={4} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconPackage size={16} />}
-              title="Belum ada member"
-              hint="Jual paket ke pelanggan untuk mulai melacak kredit sesi."
-            />
-          ) : (
-            <Table
-              head={["Pelanggan", "Paket", "Sisa kredit", "Kedaluwarsa", "Status", "Aksi"]}
-              align={["left", "left", "left", "left", "left", "right"]}
+        <Card.Header
+          title="Member & kredit"
+          meta={`${items.length} paket aktif`}
+          action={
+            <Button
+              size="sm"
+              leadingIcon={<IconPlus size={14} />}
+              onClick={() => {
+                setSellForm({
+                  package_id: packages[0]?.id ?? "",
+                  name: "",
+                  wa: "",
+                  email: "",
+                  note: "",
+                });
+                setSellOpen(true);
+              }}
+              disabled={packages.length === 0}
             >
-              {items.map((c) => (
-                <Tr key={c.id}>
-                  <Td>{c.buyer_name ?? "—"}</Td>
-                  <Td>{c.package_name ?? "—"}</Td>
-                  <Td>
-                    {c.credit_sisa}
-                    {c.credit_total !== null ? ` / ${c.credit_total}` : ""} sesi
-                  </Td>
-                  <Td>{c.expired_at ? formatDate(c.expired_at) : "—"}</Td>
-                  <Td>
-                    <Badge tone={CP_TONE[c.status]}>{CP_LABEL[c.status]}</Badge>
-                  </Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      <ActionIconButton
-                        label="Sesuaikan kredit"
-                        icon={<IconSliders size={14} />}
-                        onClick={() => {
-                          setAdjusting(c);
-                          setDelta("1");
-                          setAdjustNote("");
-                        }}
-                      />
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada member.</TableEmpty> : null}
-            </Table>
-          )}
+              Jual paket
+            </Button>
+          }
+        />
+        <Card.Body className="p-0">
+          <DataTable
+            columns={[
+              { key: "buyer", header: "Pelanggan", cell: (c) => c.buyer_name ?? "—" },
+              { key: "package", header: "Paket", cell: (c) => c.package_name ?? "—" },
+              {
+                key: "credit",
+                header: "Sisa kredit",
+                cell: (c) =>
+                  `${c.credit_sisa}${c.credit_total !== null ? ` / ${c.credit_total}` : ""} sesi`,
+              },
+              {
+                key: "expired",
+                header: "Kedaluwarsa",
+                cell: (c) => (c.expired_at ? formatDate(c.expired_at) : "—"),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (c) => <Badge tone={CP_TONE[c.status]}>{CP_LABEL[c.status]}</Badge>,
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            filters={[
+              {
+                kind: "pills",
+                ariaLabel: "Filter status member",
+                value: filter,
+                onChange: (v) => setFilter(v as MemberFilter),
+                options: [
+                  { value: "active", label: "Aktif" },
+                  { value: "used", label: "Habis" },
+                  { value: "expired", label: "Kedaluwarsa" },
+                  { value: "semua", label: "Semua" },
+                ],
+              },
+            ]}
+            actions={(c) => [
+              {
+                label: "Sesuaikan kredit",
+                icon: <IconSliders size={14} />,
+                onClick: () => {
+                  setAdjusting(c);
+                  setDelta("1");
+                  setAdjustNote("");
+                },
+              },
+            ]}
+            empty={{
+              icon: <IconPackage size={16} />,
+              title: "Belum ada member",
+              hint: "Jual paket ke pelanggan untuk mulai melacak kredit sesi.",
+            }}
+          />
         </Card.Body>
       </Card>
 
-      <Dialog
+      <SidePanel
         open={sellOpen}
         onClose={() => setSellOpen(false)}
+        width="w-full sm:w-[440px]"
         title="Jual paket"
         description="Kredit langsung ditambahkan ke member."
         footer={
@@ -570,11 +563,12 @@ function MembersTab() {
             />
           </Field>
         </div>
-      </Dialog>
+      </SidePanel>
 
-      <Dialog
+      <SidePanel
         open={adjusting !== null}
         onClose={() => setAdjusting(null)}
+        width="w-full sm:w-[440px]"
         title="Sesuaikan kredit"
         description={
           adjusting
@@ -607,7 +601,7 @@ function MembersTab() {
             />
           </Field>
         </div>
-      </Dialog>
+      </SidePanel>
     </>
   );
 }
@@ -663,140 +657,140 @@ function PurchasesTab() {
 
   return (
     <>
-      <ListToolbar
-        filters={
-          <SegmentedControl
-            ariaLabel="Filter status pembelian"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "semua", label: "Semua" },
-              { value: "pending_review", label: "Menunggu Verifikasi" },
-              { value: "pending_proof", label: "Menunggu Bukti" },
-              { value: "approved", label: "Disetujui" },
-              { value: "rejected", label: "Ditolak" },
-            ]}
-          />
-        }
-      />
       <Card>
         <Card.Header title="Pembelian paket online" meta={`${items.length} pembelian`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={4} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconPackage size={16} />}
-              title="Belum ada pembelian online"
-              hint="Pembelian paket dari halaman publik venue akan muncul di sini untuk diverifikasi."
-            />
-          ) : (
-            <Table
-              head={["Pembeli", "Paket", "Nominal", "Bukti Bayar", "Status", "Aksi"]}
-              align={["left", "left", "left", "left", "left", "right"]}
-            >
-              {items.map((p) => (
-                <Tr key={p.id}>
-                  <Td>
-                    <div className="flex flex-col">
-                      <span className="font-medium text-inkPrimary dark:text-darkInk">
-                        {p.buyer_name || "—"}
-                      </span>
-                      <span className="font-tabular text-[12px] text-inkSecondary dark:text-darkSecondary">
-                        {p.buyer_wa || "—"}
-                      </span>
-                      {p.buyer_email ? (
-                        <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-                          {p.buyer_email}
-                        </span>
-                      ) : null}
-                    </div>
-                  </Td>
-                  <Td>
-                    <div className="flex flex-col">
-                      <span>{p.package_name}</span>
+          <DataTable
+            columns={[
+              {
+                key: "buyer",
+                header: "Pembeli",
+                cell: (p) => (
+                  <div className="flex flex-col">
+                    <span className="font-medium text-inkPrimary dark:text-darkInk">
+                      {p.buyer_name || "—"}
+                    </span>
+                    <span className="font-tabular text-[12px] text-inkSecondary dark:text-darkSecondary">
+                      {p.buyer_wa || "—"}
+                    </span>
+                    {p.buyer_email ? (
                       <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-                        {p.credit_total} kredit · {p.valid_days} hari
+                        {p.buyer_email}
                       </span>
-                    </div>
-                  </Td>
-                  <Td>{formatIDR(p.amount)}</Td>
-                  <Td>
-                    {p.proof_image_url ? (
-                      <button
-                        type="button"
-                        onClick={() => setReviewing(p)}
-                        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-tealAccent hover:underline"
-                      >
-                        <IconEye size={13} />
-                        Lihat bukti
-                      </button>
-                    ) : (
-                      <span className="text-inkSecondary dark:text-darkSecondary">
-                        Belum diunggah
+                    ) : null}
+                  </div>
+                ),
+              },
+              {
+                key: "package",
+                header: "Paket",
+                cell: (p) => (
+                  <div className="flex flex-col">
+                    <span>{p.package_name}</span>
+                    <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+                      {p.credit_total} kredit · {p.valid_days} hari
+                    </span>
+                  </div>
+                ),
+              },
+              { key: "amount", header: "Nominal", cell: (p) => formatIDR(p.amount) },
+              {
+                key: "proof",
+                header: "Bukti Bayar",
+                cell: (p) =>
+                  p.proof_image_url ? (
+                    <button
+                      type="button"
+                      onClick={() => setReviewing(p)}
+                      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-tealAccent hover:underline"
+                    >
+                      <IconEye size={13} />
+                      Lihat bukti
+                    </button>
+                  ) : (
+                    <span className="text-inkSecondary dark:text-darkSecondary">
+                      Belum diunggah
+                    </span>
+                  ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (p) => (
+                  <div className="flex flex-col gap-1">
+                    <Badge tone={PURCHASE_TONE[p.status]}>{PURCHASE_LABEL[p.status]}</Badge>
+                    {p.review_note ? (
+                      <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+                        {p.review_note}
                       </span>
-                    )}
-                  </Td>
-                  <Td>
-                    <div className="flex flex-col gap-1">
-                      <Badge tone={PURCHASE_TONE[p.status]}>{PURCHASE_LABEL[p.status]}</Badge>
-                      {p.review_note ? (
-                        <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-                          {p.review_note}
-                        </span>
-                      ) : null}
-                    </div>
-                  </Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      <ActionIconButton
-                        label="Lihat bukti"
-                        icon={<IconEye size={14} />}
-                        onClick={() => setReviewing(p)}
-                      />
-                      {canReview(p.status) ? (
-                        <>
-                          <ActionIconButton
-                            label="Setujui"
-                            icon={<IconCheck size={14} />}
-                            onClick={() => approve.mutate(p.id)}
-                            disabled={approve.isPending}
-                          />
-                          <ActionIconButton
-                            label="Tolak"
-                            tone="danger"
-                            icon={<IconClose size={14} />}
-                            onClick={() => {
-                              setRejectNote("");
-                              setRejecting(p);
-                            }}
-                            disabled={reject.isPending}
-                          />
-                        </>
-                      ) : null}
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada pembelian.</TableEmpty> : null}
-            </Table>
-          )}
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            filters={[
+              {
+                kind: "pills",
+                ariaLabel: "Filter status pembelian",
+                value: filter,
+                onChange: (v) => setFilter(v as PurchaseFilter),
+                options: [
+                  { value: "semua", label: "Semua" },
+                  { value: "pending_review", label: "Menunggu Verifikasi" },
+                  { value: "pending_proof", label: "Menunggu Bukti" },
+                  { value: "approved", label: "Disetujui" },
+                  { value: "rejected", label: "Ditolak" },
+                ],
+              },
+            ]}
+            actions={(p) => [
+              {
+                label: "Lihat bukti",
+                icon: <IconEye size={14} />,
+                onClick: () => setReviewing(p),
+              },
+              {
+                label: "Setujui",
+                icon: <IconCheck size={14} />,
+                onClick: () => approve.mutate(p.id),
+                disabled: approve.isPending,
+                hidden: !canReview(p.status),
+              },
+              {
+                label: "Tolak",
+                tone: "danger",
+                icon: <IconClose size={14} />,
+                onClick: () => {
+                  setRejectNote("");
+                  setRejecting(p);
+                },
+                disabled: reject.isPending,
+                hidden: !canReview(p.status),
+              },
+            ]}
+            empty={{
+              icon: <IconPackage size={16} />,
+              title: "Belum ada pembelian online",
+              hint: "Pembelian paket dari halaman publik venue akan muncul di sini untuk diverifikasi.",
+            }}
+          />
         </Card.Body>
       </Card>
 
-      <Dialog
+      <SidePanel
         open={reviewing !== null}
         onClose={() => setReviewing(null)}
+        width="w-full sm:w-[520px]"
         title="Bukti pembayaran paket"
         description={
           reviewing
             ? `${reviewing.buyer_name} · ${reviewing.package_name} · ${formatIDR(reviewing.amount)}`
             : undefined
         }
-        size="md"
         footer={
           reviewing && canReview(reviewing.status) ? (
             <>
@@ -868,11 +862,12 @@ function PurchasesTab() {
             ) : null}
           </div>
         ) : null}
-      </Dialog>
+      </SidePanel>
 
-      <Dialog
+      <SidePanel
         open={rejecting !== null}
         onClose={() => setRejecting(null)}
+        width="w-full sm:w-[440px]"
         title="Tolak pembelian paket"
         description={
           rejecting
@@ -905,7 +900,7 @@ function PurchasesTab() {
             autoFocus
           />
         </Field>
-      </Dialog>
+      </SidePanel>
     </>
   );
 }

@@ -100,6 +100,13 @@ function matchesBookingQuery(booking: Booking, q: string): boolean {
   );
 }
 
+/** Saring booking berdasarkan `from`/`to` (ISO) — dipakai endpoint stats. */
+function filterBookingsByRange(items: Booking[], params: URLSearchParams): Booking[] {
+  const from = params.get("from");
+  const to = params.get("to");
+  return items.filter((b) => (!from || b.start_at >= from) && (!to || b.start_at < to));
+}
+
 /** Ringkasan booking untuk summary cards di atas tabel. */
 function bookingStats(items: Booking[]) {
   const paid = items.filter((b) => b.status === "paid" || b.status === "checked_in");
@@ -436,16 +443,21 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
 
   /* ---------------- console: bookings ---------------- */
   if (path === "/api/console/v1/bookings/stats" && m === "GET") {
-    return ok(bookingStats(bookings));
+    return ok(bookingStats(filterBookingsByRange(bookings, params)));
   }
   if (path === "/api/console/v1/bookings" && m === "GET") {
     const status = params.get("status");
     const tid = params.get("tenant_id");
     const q = params.get("q")?.trim();
+    const from = params.get("from");
+    const to = params.get("to");
     let items = bookings;
     if (status) items = items.filter((b) => b.status === status);
     if (tid) items = items.filter((b) => b.tenant_id === tid);
     if (q) items = items.filter((b) => matchesBookingQuery(b, q));
+    if (from) items = items.filter((b) => b.start_at >= from);
+    if (to) items = items.filter((b) => b.start_at <= to);
+    items = [...items].sort((a, b) => (a.start_at < b.start_at ? 1 : -1));
     return ok(paginate(items, params));
   }
   const consoleBookingId = path.match(/^\/api\/console\/v1\/bookings\/([^/]+)$/);
@@ -672,7 +684,8 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
     });
   }
   if (path === "/api/tenant/v1/bookings/stats" && m === "GET") {
-    return ok(bookingStats(bookings.filter((b) => (scope ? b.tenant_id === scope : true))));
+    const scoped = bookings.filter((b) => (scope ? b.tenant_id === scope : true));
+    return ok(bookingStats(filterBookingsByRange(scoped, params)));
   }
   if (path === "/api/tenant/v1/bookings" && m === "POST") {
     const slot = slots.find((sl) => sl.id === String(payload.slot_id ?? ""));
@@ -1599,44 +1612,58 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
 
   /* ---------------- console: overview stats ---------------- */
   if (path === "/api/console/v1/stats" && m === "GET") {
+    const from = params.get("from");
+    const to = params.get("to") ?? endOfTodayIso();
+    const inRange = bookings.filter((b) => (!from || b.start_at >= from) && b.start_at < to);
+    const paidBookings = inRange.filter((b) => b.status === "paid" || b.status === "checked_in");
     const trial = tenants.filter((t) => t.status === "trial").length;
     const active = tenants.filter((t) => t.status === "active").length;
     const suspended = tenants.filter((t) => t.status === "suspended").length;
-    const paidToday = bookings.filter(
-      (b) => (b.status === "paid" || b.status === "checked_in") && isToday(b.start_at),
-    ).length;
-    const revenueRange = bookings
-      .filter((b) => b.status === "paid" || b.status === "checked_in")
+    const paidToday = paidBookings.filter((b) => isToday(b.start_at)).length;
+    const revenueRange = paidBookings.reduce((s, b) => s + b.total, 0);
+    const revenueToday = paidBookings
+      .filter((b) => isToday(b.start_at))
       .reduce((s, b) => s + b.total, 0);
-    const stats: ConsoleStats = {
-      range: { from: new Date().toISOString(), to: new Date().toISOString() },
-      tenants: { total: tenants.length, trial, active, suspended },
-      bookings: { total: bookings.length, paid_today: paidToday },
-      revenue: { today: 0, range: revenueRange },
-      trend: [
-        "2026-09-13",
-        "2026-09-14",
-        "2026-09-15",
-        "2026-09-16",
-        "2026-09-17",
-        "2026-09-18",
-        "2026-09-19",
-      ].map((label, i) => ({
+
+    const trendStart = from ? new Date(from) : new Date(Date.now() - 6 * 86_400_000);
+    trendStart.setHours(0, 0, 0, 0);
+    const trendEnd = new Date(to);
+    const trendDays: string[] = [];
+    for (
+      let d = new Date(trendStart);
+      d < trendEnd && trendDays.length < 90;
+      d.setDate(d.getDate() + 1)
+    ) {
+      trendDays.push(
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+      );
+    }
+    const trend = trendDays.map((label) => {
+      const dayBookings = paidBookings.filter((b) => b.start_at.slice(0, 10) === label);
+      return {
         label,
-        revenue: i === 6 ? revenueRange : 0,
-        bookings: i === 6 ? bookings.length : 0,
-      })),
-      top_tenants: tenants.map((t) => {
-        const tb = bookings.filter((b) => b.tenant_id === t.id);
-        return {
-          tenant_id: t.id,
-          name: t.name,
-          bookings: tb.length,
-          revenue: tb
-            .filter((b) => b.status === "paid" || b.status === "checked_in")
-            .reduce((s, b) => s + b.total, 0),
-        };
-      }),
+        revenue: dayBookings.reduce((s, b) => s + b.total, 0),
+        bookings: dayBookings.length,
+      };
+    });
+
+    const stats: ConsoleStats = {
+      range: { from: from ?? new Date().toISOString(), to: to ?? new Date().toISOString() },
+      tenants: { total: tenants.length, trial, active, suspended },
+      bookings: { total: inRange.length, paid_today: paidToday },
+      revenue: { today: revenueToday, range: revenueRange },
+      trend,
+      top_tenants: tenants
+        .map((t) => {
+          const tb = paidBookings.filter((b) => b.tenant_id === t.id);
+          return {
+            tenant_id: t.id,
+            name: t.name,
+            bookings: tb.length,
+            revenue: tb.reduce((s, b) => s + b.total, 0),
+          };
+        })
+        .sort((a, b) => b.bookings - a.bookings),
     };
     return ok(stats);
   }

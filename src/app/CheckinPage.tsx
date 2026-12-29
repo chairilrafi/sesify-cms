@@ -33,7 +33,7 @@ export default function CheckinPage() {
   });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Check-in pelanggan"
         description="Tempel token QR dari pelanggan untuk menandai kedatangan."

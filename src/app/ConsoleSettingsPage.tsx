@@ -81,7 +81,7 @@ export default function ConsoleSettingsPage() {
   const selected = (tenantsQ.data ?? []).find((t) => t.id === tenantId);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Pengaturan platform"
         description="Pemetaan pembayaran tiap tenant: mode, merchant payment-api, dan fee platform."
@@ -105,7 +105,6 @@ export default function ConsoleSettingsPage() {
       {tenantId === "" ? (
         <Card>
           <EmptyState
-            className="m-3.5"
             icon={<IconSettings size={16} />}
             title="Belum ada tenant dipilih"
             hint="Pilih tenant untuk melihat dan mengubah konfigurasi pembayarannya."
@@ -113,11 +112,11 @@ export default function ConsoleSettingsPage() {
         </Card>
       ) : paymentQ.isError ? (
         <Card>
-          <ErrorState className="m-3.5" onRetry={() => void paymentQ.refetch()} />
+          <ErrorState onRetry={() => void paymentQ.refetch()} />
         </Card>
       ) : paymentQ.isLoading ? (
         <Card>
-          <LoadingState className="p-3.5" rows={3} />
+          <LoadingState rows={3} />
         </Card>
       ) : (
         <Card>

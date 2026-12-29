@@ -248,7 +248,7 @@ export default function BookingFormPage() {
 
   if (isEdit && bookingQ.isLoading) {
     return (
-      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
         <Card>
           <Card.Body>
             <LoadingState rows={6} />
@@ -260,7 +260,7 @@ export default function BookingFormPage() {
 
   if (isEdit && bookingQ.isError) {
     return (
-      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
         <ErrorState
           title="Booking tidak ditemukan"
           hint="Data mungkin sudah dihapus atau tautan tidak valid."
@@ -272,7 +272,7 @@ export default function BookingFormPage() {
 
   if (isEdit && bookingQ.isSuccess && !booking) {
     return (
-      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
         <EmptyState
           title="Booking tidak ditemukan"
           action={
@@ -286,7 +286,7 @@ export default function BookingFormPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+    <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-2">

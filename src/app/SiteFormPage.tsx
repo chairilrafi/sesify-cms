@@ -94,7 +94,7 @@ export default function SiteFormPage() {
 
   if (isEdit && listQ.isLoading) {
     return (
-      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
         <Card>
           <Card.Body>
             <LoadingState rows={5} />
@@ -106,7 +106,7 @@ export default function SiteFormPage() {
 
   if (isEdit && listQ.isError) {
     return (
-      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
         <ErrorState onRetry={() => void listQ.refetch()} />
       </div>
     );
@@ -114,7 +114,7 @@ export default function SiteFormPage() {
 
   if (isEdit && listQ.isSuccess && !site) {
     return (
-      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
         <EmptyState
           title="Cabang tidak ditemukan"
           hint="Cabang mungkin sudah dihapus atau tautannya salah."
@@ -129,7 +129,7 @@ export default function SiteFormPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+    <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
       <PageHeader
         title={isEdit ? "Ubah cabang" : "Cabang baru"}
         description="Satu cabang punya jadwal, resource, dan halaman publik sendiri."

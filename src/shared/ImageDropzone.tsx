@@ -3,9 +3,9 @@ import * as React from "react";
 import { twMerge } from "tailwind-merge";
 import { uploadTenantImage } from "@/features/content/service";
 import { Button } from "@/shared/Button";
-import { Dialog } from "@/shared/Dialog";
 import { Field, Input } from "@/shared/Input";
 import { IconChevronRight, IconPlus, IconTrash, IconUpload } from "@/shared/icons";
+import { SidePanel } from "@/shared/SidePanel";
 
 /**
  * ImageDropzone — satu komponen untuk SEMUA unggahan gambar di CMS.
@@ -606,10 +606,10 @@ export function ImageListField({
       )}
 
       {/* Lightbox preview & edit caption */}
-      <Dialog
+      <SidePanel
         open={selectedItem !== null}
         onClose={() => setSelectedId(null)}
-        size="lg"
+        width="w-full sm:w-[520px]"
         title={
           selectedIndex >= 0
             ? selectedIndex === 0
@@ -699,7 +699,7 @@ export function ImageListField({
             </div>
           </div>
         ) : null}
-      </Dialog>
+      </SidePanel>
     </div>
   );
 }

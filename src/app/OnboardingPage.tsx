@@ -81,7 +81,7 @@ export default function OnboardingPage() {
 
   if (statusQ.isLoading) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="animate-page space-y-6">
         <PageHeader title="Siapkan venue Anda" />
         <LoadingState rows={4} />
       </div>
@@ -90,7 +90,7 @@ export default function OnboardingPage() {
 
   if (statusQ.isError || !status) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="animate-page space-y-6">
         <PageHeader title="Siapkan venue Anda" />
         <Banner tone="danger" title="Status onboarding tidak dapat dimuat">
           Muat ulang halaman atau coba beberapa saat lagi.
@@ -104,7 +104,7 @@ export default function OnboardingPage() {
   const canFinish = active === 3 && checklistDone;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Siapkan venue Anda"
         description="Empat langkah singkat supaya tamu bisa booking. Bisa ditinggal dan dilanjutkan kapan saja."

@@ -4,13 +4,12 @@ import { api } from "@/lib/api";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { ConfirmDialog, Dialog } from "@/shared/Dialog";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import { DataTable } from "@/shared/DataTable";
+import { ConfirmDialog } from "@/shared/Dialog";
 import { Field, Input, Select } from "@/shared/Input";
 import { IconEdit, IconPlus, IconSettings, IconTrash, IconUsers } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
+import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
 
 interface StaffUser {
@@ -117,7 +116,7 @@ export default function UsersPage() {
   });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Tim & akses"
         description="Kelola owner dan staff tenant. Hanya owner yang bisa mengubah."
@@ -138,84 +137,78 @@ export default function UsersPage() {
       <Card>
         <Card.Header title="Daftar user" meta={`${items.length} user`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={4} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconUsers size={16} />}
-              title="Belum ada user"
-              hint="Owner dan staff tenant akan tampil di sini."
-            />
-          ) : (
-            <Table
-              head={["Email", "Nama", "Role", "Cabang", "Status", "Aksi"]}
-              align={["left", "left", "left", "left", "left", "right"]}
-            >
-              {items.map((u) => (
-                <Tr key={u.id}>
-                  <Td>{u.email}</Td>
-                  <Td>{u.name ?? "—"}</Td>
-                  <Td>
-                    {u.role === "owner" ? <Badge tone="info">owner</Badge> : <Badge>staff</Badge>}
-                  </Td>
-                  <Td>{u.site_id ? (siteName.get(u.site_id) ?? "—") : "Semua cabang"}</Td>
-                  <Td>
-                    {u.is_active === false ? (
-                      <Badge>Nonaktif</Badge>
-                    ) : (
-                      <Badge tone="ok">Aktif</Badge>
-                    )}
-                  </Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      <ActionIconButton
-                        label="Ubah"
-                        icon={<IconEdit size={14} />}
-                        onClick={() => {
-                          setForm({
-                            id: u.id,
-                            email: u.email,
-                            password: "",
-                            name: u.name ?? "",
-                            role: u.role,
-                            site_id: u.site_id ?? "",
-                          });
-                          setOpen(true);
-                        }}
-                      />
-                      <ActionIconButton
-                        label="Reset password"
-                        icon={<IconSettings size={14} />}
-                        onClick={() => {
-                          setResetTarget(u);
-                          setNewPassword("");
-                        }}
-                      />
-                      <ActionIconButton
-                        label="Hapus"
-                        tone="danger"
-                        icon={<IconTrash size={14} />}
-                        onClick={() => setPendingDelete(u)}
-                      />
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada user.</TableEmpty> : null}
-            </Table>
-          )}
+          <DataTable<StaffUser>
+            columns={[
+              { key: "email", header: "Email", cell: (u) => u.email },
+              { key: "name", header: "Nama", cell: (u) => u.name ?? "—" },
+              {
+                key: "role",
+                header: "Role",
+                cell: (u) =>
+                  u.role === "owner" ? <Badge tone="info">owner</Badge> : <Badge>staff</Badge>,
+              },
+              {
+                key: "site",
+                header: "Cabang",
+                cell: (u) => (u.site_id ? (siteName.get(u.site_id) ?? "—") : "Semua cabang"),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (u) =>
+                  u.is_active === false ? <Badge>Nonaktif</Badge> : <Badge tone="ok">Aktif</Badge>,
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            actions={(u) => [
+              {
+                label: "Ubah",
+                icon: <IconEdit size={14} />,
+                onClick: () => {
+                  setForm({
+                    id: u.id,
+                    email: u.email,
+                    password: "",
+                    name: u.name ?? "",
+                    role: u.role,
+                    site_id: u.site_id ?? "",
+                  });
+                  setOpen(true);
+                },
+              },
+              {
+                label: "Reset password",
+                icon: <IconSettings size={14} />,
+                onClick: () => {
+                  setResetTarget(u);
+                  setNewPassword("");
+                },
+              },
+              {
+                label: "Hapus",
+                tone: "danger",
+                icon: <IconTrash size={14} />,
+                onClick: () => setPendingDelete(u),
+              },
+            ]}
+            empty={{
+              icon: <IconUsers size={16} />,
+              title: "Belum ada user",
+              hint: "Owner dan staff tenant akan tampil di sini.",
+            }}
+          />
         </Card.Body>
       </Card>
 
-      <Dialog
+      <SidePanel
         open={open}
         onClose={() => setOpen(false)}
+        width="w-full sm:w-[440px]"
         title={isEdit ? "Ubah user" : "User baru"}
         description={isEdit ? "Email tidak bisa diubah." : "Password minimal 8 karakter."}
-        size="md"
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={save.isPending}>
@@ -279,11 +272,12 @@ export default function UsersPage() {
             </Field>
           </div>
         </div>
-      </Dialog>
+      </SidePanel>
 
-      <Dialog
+      <SidePanel
         open={resetTarget !== null}
         onClose={() => setResetTarget(null)}
+        width="w-full sm:w-[440px]"
         title="Reset password"
         description={resetTarget?.email}
         footer={
@@ -308,7 +302,7 @@ export default function UsersPage() {
             autoFocus
           />
         </Field>
-      </Dialog>
+      </SidePanel>
 
       <ConfirmDialog
         open={pendingDelete !== null}

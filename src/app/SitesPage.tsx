@@ -8,28 +8,15 @@ import { publicSiteUrl } from "@/lib/public-site";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { FilterDropdown, type FilterDropdownOption } from "@/shared/FilterDropdown";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
-import {
-  IconBuilding,
-  IconCheck,
-  IconClock,
-  IconClose,
-  IconEdit,
-  IconExternal,
-  IconEye,
-  IconPlus,
-  IconTag,
-} from "@/shared/icons";
-import { ListToolbar } from "@/shared/ListToolbar";
-import { MediaCard } from "@/shared/MediaCard";
+import { DataTable, type RowAction } from "@/shared/DataTable";
+import type { FilterDropdownOption } from "@/shared/FilterDropdown";
+import { IconBuilding, IconEdit, IconExternal, IconEye, IconPlus, IconTag } from "@/shared/icons";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
-import { SearchInput } from "@/shared/SearchInput";
 import { StatCard } from "@/shared/StatCard";
-import { EmptyState, ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
+import { StatSkeleton } from "@/shared/States";
 import { Thumbnail } from "@/shared/Thumbnail";
-import { type ViewMode, ViewToggle } from "@/shared/ViewToggle";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 type StatusFilter = "" | "active" | "disabled" | "pending";
 type DisplayStatus = "active" | "disabled" | "pending";
@@ -55,9 +42,6 @@ const STATUS_OPTIONS: FilterDropdownOption[] = [
   { value: "pending", label: "Pending", dotColor: "var(--status-warn-fg)" },
   { value: "disabled", label: "Nonaktif", dotColor: "var(--status-danger-fg)" },
 ];
-
-const GRID_ACTION_SURFACE =
-  "bg-surface/85 dark:bg-darkCard/85 text-inkPrimary dark:text-darkInk shadow-[0_1px_2px_rgb(0_0_0/0.2)] backdrop-blur hover:bg-surface dark:hover:bg-darkCard";
 
 function SiteCover({ site, size = "card" }: { site: Site; size?: "card" | "sm" }) {
   const src = site.photos?.[0]?.src;
@@ -143,42 +127,34 @@ export default function SitesPage() {
 
   const hasFilters = Boolean(filter) || Boolean(q.trim());
 
-  const actionsFor = (s: Site, overlay: boolean) => {
+  const actionsFor = (s: Site): RowAction[] => {
     const url = tenantSlug ? publicSiteUrl(tenantSlug, s.slug) : null;
-    const surface = overlay ? GRID_ACTION_SURFACE : undefined;
-    const previewLabel = url ? "Pratinjau" : "Pratinjau (slug tenant belum ada)";
-    return (
-      <div className="flex items-center gap-1">
-        <ActionIconButton
-          label="Lihat detail"
-          icon={<IconEye size={14} />}
-          onClick={() => openDetail(s)}
-          className={surface}
-        />
-        <ActionIconButton
-          label={previewLabel}
-          icon={<IconExternal size={14} />}
-          href={url ?? undefined}
-          disabled={!url}
-          className={surface}
-        />
-        <ActionIconButton
-          label="Ubah"
-          icon={<IconEdit size={14} />}
-          onClick={() => openEdit(s)}
-          className={surface}
-        />
-      </div>
-    );
+    return [
+      {
+        label: "Lihat detail",
+        icon: <IconEye size={14} />,
+        onClick: () => openDetail(s),
+      },
+      {
+        label: url ? "Pratinjau" : "Pratinjau (slug tenant belum ada)",
+        icon: <IconExternal size={14} />,
+        href: url ?? undefined,
+        disabled: !url,
+      },
+      {
+        label: "Ubah",
+        icon: <IconEdit size={14} />,
+        onClick: () => openEdit(s),
+      },
+    ];
   };
 
   const activePct = items.length > 0 ? Math.round((counts.active / items.length) * 100) : 0;
   const pendingPct = items.length > 0 ? Math.round((counts.pending / items.length) * 100) : 0;
   const showEmpty = !query.isLoading && !query.isError && items.length === 0;
-  const showNoMatch = !showEmpty && !query.isLoading && !query.isError && filtered.length === 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Cabang"
         description="Kelola cabang, alamat, foto, dan status tayang publik."
@@ -201,111 +177,98 @@ export default function SitesPage() {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard
-            label="Total cabang"
-            value={items.length}
-            icon={<IconBuilding size={15} />}
-            hint="seluruh lokasi"
-          />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Total cabang" value={items.length} />
           <StatCard
             label="Aktif"
             value={counts.active}
-            icon={<IconCheck size={15} />}
-            hint={items.length > 0 ? `${activePct}% dari total` : "siap terima booking"}
-            progress={activePct}
-            tone="primary"
+            pill={items.length > 0 ? `${activePct}%` : undefined}
+            pillTone="sage"
           />
           <StatCard
             label="Pending"
             value={counts.pending}
-            icon={<IconClock size={15} />}
-            hint={items.length > 0 ? `${pendingPct}% dari total` : "perlu onboarding"}
-            progress={pendingPct}
+            pill={items.length > 0 ? `${pendingPct}%` : undefined}
           />
-          <StatCard
-            label="Nonaktif"
-            value={counts.disabled}
-            icon={<IconClose size={15} />}
-            hint="tidak tayang publik"
-          />
+          <StatCard label="Nonaktif" value={counts.disabled} />
         </div>
       )}
 
       {/* Satu container Card — toolbar di atas, grid/list di bawah */}
       <Card>
         <Card.Body className="p-0">
-          <div className="border-b border-hairline dark:border-darkHairline px-3.5 py-3">
-            <ListToolbar
-              filters={
-                <>
-                  <FilterDropdown
-                    ariaLabel="Filter status cabang"
-                    placeholder="Semua status"
-                    icon={<IconTag size={13} />}
-                    value={filter}
-                    onChange={(v) => setFilter(v as StatusFilter)}
-                    options={STATUS_OPTIONS}
-                  />
-                  {hasFilters ? (
-                    <Button size="xs" variant="ghost" onClick={resetFilters}>
-                      Reset
-                    </Button>
-                  ) : null}
-                </>
-              }
-              search={
-                <SearchInput
-                  value={q}
-                  onChange={setQ}
-                  placeholder="Cari nama, slug, atau kota…"
-                  ariaLabel="Cari cabang"
-                  className="w-full"
-                />
-              }
-              actions={<ViewToggle value={view} onChange={setView} />}
-            />
-          </div>
-
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <div className="p-3.5">
-              <LoadingState rows={4} />
-            </div>
-          ) : showEmpty ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconBuilding size={16} />}
-              title="Belum ada cabang"
-              hint="Contoh: Kuningan dan Senopati untuk Padel A."
-              action={
-                <Button
-                  size="sm"
-                  leadingIcon={<IconPlus size={14} />}
-                  onClick={() => void navigate({ to: "/sites/new" })}
-                >
-                  Tambah cabang
-                </Button>
-              }
-            />
-          ) : showNoMatch ? (
-            <EmptyState
-              className="m-3.5"
-              title="Tidak ada cabang cocok"
-              hint="Ubah kata kunci atau filter status."
-              action={
-                <Button size="sm" variant="ghost" onClick={resetFilters}>
-                  Reset filter
-                </Button>
-              }
-            />
-          ) : view === "grid" ? (
-            <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((s) => (
-                <MediaCard
-                  key={s.id}
-                  cover={<SiteCover site={s} />}
+          <DataTable<Site>
+            columns={[
+              {
+                key: "name",
+                header: "Cabang",
+                cell: (s) => (
+                  <div className="flex items-center gap-2.5">
+                    <SiteCover site={s} size="sm" />
+                    <span className="truncate font-medium text-inkPrimary dark:text-darkInk">
+                      {s.name}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                key: "slug",
+                header: "Slug",
+                cell: (s) => <span className="font-mono text-xs">{s.slug}</span>,
+              },
+              { key: "city", header: "Kota", cell: (s) => s.city || "—" },
+              {
+                key: "address",
+                header: "Alamat",
+                cell: (s) => (
+                  <span className="text-inkSecondary dark:text-darkSecondary">
+                    {s.address || "—"}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (s) => (
+                  <div className="flex items-center gap-1">
+                    {statusBadge(statusOf(s))}
+                    {s.is_primary ? (
+                      <Badge tone="info" dot={false}>
+                        Utama
+                      </Badge>
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+            rows={filtered}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: q,
+              onChange: setQ,
+              placeholder: "Cari nama, slug, atau kota…",
+              ariaLabel: "Cari cabang",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter status cabang",
+                placeholder: "Semua status",
+                icon: <IconTag size={13} />,
+                value: filter,
+                onChange: (v) => setFilter(v as StatusFilter),
+                options: STATUS_OPTIONS,
+              },
+            ]}
+            onReset={hasFilters ? resetFilters : undefined}
+            view={{ value: view, onChange: setView }}
+            grid={{
+              render: (s) => (
+                <ListCard
+                  onClick={() => openDetail(s)}
+                  media={<SiteCover site={s} />}
                   badge={
                     <div className="flex items-center gap-1">
                       {statusBadge(statusOf(s))}
@@ -316,65 +279,46 @@ export default function SitesPage() {
                       ) : null}
                     </div>
                   }
-                  title={
-                    <button
-                      type="button"
-                      onClick={() => openDetail(s)}
-                      className="max-w-full truncate text-left transition-colors ease-soft hover:text-tealAccent focus-visible:outline-none focus-visible:text-tealAccent"
-                    >
-                      {s.name}
-                    </button>
-                  }
+                  title={s.name}
                   subtitle={[s.city, s.address].filter(Boolean).join(" · ") || "Alamat belum diisi"}
-                  meta={
+                  description={
                     <span className="inline-flex rounded-[6px] bg-subtle dark:bg-darkSubtle px-1.5 py-0.5 font-mono text-[12px] text-inkSecondary dark:text-darkSecondary">
                       /{s.slug}
                     </span>
                   }
-                  actions={actionsFor(s, true)}
+                  actions={actionsFor(s)}
                 />
-              ))}
-            </div>
-          ) : (
-            <Table
-              head={["Cabang", "Slug", "Kota", "Alamat", "Status", "Aksi"]}
-              align={["left", "left", "left", "left", "left", "right"]}
-            >
-              {filtered.map((s) => (
-                <Tr key={s.id} onClick={() => openDetail(s)}>
-                  <Td>
-                    <div className="flex items-center gap-2.5">
-                      <SiteCover site={s} size="sm" />
-                      <span className="truncate font-medium text-inkPrimary dark:text-darkInk">
-                        {s.name}
-                      </span>
-                    </div>
-                  </Td>
-                  <Td mono>{s.slug}</Td>
-                  <Td>{s.city || "—"}</Td>
-                  <Td>
-                    <span className="text-inkSecondary dark:text-darkSecondary">
-                      {s.address || "—"}
-                    </span>
-                  </Td>
-                  <Td>
-                    <div className="flex items-center gap-1">
-                      {statusBadge(statusOf(s))}
-                      {s.is_primary ? (
-                        <Badge tone="info" dot={false}>
-                          Utama
-                        </Badge>
-                      ) : null}
-                    </div>
-                  </Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">{actionsFor(s, false)}</HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {filtered.length === 0 ? <TableEmpty>Tidak ada cabang cocok.</TableEmpty> : null}
-            </Table>
-          )}
+              ),
+            }}
+            actions={actionsFor}
+            onRowClick={(s) => openDetail(s)}
+            empty={
+              showEmpty
+                ? {
+                    icon: <IconBuilding size={16} />,
+                    title: "Belum ada cabang",
+                    hint: "Contoh: Kuningan dan Senopati untuk Padel A.",
+                    action: (
+                      <Button
+                        size="sm"
+                        leadingIcon={<IconPlus size={14} />}
+                        onClick={() => void navigate({ to: "/sites/new" })}
+                      >
+                        Tambah cabang
+                      </Button>
+                    ),
+                  }
+                : {
+                    title: "Tidak ada cabang cocok",
+                    hint: "Ubah kata kunci atau filter status.",
+                    action: (
+                      <Button size="sm" variant="ghost" onClick={resetFilters}>
+                        Reset filter
+                      </Button>
+                    ),
+                  }
+            }
+          />
         </Card.Body>
       </Card>
     </div>

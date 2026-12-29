@@ -157,12 +157,8 @@ export default function ConsoleOverviewPage() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
-        <Card className="p-6">
-          <Card.Header
-            className="border-0 px-0 pt-0 pb-4"
-            title="Tren nilai booking"
-            meta={`${range} hari · WIB`}
-          />
+        <Card>
+          <Card.Header title="Tren nilai booking" meta={`${range} hari · WIB`} />
           <p className="mb-4 text-xs text-inkSecondary dark:text-darkSecondary">
             Booking dibuat dalam periode, dengan status lunas atau check-in saat ini.
           </p>
@@ -176,12 +172,8 @@ export default function ConsoleOverviewPage() {
             <LineChart series={[{ name: "Nilai booking", data: trend }]} height={220} showGrid />
           )}
         </Card>
-        <Card className="p-6">
-          <Card.Header
-            className="border-0 px-0 pt-0 pb-4"
-            title="Kondisi tenant"
-            meta="Status saat ini"
-          />
+        <Card>
+          <Card.Header title="Kondisi tenant" meta="Status saat ini" />
           {statsQ.isLoading ? (
             <LoadingState />
           ) : statsQ.isError ? (
@@ -212,12 +204,8 @@ export default function ConsoleOverviewPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <Card className="p-6">
-          <Card.Header
-            className="border-0 px-0 pt-0 pb-4"
-            title="Tenant dengan booking terbanyak"
-            meta={`${range} hari`}
-          />
+        <Card>
+          <Card.Header title="Tenant dengan booking terbanyak" meta={`${range} hari`} />
           {statsQ.isLoading ? (
             <LoadingState />
           ) : statsQ.isError ? (
@@ -247,12 +235,8 @@ export default function ConsoleOverviewPage() {
             </ol>
           )}
         </Card>
-        <Card className="p-6">
-          <Card.Header
-            className="border-0 px-0 pt-0 pb-4"
-            title="Status booking"
-            meta={`${range} hari`}
-          />
+        <Card>
+          <Card.Header title="Status booking" meta={`${range} hari`} />
           {statsQ.isLoading ? (
             <LoadingState />
           ) : statsQ.isError ? (
@@ -268,9 +252,8 @@ export default function ConsoleOverviewPage() {
         </Card>
       </div>
 
-      <Card className="p-6">
+      <Card>
         <Card.Header
-          className="border-0 px-0 pt-0 pb-4"
           title="Booking terbaru"
           meta="Semua periode · WIB"
           action={

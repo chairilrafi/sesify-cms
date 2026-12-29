@@ -16,7 +16,7 @@ const WEBSITE_PROMO_KEY = "sesify.sidebar.website.dismissed";
 function navItemClass(active: boolean, justifyBetween = false) {
   return `sb-item sb-nav-item w-full flex items-center ${justifyBetween ? "justify-between" : "gap-3"} px-3 py-2 rounded-full text-[13px] font-medium transition-all ${
     active
-      ? "bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary"
+      ? "bg-limeAccent text-inkPrimary font-semibold"
       : "text-inkSecondary dark:text-darkSecondary hover:bg-subtle dark:hover:bg-darkSubtle hover:text-inkPrimary dark:hover:text-white"
   }`;
 }
@@ -414,7 +414,7 @@ function NavParentItem({
                     onClick={onNavigate}
                     className={`block w-full text-left px-3 py-1.5 rounded-full text-[12.5px] transition-all ${
                       isChildActive
-                        ? "bg-subtle dark:bg-darkSubtle text-inkPrimary dark:text-limeAccent font-bold"
+                        ? "bg-limeAccent text-inkPrimary font-semibold"
                         : "font-medium text-inkSecondary dark:text-darkSecondary hover:bg-subtle dark:hover:bg-darkSubtle hover:text-inkPrimary dark:hover:text-white"
                     }`}
                   >

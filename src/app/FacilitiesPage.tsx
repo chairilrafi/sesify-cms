@@ -10,30 +10,19 @@ import {
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { DataTable, type RowAction } from "@/shared/DataTable";
 import { ConfirmDialog } from "@/shared/Dialog";
 import { FilterDropdown } from "@/shared/FilterDropdown";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
 import { Field, Input, Textarea } from "@/shared/Input";
-import {
-  IconBuilding,
-  IconCheck,
-  IconEdit,
-  IconEye,
-  IconGrid,
-  IconLayers,
-  IconPlus,
-  IconTrash,
-} from "@/shared/icons";
-import { ListToolbar } from "@/shared/ListToolbar";
+import { IconBuilding, IconEdit, IconGrid, IconLayers, IconPlus, IconTrash } from "@/shared/icons";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
-import { SearchInput } from "@/shared/SearchInput";
 import { SidePanel } from "@/shared/SidePanel";
 import { StatCard } from "@/shared/StatCard";
-import { EmptyState, ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
-import { Table, Td, Tr } from "@/shared/Table";
+import { StatSkeleton } from "@/shared/States";
 import { Thumbnail } from "@/shared/Thumbnail";
 import { useToast } from "@/shared/Toast";
-import { type ViewMode, ViewToggle } from "@/shared/ViewToggle";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 const ICON_SELECT_OPTIONS = ICON_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
 
@@ -86,7 +75,6 @@ export default function FacilitiesPage() {
 
   const withDesc = items.filter((it) => it.deskripsi.trim().length > 0).length;
   const withIcon = items.filter((it) => it.ikon.trim().length > 0).length;
-  const dotCap = 12;
 
   const persist = useMutation({
     mutationFn: async (next: { list: FasilitasItem[]; enabled?: boolean; message: string }) => {
@@ -152,24 +140,24 @@ export default function FacilitiesPage() {
     });
   };
 
-  const actionsFor = (item: FasilitasItem) => (
-    <div className="flex items-center gap-1">
-      <ActionIconButton label="Ubah" icon={<IconEdit size={14} />} onClick={() => openEdit(item)} />
-      <ActionIconButton
-        label="Hapus"
-        tone="danger"
-        icon={<IconTrash size={14} />}
-        onClick={() => setPendingDelete(item)}
-      />
-    </div>
-  );
+  const actionsFor = (item: FasilitasItem): RowAction[] => [
+    {
+      label: "Ubah",
+      icon: <IconEdit size={14} />,
+      onClick: () => openEdit(item),
+    },
+    {
+      label: "Hapus",
+      tone: "danger",
+      icon: <IconTrash size={14} />,
+      onClick: () => setPendingDelete(item),
+    },
+  ];
 
   const showEmpty = !contentQ.isLoading && !contentQ.isError && items.length === 0;
-  const showNoMatch =
-    !showEmpty && !contentQ.isLoading && !contentQ.isError && filtered.length === 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Fasilitas"
         description="Daftar keunggulan & fasilitas yang tampil di halaman publik venue."
@@ -187,197 +175,145 @@ export default function FacilitiesPage() {
 
       {/* KPI SSOT SESIFY */}
       {contentQ.isLoading ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <StatSkeleton key={i} />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Total fasilitas"
             value={items.length}
-            icon={<IconGrid size={14} />}
-            hint={siteId ? "override cabang" : "level tenant"}
-            dots={{
-              filled: Math.min(dotCap, items.length),
-              total: dotCap,
-              color: "var(--color-limeAccent)",
-            }}
+            pill={siteId ? "override cabang" : "level tenant"}
           />
           <StatCard
             label="Dengan deskripsi"
             value={withDesc}
-            unit={items.length > 0 ? `dari ${items.length}` : undefined}
-            icon={<IconCheck size={14} />}
-            hint="info lebih jelas"
-            dots={{
-              filled:
-                items.length > 0
-                  ? Math.round((withDesc / items.length) * Math.min(dotCap, items.length))
-                  : 0,
-              total: dotCap,
-              color: "var(--status-ok-fg)",
-            }}
-            tone="primary"
+            pill={items.length > 0 ? `${Math.round((withDesc / items.length) * 100)}%` : undefined}
+            pillTone="sage"
           />
           <StatCard
             label="Dengan ikon"
             value={withIcon}
-            icon={<IconLayers size={14} />}
-            hint="tampilan terstruktur"
-            dots={{
-              filled:
-                items.length > 0
-                  ? Math.round((withIcon / items.length) * Math.min(dotCap, items.length))
-                  : 0,
-              total: dotCap,
-              color: "var(--color-tealAccent)",
-            }}
+            pill={items.length > 0 ? `${Math.round((withIcon / items.length) * 100)}%` : undefined}
           />
           <StatCard
             label="Status publik"
             value={isEnabled ? "Aktif" : "Mati"}
-            icon={<IconEye size={14} />}
-            hint={isEnabled ? "tampil di landing" : "disembunyikan"}
+            pill={isEnabled ? "tampil" : "disembunyikan"}
+            pillTone={isEnabled ? "sage" : "neutral"}
           />
         </div>
       )}
 
       <Card>
         <Card.Body className="p-0">
-          <div className="border-b border-hairline dark:border-darkHairline px-3.5 py-3">
-            <ListToolbar
-              filters={
-                <>
-                  <FilterDropdown
-                    ariaLabel="Pilih cabang"
-                    placeholder="Level tenant (semua)"
-                    icon={<IconBuilding size={13} />}
-                    value={siteId}
-                    onChange={setSiteId}
-                    options={sites.map((s) => ({ value: s.id, label: s.name }))}
-                  />
-                  {search.trim() ? (
-                    <Button size="xs" variant="ghost" onClick={() => setSearch("")}>
-                      Reset
-                    </Button>
-                  ) : null}
-                </>
-              }
-              search={
-                <SearchInput
-                  value={search}
-                  onChange={setSearch}
-                  placeholder="Cari fasilitas…"
-                  ariaLabel="Cari fasilitas"
-                  className="w-full"
-                />
-              }
-              actions={<ViewToggle value={view} onChange={setView} />}
-            />
-          </div>
-
-          {contentQ.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void contentQ.refetch()} />
-          ) : contentQ.isLoading ? (
-            <div className="p-3.5">
-              <LoadingState rows={4} />
-            </div>
-          ) : showEmpty ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconGrid size={16} />}
-              title="Belum ada fasilitas"
-              hint="Contoh: Parkir luas gratis, Ruang ganti & shower, Lampu LED 800 lux."
-              action={
-                <Button size="sm" leadingIcon={<IconPlus size={14} />} onClick={openCreate}>
-                  Tambah fasilitas
-                </Button>
-              }
-            />
-          ) : showNoMatch ? (
-            <EmptyState
-              className="m-3.5"
-              title="Tidak ada fasilitas cocok"
-              hint="Ubah kata kunci pencarian."
-              action={
-                <Button size="sm" variant="ghost" onClick={() => setSearch("")}>
-                  Reset pencarian
-                </Button>
-              }
-            />
-          ) : view === "grid" ? (
-            <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((item) => (
-                <article
-                  key={item.id}
-                  className="group relative flex cursor-pointer flex-col justify-between gap-3 rounded-[24px] border border-hairline dark:border-darkHairline bg-surface dark:bg-darkCard p-4 transition-[border-color,box-shadow] duration-[var(--dur-fast)] ease-soft hover:border-tealAccent/50"
-                  style={{ boxShadow: "var(--shadow-card)" }}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(item)}
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none after:absolute after:inset-0 after:rounded-[24px] focus-visible:text-tealAccent focus-visible:after:ring-[3px] focus-visible:after:ring-tealAccent/30"
-                    >
-                      <Thumbnail seed={item.judul || "F"} size="sm" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-display text-[14px] font-semibold tracking-[-0.015em] text-inkPrimary dark:text-darkInk transition-colors ease-soft group-hover:text-tealAccent">
-                          {item.judul}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[12px] text-inkSecondary dark:text-darkSecondary">
-                          Ikon: {iconLabelOf(item.ikon)}
-                        </span>
-                      </span>
-                    </button>
-                  </div>
-
-                  <p className="line-clamp-2 text-xs leading-relaxed text-inkSecondary dark:text-darkSecondary">
-                    {item.deskripsi || "Belum ada deskripsi."}
-                  </p>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-hairline dark:border-darkHairline pt-3">
-                    <Badge tone="neutral" dot={false}>
-                      {iconLabelOf(item.ikon)}
-                    </Badge>
-                    <div className="relative z-10">{actionsFor(item)}</div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <Table
-              head={["Fasilitas", "Deskripsi", "Ikon", "Aksi"]}
-              align={["left", "left", "left", "right"]}
-            >
-              {filtered.map((item) => (
-                <Tr key={item.id} onClick={() => openEdit(item)}>
-                  <Td>
-                    <div className="flex items-center gap-2.5">
-                      <Thumbnail seed={item.judul || "F"} size="sm" />
-                      <span className="truncate font-medium text-inkPrimary dark:text-darkInk">
-                        {item.judul}
-                      </span>
-                    </div>
-                  </Td>
-                  <Td>
-                    <span className="line-clamp-1 text-inkSecondary dark:text-darkSecondary">
-                      {item.deskripsi || "—"}
+          <DataTable<FasilitasItem>
+            columns={[
+              {
+                key: "judul",
+                header: "Fasilitas",
+                cell: (item) => (
+                  <div className="flex items-center gap-2.5">
+                    <Thumbnail seed={item.judul || "F"} size="sm" />
+                    <span className="truncate font-medium text-inkPrimary dark:text-darkInk">
+                      {item.judul}
                     </span>
-                  </Td>
-                  <Td>
+                  </div>
+                ),
+              },
+              {
+                key: "deskripsi",
+                header: "Deskripsi",
+                cell: (item) => (
+                  <span className="line-clamp-1 text-inkSecondary dark:text-darkSecondary">
+                    {item.deskripsi || "—"}
+                  </span>
+                ),
+              },
+              {
+                key: "ikon",
+                header: "Ikon",
+                cell: (item) => (
+                  <Badge tone="neutral" dot={false}>
+                    {iconLabelOf(item.ikon)}
+                  </Badge>
+                ),
+              },
+            ]}
+            rows={filtered}
+            isLoading={contentQ.isLoading}
+            error={contentQ.isError}
+            onRetry={() => void contentQ.refetch()}
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: "Cari fasilitas…",
+              ariaLabel: "Cari fasilitas",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Pilih cabang",
+                placeholder: "Level tenant (semua)",
+                icon: <IconBuilding size={13} />,
+                value: siteId,
+                onChange: setSiteId,
+                options: sites.map((s) => ({ value: s.id, label: s.name })),
+              },
+            ]}
+            onReset={
+              search.trim() || siteId
+                ? () => {
+                    setSearch("");
+                    setSiteId("");
+                  }
+                : undefined
+            }
+            view={{ value: view, onChange: setView }}
+            grid={{
+              render: (item) => (
+                <ListCard
+                  onClick={() => openEdit(item)}
+                  cover={<Thumbnail seed={item.judul || "F"} size="sm" />}
+                  title={item.judul}
+                  subtitle={`Ikon: ${iconLabelOf(item.ikon)}`}
+                  description={item.deskripsi || "Belum ada deskripsi."}
+                  badge={
                     <Badge tone="neutral" dot={false}>
                       {iconLabelOf(item.ikon)}
                     </Badge>
-                  </Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">{actionsFor(item)}</HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-            </Table>
-          )}
+                  }
+                  actions={actionsFor(item)}
+                />
+              ),
+            }}
+            actions={actionsFor}
+            onRowClick={(item) => openEdit(item)}
+            empty={
+              showEmpty
+                ? {
+                    icon: <IconGrid size={16} />,
+                    title: "Belum ada fasilitas",
+                    hint: "Contoh: Parkir luas gratis, Ruang ganti & shower, Lampu LED 800 lux.",
+                    action: (
+                      <Button size="sm" leadingIcon={<IconPlus size={14} />} onClick={openCreate}>
+                        Tambah fasilitas
+                      </Button>
+                    ),
+                  }
+                : {
+                    title: "Tidak ada fasilitas cocok",
+                    hint: "Ubah kata kunci pencarian.",
+                    action: (
+                      <Button size="sm" variant="ghost" onClick={() => setSearch("")}>
+                        Reset pencarian
+                      </Button>
+                    ),
+                  }
+            }
+          />
         </Card.Body>
       </Card>
 

@@ -5,13 +5,12 @@ import { formatDateTime } from "@/lib/format";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { ConfirmDialog, Dialog } from "@/shared/Dialog";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import { DataTable } from "@/shared/DataTable";
+import { ConfirmDialog } from "@/shared/Dialog";
 import { Field, Input } from "@/shared/Input";
 import { IconCheck, IconGlobe, IconPlus, IconTrash } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
+import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
 
 interface Domain {
@@ -85,7 +84,7 @@ export default function DomainsPage() {
   const items = query.data ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Custom domain"
         description="Arahkan CNAME ke cname.chairil.net lalu verifikasi. Subdomain slug.sesify.id selalu aktif."
@@ -99,62 +98,61 @@ export default function DomainsPage() {
       <Card>
         <Card.Header title="Domain terdaftar" meta={`${items.length} domain`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={3} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconGlobe size={16} />}
-              title="Belum ada domain"
-              hint="Tambahkan domain seperti padela.com, lalu verifikasi DNS-nya."
-            />
-          ) : (
-            <Table
-              head={["Domain", "Status", "Terverifikasi", "Aksi"]}
-              align={["left", "left", "left", "right"]}
-            >
-              {items.map((d) => (
-                <Tr key={d.id}>
-                  <Td mono>{d.domain}</Td>
-                  <Td>
-                    {d.status === "active" ? (
-                      <Badge tone="ok">Aktif</Badge>
-                    ) : (
-                      <Badge tone="warn">Pending</Badge>
-                    )}
-                  </Td>
-                  <Td>{d.verified_at ? formatDateTime(d.verified_at) : "—"}</Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      {d.status !== "active" ? (
-                        <ActionIconButton
-                          label="Verifikasi domain"
-                          icon={<IconCheck size={14} />}
-                          onClick={() => verify.mutate(d.domain)}
-                          disabled={verify.isPending}
-                        />
-                      ) : null}
-                      <ActionIconButton
-                        label="Hapus domain"
-                        tone="danger"
-                        icon={<IconTrash size={14} />}
-                        onClick={() => setPendingDelete(d)}
-                      />
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada domain.</TableEmpty> : null}
-            </Table>
-          )}
+          <DataTable<Domain>
+            columns={[
+              {
+                key: "domain",
+                header: "Domain",
+                cell: (d) => <span className="font-mono text-xs">{d.domain}</span>,
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (d) =>
+                  d.status === "active" ? (
+                    <Badge tone="ok">Aktif</Badge>
+                  ) : (
+                    <Badge tone="warn">Pending</Badge>
+                  ),
+              },
+              {
+                key: "verified",
+                header: "Terverifikasi",
+                cell: (d) => (d.verified_at ? formatDateTime(d.verified_at) : "—"),
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            actions={(d) => [
+              {
+                label: "Verifikasi domain",
+                icon: <IconCheck size={14} />,
+                onClick: () => verify.mutate(d.domain),
+                disabled: verify.isPending,
+                hidden: d.status === "active",
+              },
+              {
+                label: "Hapus domain",
+                tone: "danger",
+                icon: <IconTrash size={14} />,
+                onClick: () => setPendingDelete(d),
+              },
+            ]}
+            empty={{
+              icon: <IconGlobe size={16} />,
+              title: "Belum ada domain",
+              hint: "Tambahkan domain seperti padela.com, lalu verifikasi DNS-nya.",
+            }}
+          />
         </Card.Body>
       </Card>
 
-      <Dialog
+      <SidePanel
         open={open}
         onClose={() => setOpen(false)}
+        width="w-full sm:w-[440px]"
         title="Tambah domain"
         description="Masukkan domain tanpa http:// dan tanpa path."
         footer={
@@ -179,7 +177,7 @@ export default function DomainsPage() {
             autoFocus
           />
         </Field>
-      </Dialog>
+      </SidePanel>
 
       <ConfirmDialog
         open={pendingDelete !== null}

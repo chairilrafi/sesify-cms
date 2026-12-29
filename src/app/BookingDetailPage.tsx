@@ -379,7 +379,7 @@ function BookingDetailView({ kind }: { kind: BookingKind }) {
 
   if (query.isError) {
     return (
-      <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
+      <div className="animate-page mx-auto flex w-full max-w-[1040px] flex-col gap-6">
         <button
           type="button"
           onClick={() => navigate({ to: listPath })}
@@ -403,8 +403,8 @@ function BookingDetailView({ kind }: { kind: BookingKind }) {
 
   if (query.isLoading || !booking) {
     return (
-      <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
-        <div className="h-4 w-28 animate-pulse rounded bg-subtle dark:bg-darkSubtle" />
+      <div className="animate-page mx-auto flex w-full max-w-[1040px] flex-col gap-6">
+        <div className="h-4 w-28 shimmer-bg rounded-[14px]" />
         <Card>
           <Card.Body>
             <LoadingState rows={7} />
@@ -463,7 +463,7 @@ function BookingDetailView({ kind }: { kind: BookingKind }) {
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-              <h1 className="truncate font-display text-[20px] font-semibold leading-tight tracking-[-0.025em] text-inkPrimary dark:text-darkInk">
+              <h1 className="truncate text-[26px] font-bold leading-tight tracking-[-0.025em] text-inkPrimary dark:text-darkInk">
                 {booking.customer_name ?? "Booking"}
               </h1>
               <BookingBadge status={booking.status} />
@@ -601,8 +601,8 @@ function BookingDetailView({ kind }: { kind: BookingKind }) {
             {/* Pelanggan */}
             <Card>
               <Card.Header title="Pelanggan" />
-              <div className="flex flex-col divide-y divide-hairline dark:divide-darkHairline">
-                <div className="flex items-center gap-3.5 px-5 py-4">
+              <div className="mt-4 flex flex-col divide-y divide-hairline dark:divide-darkHairline">
+                <div className="flex items-center gap-3.5 py-4">
                   <span
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--status-info-bg)] font-display text-xs font-semibold text-tealAccent"
                     aria-hidden="true"
@@ -656,7 +656,7 @@ function BookingDetailView({ kind }: { kind: BookingKind }) {
             {/* Rincian pembayaran */}
             <Card>
               <Card.Header title="Pembayaran" />
-              <div className="flex flex-col gap-2.5 px-5 py-4">
+              <div className="mt-4 flex flex-col gap-2.5">
                 {booking.payment_degraded ? (
                   <div className="mb-1 flex items-center gap-2 rounded-[10px] bg-[var(--status-warn-bg)] px-3 py-2 text-xs text-[var(--status-warn-fg)]">
                     <IconAlert size={14} className="shrink-0" />
@@ -823,7 +823,7 @@ function BookingDetailView({ kind }: { kind: BookingKind }) {
 
             <Card>
               <Card.Header title="Referensi" />
-              <dl className="divide-y divide-hairline dark:divide-darkHairline px-5 py-3.5">
+              <dl className="mt-4 divide-y divide-hairline dark:divide-darkHairline">
                 <MetaRow label="Dibuat">
                   <span className="font-tabular">
                     {booking.created_at ? formatDateTime(booking.created_at) : "—"}

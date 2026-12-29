@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import AccountSecurityPage from "@/app/AccountSecurityPage";
 import AddonsPage from "@/app/AddonsPage";
+import AnalyticsPage from "@/app/AnalyticsPage";
 import { ConsoleBannersPage, TenantBannersPage } from "@/app/BannersPage";
 import BillingPage from "@/app/BillingPage";
 import { ConsoleBookingDetailPage, TenantBookingDetailPage } from "@/app/BookingDetailPage";
@@ -19,6 +20,7 @@ import CheckinPage from "@/app/CheckinPage";
 import ConsoleAuditPage from "@/app/ConsoleAuditPage";
 import ConsoleBookingsPage from "@/app/ConsoleBookingsPage";
 import ConsoleDomainsPage from "@/app/ConsoleDomainsPage";
+import ConsoleEmailTemplatesPage from "@/app/ConsoleEmailTemplatesPage";
 import ConsoleOverviewPage from "@/app/ConsoleOverviewPage";
 import ConsolePayoutsPage from "@/app/ConsolePayoutsPage";
 import ConsolePlansPage from "@/app/ConsolePlansPage";
@@ -28,16 +30,21 @@ import ConsoleTemplatesPage from "@/app/ConsoleTemplatesPage";
 import ConsoleTenantsPage from "@/app/ConsoleTenantsPage";
 import ConsoleUsersPage from "@/app/ConsoleUsersPage";
 import ContentThemePage from "@/app/ContentThemePage";
+import CustomersPage from "@/app/CustomersPage";
 import DomainsPage from "@/app/DomainsPage";
+import EventFormPage from "@/app/EventFormPage";
+import EventsPage from "@/app/EventsPage";
 import FacilitiesPage from "@/app/FacilitiesPage";
 import ForgotPasswordPage from "@/app/ForgotPasswordPage";
 import InstructorMasterPage from "@/app/InstructorMasterPage";
 import InstructorsPage from "@/app/InstructorsPage";
 import LoginPage from "@/app/LoginPage";
 import OnboardingPage from "@/app/OnboardingPage";
+import OpenMatchesPage from "@/app/OpenMatchesPage";
 import OwnerOverviewPage from "@/app/OwnerOverviewPage";
 import PackagesPage from "@/app/PackagesPage";
 import PaymentPage from "@/app/PaymentPage";
+import { ConsolePostFormPage, TenantPostFormPage } from "@/app/PostFormPage";
 import { ConsolePostsPage, TenantPostsPage } from "@/app/PostsPage";
 import PromosPage from "@/app/PromosPage";
 import RegisterPage from "@/app/RegisterPage";
@@ -53,6 +60,7 @@ import StaffTodayPage from "@/app/StaffTodayPage";
 import TwoFactorPage from "@/app/TwoFactorPage";
 import UsersPage from "@/app/UsersPage";
 import VerifyEmailPage from "@/app/VerifyEmailPage";
+import WebhooksPage from "@/app/WebhooksPage";
 import { AppLayout } from "@/layout/AppLayout";
 import { AuthLayout } from "@/layout/AuthLayout";
 import { getAccessToken } from "@/lib/api";
@@ -225,9 +233,16 @@ const consoleTemplatesRoute = consoleLeaf("/console/templates", ConsoleTemplates
 const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
 const consoleSubscriptionsRoute = consoleLeaf("/console/subscriptions", ConsoleSubscriptionsPage);
 const consolePostsRoute = consoleLeaf("/console/posts", ConsolePostsPage);
+const consolePostNewRoute = consoleLeaf("/console/posts/new", ConsolePostFormPage);
+const consolePostEditRoute = consoleLeaf("/console/posts/$id/edit", ConsolePostFormPage);
 const consoleBannersRoute = consoleLeaf("/console/banners", ConsoleBannersPage);
+const consoleEmailTemplatesRoute = consoleLeaf(
+  "/console/email-templates",
+  ConsoleEmailTemplatesPage,
+);
 
 const overviewRoute = tenantLeaf("/overview", OwnerOverviewPage);
+const analyticsRoute = tenantLeaf("/analytics", AnalyticsPage);
 const onboardingRoute = tenantLeaf("/onboarding", OnboardingPage);
 const sitesRoute = tenantLeaf("/sites", SitesPage);
 const siteNewRoute = tenantLeaf("/sites/new", SiteFormPage);
@@ -254,17 +269,26 @@ const contentRoute = createRoute({
   component: ContentThemePage,
 });
 const domainsRoute = tenantLeaf("/domains", DomainsPage);
+const openMatchesRoute = tenantLeaf("/open-matches", OpenMatchesPage);
+const eventsRoute = tenantLeaf("/events", EventsPage);
+const eventNewRoute = tenantLeaf("/events/new", EventFormPage);
+const eventEditRoute = tenantLeaf("/events/$id/edit", EventFormPage);
 const paymentRoute = tenantLeaf("/payment", PaymentPage);
 const promosRoute = tenantLeaf("/promos", PromosPage);
+const customersRoute = tenantLeaf("/customers", CustomersPage);
 const packagesRoute = tenantLeaf("/packages", PackagesPage);
 const settingsRoute = tenantLeaf("/settings", SettingsPage);
 const billingRoute = tenantLeaf("/billing", BillingPage);
+const webhooksRoute = tenantLeaf("/webhooks", WebhooksPage);
 const postsRoute = tenantLeaf("/posts", TenantPostsPage);
+const postNewRoute = tenantLeaf("/posts/new", TenantPostFormPage);
+const postEditRoute = tenantLeaf("/posts/$id/edit", TenantPostFormPage);
 const bannersRoute = tenantLeaf("/banners", TenantBannersPage);
 const shareQRRoute = tenantLeaf("/share-qr", ShareQRPage);
 const reviewsRoute = tenantLeaf("/reviews", ReviewsPage);
 
 const todayRoute = staffLeaf("/staff/today", StaffTodayPage);
+const staffAnalyticsRoute = staffLeaf("/staff/analytics", AnalyticsPage);
 const staffCalendarRoute = staffLeaf("/staff/calendar", CalendarPage);
 const checkinRoute = staffLeaf("/staff/checkin", CheckinPage);
 
@@ -292,10 +316,14 @@ const routeTree = rootRoute.addChildren([
       consolePlansRoute,
       consoleSubscriptionsRoute,
       consolePostsRoute,
+      consolePostNewRoute,
+      consolePostEditRoute,
       consoleBannersRoute,
+      consoleEmailTemplatesRoute,
     ]),
     tenantRoute.addChildren([
       overviewRoute,
+      analyticsRoute,
       onboardingRoute,
       sitesRoute,
       siteNewRoute,
@@ -314,17 +342,25 @@ const routeTree = rootRoute.addChildren([
       usersRoute,
       contentRoute,
       domainsRoute,
+      openMatchesRoute,
+      eventsRoute,
+      eventNewRoute,
+      eventEditRoute,
       paymentRoute,
       promosRoute,
+      customersRoute,
       packagesRoute,
       settingsRoute,
       billingRoute,
+      webhooksRoute,
       postsRoute,
+      postNewRoute,
+      postEditRoute,
       bannersRoute,
       shareQRRoute,
       reviewsRoute,
     ]),
-    staffRoute.addChildren([todayRoute, staffCalendarRoute, checkinRoute]),
+    staffRoute.addChildren([todayRoute, staffAnalyticsRoute, staffCalendarRoute, checkinRoute]),
   ]),
 ]);
 

@@ -3,8 +3,8 @@ import * as React from "react";
 import { checkinByQr } from "@/features/bookings/service";
 import type { Booking } from "@/features/bookings/types";
 import { Button } from "@/shared/Button";
-import { Dialog } from "@/shared/Dialog";
 import { Field, Input } from "@/shared/Input";
+import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
 
 /** Dialog input token QR untuk check-in booking terpilih. */
@@ -44,9 +44,10 @@ export function CheckinDialog({
   });
 
   return (
-    <Dialog
+    <SidePanel
       open={open}
       onClose={onClose}
+      width="w-full sm:w-[440px]"
       title="Check-in booking"
       description={
         target ? `${target.customer_name ?? "Pelanggan"} · ${target.id.slice(0, 8)}` : undefined
@@ -74,6 +75,6 @@ export function CheckinDialog({
           autoFocus
         />
       </Field>
-    </Dialog>
+    </SidePanel>
   );
 }

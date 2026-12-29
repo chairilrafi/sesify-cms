@@ -108,19 +108,19 @@ export function WebsiteReadinessCard({
   return (
     <section
       aria-label="Checklist siap tayang"
-      className="rounded-[24px] border border-hairline dark:border-darkHairline bg-surface dark:bg-darkCard p-4 shadow-[var(--shadow-card)]"
+      className="rounded-[24px] border border-hairline dark:border-darkHairline bg-surface dark:bg-darkCard p-6 shadow-card dark:shadow-cardDark"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-[14px] font-semibold tracking-[-0.015em] text-inkPrimary dark:text-darkInk">
+            <h2 className="text-[15px] font-bold text-inkPrimary dark:text-darkInk">
               Lengkapi halaman booking
             </h2>
             <span className="inline-flex items-center rounded-full bg-[var(--status-info-bg)] px-2.5 py-0.5 font-tabular text-[12px] font-semibold text-tealAccent">
               {doneCount}/{steps.length} siap
             </span>
           </div>
-          <p className="mt-0.5 text-[12.5px] text-inkSecondary dark:text-darkSecondary">
+          <p className="mt-1 text-[13px] text-inkSecondary dark:text-darkSecondary">
             Selesaikan langkah berikut agar halaman booking terlihat meyakinkan saat dibagikan.
           </p>
         </div>
@@ -149,7 +149,7 @@ export function WebsiteReadinessCard({
         />
       </div>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         {steps.map((step, idx) => {
           const isHere = activeSection === step.key && !step.done;
           return (

@@ -4,13 +4,9 @@ import { fetchAuditLogs } from "@/features/audit/service";
 import { formatDateTime } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/shared/Badge";
 import { Card } from "@/shared/Card";
-import { Select } from "@/shared/Input";
+import { DataTable } from "@/shared/DataTable";
 import { IconHistory } from "@/shared/icons";
-import { ListToolbar } from "@/shared/ListToolbar";
 import { PageHeader } from "@/shared/PageHeader";
-import { SearchInput } from "@/shared/SearchInput";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
 
 const ACTION_LABEL: Record<string, string> = {
   "tenant.create": "Tenant dibuat",
@@ -49,86 +45,100 @@ export default function ConsoleAuditPage() {
   const items = query.data ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Audit log"
         description="Jejak mutasi sensitif lintas tenant: siapa, kapan, dan apa yang berubah."
       />
 
-      <ListToolbar
-        search={
-          <SearchInput
-            value={q}
-            onChange={setQ}
-            placeholder="Cari aktor / entity…"
-            ariaLabel="Cari audit log berdasarkan aktor atau entity"
-            className="w-full"
-          />
-        }
-        filters={
-          <Select
-            className="h-8 text-xs"
-            value={action}
-            onChange={setAction}
-            placeholder="Semua aksi"
-            ariaLabel="Filter aksi audit"
-            options={Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }))}
-          />
-        }
-      />
-
       <Card>
         <Card.Header title="Riwayat" meta={`${items.length} entri`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={4} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconHistory size={16} />}
-              title="Belum ada aktivitas"
-              hint="Mutasi tenant, payout, domain, dan user akan tercatat di sini."
-            />
-          ) : (
-            <Table head={["Waktu", "Aksi", "Aktor", "Tenant", "Entity", "Meta"]}>
-              {items.map((log) => (
-                <Tr key={log.id}>
-                  <Td>{formatDateTime(log.created_at)}</Td>
-                  <Td>
-                    <Badge tone={toneFor(log.action)}>
-                      {ACTION_LABEL[log.action] ?? log.action}
-                    </Badge>
-                  </Td>
-                  <Td>
-                    <div className="flex flex-col">
-                      <span>{log.actor_email ?? "—"}</span>
-                      <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-                        {log.actor_role ?? ""}
-                      </span>
-                    </div>
-                  </Td>
-                  <Td mono>{log.tenant_id ? log.tenant_id.slice(0, 8) : "—"}</Td>
-                  <Td mono>
-                    {log.entity ? `${log.entity}:${log.entity_id?.slice(0, 8) ?? ""}` : "—"}
-                  </Td>
-                  <Td>
-                    <span
-                      className="text-[12px] text-inkSecondary dark:text-darkSecondary"
-                      title={JSON.stringify(log.metadata, null, 2)}
-                    >
-                      {Object.entries(log.metadata)
-                        .slice(0, 2)
-                        .map(([k, v]) => `${k}=${String(v)}`)
-                        .join(" · ") || "—"}
+          <DataTable
+            columns={[
+              { key: "time", header: "Waktu", cell: (log) => formatDateTime(log.created_at) },
+              {
+                key: "action",
+                header: "Aksi",
+                cell: (log) => (
+                  <Badge tone={toneFor(log.action)}>{ACTION_LABEL[log.action] ?? log.action}</Badge>
+                ),
+              },
+              {
+                key: "actor",
+                header: "Aktor",
+                cell: (log) => (
+                  <div className="flex flex-col">
+                    <span>{log.actor_email ?? "—"}</span>
+                    <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+                      {log.actor_role ?? ""}
                     </span>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada entri.</TableEmpty> : null}
-            </Table>
-          )}
+                  </div>
+                ),
+              },
+              {
+                key: "tenant",
+                header: "Tenant",
+                cell: (log) => (
+                  <span className="font-mono text-xs">
+                    {log.tenant_id ? log.tenant_id.slice(0, 8) : "—"}
+                  </span>
+                ),
+              },
+              {
+                key: "entity",
+                header: "Entity",
+                cell: (log) => (
+                  <span className="font-mono text-xs">
+                    {log.entity ? `${log.entity}:${log.entity_id?.slice(0, 8) ?? ""}` : "—"}
+                  </span>
+                ),
+              },
+              {
+                key: "meta",
+                header: "Meta",
+                cell: (log) => (
+                  <span
+                    className="text-[12px] text-inkSecondary dark:text-darkSecondary"
+                    title={JSON.stringify(log.metadata, null, 2)}
+                  >
+                    {Object.entries(log.metadata ?? {})
+                      .slice(0, 2)
+                      .map(([k, v]) => `${k}=${String(v)}`)
+                      .join(" · ") || "—"}
+                  </span>
+                ),
+              },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: q,
+              onChange: setQ,
+              placeholder: "Cari aktor / entity…",
+              ariaLabel: "Cari audit log berdasarkan aktor atau entity",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter aksi audit",
+                placeholder: "Semua aksi",
+                value: action,
+                onChange: setAction,
+                options: Object.entries(ACTION_LABEL).map(([value, label]) => ({
+                  value,
+                  label,
+                })),
+              },
+            ]}
+            empty={{
+              icon: <IconHistory size={16} />,
+              title: "Belum ada aktivitas",
+              hint: "Mutasi tenant, payout, domain, dan user akan tercatat di sini.",
+            }}
+          />
         </Card.Body>
       </Card>
     </div>

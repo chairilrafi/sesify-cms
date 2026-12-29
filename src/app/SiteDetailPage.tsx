@@ -12,6 +12,7 @@ import { publicSiteUrl } from "@/lib/public-site";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { DataTable } from "@/shared/DataTable";
 import {
   IconArrowLeft,
   IconBuilding,
@@ -21,8 +22,6 @@ import {
   IconCopy,
   IconEdit,
   IconExternal,
-  IconGrid,
-  IconLayers,
   IconMapPin,
   IconPlus,
   IconSliders,
@@ -30,7 +29,6 @@ import {
 } from "@/shared/icons";
 import { StatCard } from "@/shared/StatCard";
 import { EmptyState, ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
-import { Table, Td, Tr } from "@/shared/Table";
 import { useToast } from "@/shared/Toast";
 
 type DisplayStatus = "active" | "disabled" | "pending";
@@ -197,7 +195,7 @@ export default function SiteDetailPage() {
 
   if (sitesQ.isError) {
     return (
-      <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
+      <div className="animate-page mx-auto flex w-full max-w-[1040px] flex-col gap-6">
         <button
           type="button"
           onClick={() => void navigate({ to: "/sites" })}
@@ -221,8 +219,8 @@ export default function SiteDetailPage() {
 
   if (sitesQ.isLoading) {
     return (
-      <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
-        <div className="h-4 w-28 animate-pulse rounded bg-subtle dark:bg-darkSubtle" />
+      <div className="animate-page mx-auto flex w-full max-w-[1040px] flex-col gap-6">
+        <div className="h-4 w-28 shimmer-bg rounded-[14px]" />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <StatSkeleton key={i} />
@@ -239,7 +237,7 @@ export default function SiteDetailPage() {
 
   if (!site) {
     return (
-      <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
+      <div className="animate-page mx-auto flex w-full max-w-[1040px] flex-col gap-6">
         <button
           type="button"
           onClick={() => void navigate({ to: "/sites" })}
@@ -280,14 +278,11 @@ export default function SiteDetailPage() {
 
   const siteResources = (resourcesQ.data ?? []).filter((r) => r.site_id === site.id);
   const activeResources = siteResources.filter((r) => r.is_active !== false).length;
-  const resourcePct =
-    siteResources.length > 0 ? Math.round((activeResources / siteResources.length) * 100) : 0;
 
   const siteSlotsToday = (slotsQ.data ?? []).filter((s) => s.site_id === site.id);
   const openSlotsToday = siteSlotsToday.filter((s) => s.status === "open").length;
   const capTotal = siteSlotsToday.reduce((acc, s) => acc + (s.cap_total ?? 0), 0);
   const capBooked = siteSlotsToday.reduce((acc, s) => acc + (s.cap_booked ?? 0), 0);
-  const capPct = capTotal > 0 ? Math.round((capBooked / capTotal) * 100) : 0;
 
   const recentBookings = bookingsQ.data?.items ?? [];
   const totalBookings = bookingsQ.data?.total ?? 0;
@@ -297,7 +292,7 @@ export default function SiteDetailPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
+    <div className="animate-page mx-auto flex w-full max-w-[1040px] flex-col gap-6">
       {/* Header bersih */}
       <div className="flex flex-col gap-3">
         <button
@@ -311,7 +306,7 @@ export default function SiteDetailPage() {
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <h1 className="truncate font-display text-[20px] font-semibold leading-tight tracking-[-0.025em] text-inkPrimary dark:text-darkInk">
+            <h1 className="truncate text-[26px] font-bold leading-tight tracking-[-0.025em] text-inkPrimary dark:text-darkInk">
               {site.name}
             </h1>
             {statusBadge(status)}
@@ -346,45 +341,32 @@ export default function SiteDetailPage() {
       </div>
 
       {/* KPI ringkasan cabang — SSOT StatCard */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Resources"
           value={resourcesQ.isLoading ? "—" : siteResources.length}
-          icon={<IconLayers size={15} />}
-          hint={
+          pill={
             resourcesQ.isLoading
-              ? "memuat…"
+              ? undefined
               : siteResources.length > 0
                 ? `${activeResources} aktif`
-                : "belum ada resource"
+                : undefined
           }
-          progress={siteResources.length > 0 ? resourcePct : undefined}
         />
         <StatCard
           label="Total booking"
           value={bookingsQ.isLoading ? "—" : totalBookings}
-          icon={<IconTicket size={15} />}
-          hint="seluruh periode"
-          tone="primary"
+          pill="seluruh periode"
         />
         <StatCard
           label="Slot hari ini"
           value={slotsQ.isLoading ? "—" : openSlotsToday}
-          icon={<IconCalendar size={15} />}
-          hint={
-            slotsQ.isLoading
-              ? "memuat…"
-              : capTotal > 0
-                ? `${capBooked}/${capTotal} kapasitas`
-                : "belum ada slot"
-          }
-          progress={capTotal > 0 ? capPct : undefined}
+          pill={capTotal > 0 ? `${capBooked}/${capTotal} kapasitas` : undefined}
         />
         <StatCard
           label="Foto galeri"
           value={photos.length}
-          icon={<IconGrid size={15} />}
-          hint={photos.length > 0 ? "siap tampil publik" : "belum ada foto"}
+          pill={photos.length > 0 ? "siap tampil" : undefined}
         />
       </div>
 
@@ -395,7 +377,7 @@ export default function SiteDetailPage() {
           <Card>
             <Card.Header title="Galeri cabang" meta={`${photos.length} foto`} />
             {activePhoto && !failedSrcs[activePhoto.src] ? (
-              <div className="flex flex-col gap-2.5 p-4">
+              <div className="mt-4 flex flex-col gap-2.5">
                 <div className="aspect-[16/9] w-full overflow-hidden rounded-[14px] border border-hairline dark:border-darkHairline bg-canvas dark:bg-darkCanvas">
                   <img
                     src={activePhoto.src}
@@ -488,19 +470,89 @@ export default function SiteDetailPage() {
               }
             />
             <Card.Body className="p-0">
-              {resourcesQ.isError ? (
-                <ErrorState className="m-3.5" onRetry={() => void resourcesQ.refetch()} />
-              ) : resourcesQ.isLoading ? (
-                <div className="p-4">
-                  <LoadingState rows={3} />
-                </div>
-              ) : siteResources.length === 0 ? (
-                <EmptyState
-                  className="m-3.5"
-                  icon={<IconSliders size={16} />}
-                  title="Belum ada resource"
-                  hint="Tambahkan lapangan, studio, atau ruangan untuk cabang ini."
-                  action={
+              <DataTable
+                columns={[
+                  {
+                    key: "name",
+                    header: "Nama",
+                    cell: (r) => (
+                      <span className="font-medium text-inkPrimary dark:text-darkInk">
+                        {r.name}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "type",
+                    header: "Tipe",
+                    cell: (r) => (
+                      <span className="text-inkSecondary dark:text-darkSecondary">
+                        {resourceTypeLabel(r.type)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "duration",
+                    header: "Durasi",
+                    align: "right",
+                    cell: (r) => (
+                      <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
+                        {r.duration_min} mnt
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "capacity",
+                    header: "Kapasitas",
+                    align: "right",
+                    cell: (r) => (
+                      <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
+                        {r.capacity ?? 1}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "price",
+                    header: "Harga",
+                    align: "right",
+                    cell: (r) => (
+                      <span className="font-medium font-tabular text-inkPrimary dark:text-darkInk">
+                        {formatIDR(r.price)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    cell: (r) =>
+                      r.is_active === false ? (
+                        <Badge tone="neutral">Nonaktif</Badge>
+                      ) : (
+                        <Badge tone="ok">Aktif</Badge>
+                      ),
+                  },
+                ]}
+                rows={siteResources}
+                isLoading={resourcesQ.isLoading}
+                error={resourcesQ.isError}
+                onRetry={() => void resourcesQ.refetch()}
+                onRowClick={(r) => {
+                  setResTarget({
+                    id: r.id,
+                    site_id: r.site_id ?? site.id,
+                    type: r.type ?? "court",
+                    name: r.name,
+                    capacity: r.capacity ?? 1,
+                    duration_min: r.duration_min,
+                    price: r.price,
+                    is_active: r.is_active,
+                  });
+                  setResPanelOpen(true);
+                }}
+                empty={{
+                  icon: <IconSliders size={16} />,
+                  title: "Belum ada resource",
+                  hint: "Tambahkan lapangan, studio, atau ruangan untuk cabang ini.",
+                  action: (
                     <Button
                       size="xs"
                       variant="secondary"
@@ -508,66 +560,9 @@ export default function SiteDetailPage() {
                     >
                       Ke Resources
                     </Button>
-                  }
-                />
-              ) : (
-                <Table
-                  head={["Nama", "Tipe", "Durasi", "Kapasitas", "Harga", "Status"]}
-                  align={["left", "left", "right", "right", "right", "left"]}
-                >
-                  {siteResources.map((r) => (
-                    <Tr
-                      key={r.id}
-                      onClick={() => {
-                        setResTarget({
-                          id: r.id,
-                          site_id: r.site_id ?? site.id,
-                          type: r.type ?? "court",
-                          name: r.name,
-                          capacity: r.capacity ?? 1,
-                          duration_min: r.duration_min,
-                          price: r.price,
-                          is_active: r.is_active,
-                        });
-                        setResPanelOpen(true);
-                      }}
-                    >
-                      <Td>
-                        <span className="font-medium text-inkPrimary dark:text-darkInk">
-                          {r.name}
-                        </span>
-                      </Td>
-                      <Td>
-                        <span className="text-inkSecondary dark:text-darkSecondary">
-                          {resourceTypeLabel(r.type)}
-                        </span>
-                      </Td>
-                      <Td align="right">
-                        <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
-                          {r.duration_min} mnt
-                        </span>
-                      </Td>
-                      <Td align="right">
-                        <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
-                          {r.capacity ?? 1}
-                        </span>
-                      </Td>
-                      <Td align="right">
-                        <span className="font-medium font-tabular text-inkPrimary dark:text-darkInk">
-                          {formatIDR(r.price)}
-                        </span>
-                      </Td>
-                      <Td>
-                        {r.is_active === false ? (
-                          <Badge tone="neutral">Nonaktif</Badge>
-                        ) : (
-                          <Badge tone="ok">Aktif</Badge>
-                        )}
-                      </Td>
-                    </Tr>
-                  ))}
-                </Table>
-              )}
+                  ),
+                }}
+              />
             </Card.Body>
           </Card>
 
@@ -587,57 +582,62 @@ export default function SiteDetailPage() {
               }
             />
             <Card.Body className="p-0">
-              {bookingsQ.isError ? (
-                <ErrorState className="m-3.5" onRetry={() => void bookingsQ.refetch()} />
-              ) : bookingsQ.isLoading ? (
-                <div className="p-4">
-                  <LoadingState rows={3} />
-                </div>
-              ) : recentBookings.length === 0 ? (
-                <EmptyState
-                  className="m-3.5"
-                  icon={<IconTicket size={16} />}
-                  title="Belum ada booking"
-                  hint="Booking pelanggan untuk cabang ini akan tampil di sini."
-                />
-              ) : (
-                <Table
-                  head={["Pelanggan", "Layanan", "Jadwal", "Status", "Total"]}
-                  align={["left", "left", "left", "left", "right"]}
-                >
-                  {recentBookings.map((b) => (
-                    <Tr
-                      key={b.id}
-                      onClick={() => void navigate({ to: "/bookings/$id", params: { id: b.id } })}
-                      className="cursor-pointer"
-                    >
-                      <Td>
-                        <span className="font-medium text-inkPrimary dark:text-darkInk">
-                          {b.customer_name ?? "—"}
-                        </span>
-                      </Td>
-                      <Td>
-                        <span className="text-inkSecondary dark:text-darkSecondary">
-                          {b.resource_name ?? "—"}
-                        </span>
-                      </Td>
-                      <Td>
-                        <span className="text-xs font-tabular text-inkSecondary dark:text-darkSecondary">
-                          {b.start_at ? formatDateTime(b.start_at) : "—"}
-                        </span>
-                      </Td>
-                      <Td>
-                        <BookingBadge status={b.status} />
-                      </Td>
-                      <Td align="right">
-                        <span className="font-medium font-tabular text-inkPrimary dark:text-darkInk">
-                          {formatIDR(b.total ?? 0)}
-                        </span>
-                      </Td>
-                    </Tr>
-                  ))}
-                </Table>
-              )}
+              <DataTable
+                columns={[
+                  {
+                    key: "customer",
+                    header: "Pelanggan",
+                    cell: (b) => (
+                      <span className="font-medium text-inkPrimary dark:text-darkInk">
+                        {b.customer_name ?? "—"}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "service",
+                    header: "Layanan",
+                    cell: (b) => (
+                      <span className="text-inkSecondary dark:text-darkSecondary">
+                        {b.resource_name ?? "—"}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "schedule",
+                    header: "Jadwal",
+                    cell: (b) => (
+                      <span className="text-xs font-tabular text-inkSecondary dark:text-darkSecondary">
+                        {b.start_at ? formatDateTime(b.start_at) : "—"}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    cell: (b) => <BookingBadge status={b.status} />,
+                  },
+                  {
+                    key: "total",
+                    header: "Total",
+                    align: "right",
+                    cell: (b) => (
+                      <span className="font-medium font-tabular text-inkPrimary dark:text-darkInk">
+                        {formatIDR(b.total ?? 0)}
+                      </span>
+                    ),
+                  },
+                ]}
+                rows={recentBookings}
+                isLoading={bookingsQ.isLoading}
+                error={bookingsQ.isError}
+                onRetry={() => void bookingsQ.refetch()}
+                onRowClick={(b) => void navigate({ to: "/bookings/$id", params: { id: b.id } })}
+                empty={{
+                  icon: <IconTicket size={16} />,
+                  title: "Belum ada booking",
+                  hint: "Booking pelanggan untuk cabang ini akan tampil di sini.",
+                }}
+              />
             </Card.Body>
           </Card>
         </div>
@@ -647,7 +647,7 @@ export default function SiteDetailPage() {
           {/* Informasi lokasi */}
           <Card>
             <Card.Header title="Informasi lokasi" />
-            <div className="flex flex-col gap-3 px-4 py-3.5">
+            <div className="mt-4 flex flex-col gap-3">
               <div className="flex items-start gap-2.5 text-xs">
                 <IconMapPin
                   size={14}
@@ -706,7 +706,7 @@ export default function SiteDetailPage() {
           {/* Aksi cepat */}
           <Card>
             <Card.Header title="Aksi cepat" />
-            <div className="divide-y divide-hairline dark:divide-darkHairline">
+            <div className="mt-4 divide-y divide-hairline dark:divide-darkHairline">
               <QuickLink
                 icon={<IconCalendar size={15} />}
                 label="Kelola jadwal"
@@ -731,7 +731,7 @@ export default function SiteDetailPage() {
           {/* Referensi */}
           <Card>
             <Card.Header title="Referensi" />
-            <dl className="divide-y divide-hairline dark:divide-darkHairline px-4 py-3">
+            <dl className="mt-4 divide-y divide-hairline dark:divide-darkHairline">
               <MetaRow label="Site ID">
                 <span className="inline-flex items-center gap-1 font-mono text-[12px] text-inkSecondary dark:text-darkSecondary">
                   <span>{site.id.slice(0, 12)}…</span>

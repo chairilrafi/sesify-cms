@@ -95,7 +95,7 @@ export function ErrorState({
 export function StatSkeleton() {
   return (
     <Card>
-      <div className="flex flex-col gap-3 p-5">
+      <div className="flex flex-col gap-3">
         <div className="h-3 w-24 rounded-full shimmer-bg" />
         <div className="h-7 w-32 rounded-lg shimmer-bg" />
         <div className="h-2 w-20 rounded-full shimmer-bg" />
