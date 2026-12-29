@@ -10,7 +10,17 @@ import { LineChart } from "@/shared/chart/LineChart";
 import { DataTable, type RowAction } from "@/shared/DataTable";
 import { ConfirmDialog, Dialog } from "@/shared/Dialog";
 import { Field, Input } from "@/shared/Input";
-import { IconCheck, IconClock, IconEdit, IconPlus, IconShield, IconTrash } from "@/shared/icons";
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconChevronRight,
+  IconClock,
+  IconCopy,
+  IconEdit,
+  IconPlus,
+  IconShield,
+  IconTrash,
+} from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { SegmentedControl } from "@/shared/SegmentedControl";
 import { SidePanel } from "@/shared/SidePanel";
@@ -75,6 +85,23 @@ function bucketLabel(iso: string, range: "24h" | "7d"): string {
     return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
   }
   return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+}
+
+function formatJsonBlock(value: unknown): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return "";
+    try {
+      return JSON.stringify(JSON.parse(trimmed), null, 2);
+    } catch {
+      return trimmed;
+    }
+  }
+  try {
+    return JSON.stringify(value ?? {}, null, 2);
+  } catch {
+    return String(value ?? "");
+  }
 }
 
 export default function WebhooksPage() {
@@ -217,6 +244,7 @@ export default function WebhooksPage() {
         description: `${d.latency_ms} ms${d.last_error ? ` · ${d.last_error}` : ""}`,
         tone: d.status === "success" ? "ok" : "warn",
       });
+      setInspectDelivery((prev) => (prev && prev.id === d.id ? d : prev));
       void qc.invalidateQueries({ queryKey: ["webhook-deliveries"] });
       void qc.invalidateQueries({ queryKey: ["webhook-metrics"] });
     },
@@ -494,16 +522,130 @@ export default function WebhooksPage() {
         </div>
       </SidePanel>
 
-      {/* SidePanel Log Pengiriman */}
+      {/* SidePanel Log Pengiriman & Detail Request/Response */}
       <SidePanel
         open={logsEndpoint !== null}
-        onClose={() => setLogsEndpoint(null)}
-        width="w-full sm:w-[540px]"
-        title="Log Pengiriman Webhook"
-        description={logsEndpoint?.url}
+        onClose={() => {
+          setInspectDelivery(null);
+          setLogsEndpoint(null);
+        }}
+        width="w-full sm:w-[580px]"
+        title={inspectDelivery ? `Detail: ${inspectDelivery.event_type}` : "Log Pengiriman Webhook"}
+        description={
+          inspectDelivery
+            ? `${inspectDelivery.response_status ? `HTTP ${inspectDelivery.response_status} · ` : ""}${inspectDelivery.latency_ms} ms · ${formatDateTime(inspectDelivery.created_at)}`
+            : logsEndpoint?.url
+        }
+        footer={
+          inspectDelivery ? (
+            <div className="flex w-full items-center justify-between gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                leadingIcon={<IconArrowLeft size={14} />}
+                onClick={() => setInspectDelivery(null)}
+              >
+                Kembali
+              </Button>
+              {inspectDelivery.status === "failed" ? (
+                <Button
+                  size="sm"
+                  disabled={retry.isPending}
+                  onClick={() => retry.mutate(inspectDelivery.id)}
+                >
+                  {retry.isPending ? "Mengirim…" : "Retry Pengiriman"}
+                </Button>
+              ) : null}
+            </div>
+          ) : undefined
+        }
       >
-        {deliveriesQ.isLoading ? (
+        {inspectDelivery ? (
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                tone={
+                  inspectDelivery.status === "success"
+                    ? "ok"
+                    : inspectDelivery.status === "failed"
+                      ? "danger"
+                      : "warn"
+                }
+              >
+                {inspectDelivery.status}
+              </Badge>
+              {inspectDelivery.response_status ? (
+                <Badge tone="neutral" dot={false}>
+                  HTTP {inspectDelivery.response_status}
+                </Badge>
+              ) : null}
+              <Badge tone="neutral" dot={false}>
+                {inspectDelivery.latency_ms} ms
+              </Badge>
+              <span className="text-[11px] text-inkSecondary dark:text-darkSecondary">
+                Percobaan ke-{inspectDelivery.attempts}
+              </span>
+            </div>
+
+            {inspectDelivery.last_error ? (
+              <div className="rounded-[12px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-danger dark:border-red-900/60 dark:bg-red-950/40">
+                <p className="font-semibold">Error</p>
+                <p className="mt-0.5 break-words">{inspectDelivery.last_error}</p>
+              </div>
+            ) : null}
+
+            {(
+              [
+                {
+                  key: "req-headers",
+                  label: "Request Headers",
+                  content: formatJsonBlock(inspectDelivery.request_headers),
+                },
+                {
+                  key: "req-payload",
+                  label: "Request Payload",
+                  content: formatJsonBlock(inspectDelivery.payload),
+                },
+                {
+                  key: "res-headers",
+                  label: "Response Headers",
+                  content: formatJsonBlock(inspectDelivery.response_headers),
+                },
+                {
+                  key: "res-body",
+                  label: "Response Body (max 1 KB)",
+                  content:
+                    formatJsonBlock(inspectDelivery.response_body) ||
+                    inspectDelivery.last_error ||
+                    "(kosong)",
+                },
+              ] as const
+            ).map((section) => (
+              <div key={section.key} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-inkPrimary dark:text-darkInk">{section.label}</p>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    leadingIcon={<IconCopy size={12} />}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(section.content);
+                      toast({ title: `${section.label} disalin`, tone: "ok" });
+                    }}
+                  >
+                    Salin
+                  </Button>
+                </div>
+                <pre className="max-h-56 overflow-auto rounded-[12px] border border-hairline bg-subtle p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all dark:border-darkHairline dark:bg-darkSubtle">
+                  {section.content}
+                </pre>
+              </div>
+            ))}
+          </div>
+        ) : deliveriesQ.isLoading ? (
           <LoadingState rows={4} />
+        ) : deliveriesQ.isError ? (
+          <ErrorState onRetry={() => void deliveriesQ.refetch()} />
         ) : (deliveriesQ.data ?? []).length === 0 ? (
           <p className="py-6 text-center text-xs text-inkSecondary dark:text-darkSecondary">
             Belum ada pengiriman untuk endpoint ini.
@@ -511,47 +653,55 @@ export default function WebhooksPage() {
         ) : (
           <ul className="divide-y divide-hairline dark:divide-darkHairline">
             {(deliveriesQ.data ?? []).map((d) => (
-              <li key={d.id} className="space-y-2 py-3 text-xs">
+              <li key={d.id} className="py-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      tone={
-                        d.status === "success" ? "ok" : d.status === "failed" ? "danger" : "warn"
-                      }
+                  <button
+                    type="button"
+                    onClick={() => setInspectDelivery(d)}
+                    className="group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-[12px] px-2 py-2 text-left transition hover:bg-subtle/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inkPrimary/20 dark:hover:bg-darkSubtle/60"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          tone={
+                            d.status === "success"
+                              ? "ok"
+                              : d.status === "failed"
+                                ? "danger"
+                                : "warn"
+                          }
+                        >
+                          {d.status}
+                        </Badge>
+                        <span className="font-mono font-semibold text-inkPrimary dark:text-darkInk">
+                          {d.event_type}
+                        </span>
+                        {d.response_status ? (
+                          <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
+                            HTTP {d.response_status}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="truncate text-[11px] text-inkSecondary dark:text-darkSecondary">
+                        {formatDateTime(d.created_at)} · percobaan {d.attempts} · {d.latency_ms} ms
+                        {d.last_error ? ` · ${d.last_error}` : ""}
+                      </p>
+                    </div>
+                    <IconChevronRight
+                      size={16}
+                      className="shrink-0 text-inkSecondary transition-transform group-hover:translate-x-0.5 dark:text-darkSecondary"
+                    />
+                  </button>
+                  {d.status === "failed" ? (
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      disabled={retry.isPending}
+                      onClick={() => retry.mutate(d.id)}
                     >
-                      {d.status}
-                    </Badge>
-                    <span className="font-mono font-semibold">{d.event_type}</span>
-                    {d.response_status ? (
-                      <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
-                        HTTP {d.response_status}
-                      </span>
-                    ) : null}
-                  </div>
-                  <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
-                    {d.latency_ms} ms
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-inkSecondary dark:text-darkSecondary">
-                    {formatDateTime(d.created_at)} · percobaan {d.attempts}
-                    {d.last_error ? ` · ${d.last_error}` : ""}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Button size="xs" variant="ghost" onClick={() => setInspectDelivery(d)}>
-                      Inspect
+                      Retry
                     </Button>
-                    {d.status === "failed" ? (
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        disabled={retry.isPending}
-                        onClick={() => retry.mutate(d.id)}
-                      >
-                        Retry
-                      </Button>
-                    ) : null}
-                  </div>
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -586,48 +736,6 @@ export default function WebhooksPage() {
         <div className="rounded-[12px] bg-subtle p-3 font-mono text-xs break-all dark:bg-darkSubtle">
           {secretModal}
         </div>
-      </Dialog>
-
-      {/* Dialog Inspector Request / Response */}
-      <Dialog
-        open={inspectDelivery !== null}
-        onClose={() => setInspectDelivery(null)}
-        title={`Inspect: ${inspectDelivery?.event_type ?? ""}`}
-        description={
-          inspectDelivery
-            ? `${inspectDelivery.response_status ? `HTTP ${inspectDelivery.response_status} · ` : ""}${inspectDelivery.latency_ms} ms`
-            : undefined
-        }
-        footer={
-          <div className="flex justify-end">
-            <Button size="sm" variant="secondary" onClick={() => setInspectDelivery(null)}>
-              Tutup
-            </Button>
-          </div>
-        }
-      >
-        {inspectDelivery ? (
-          <div className="max-h-[65vh] space-y-3 overflow-y-auto text-[11.5px]">
-            <div>
-              <p className="mb-1 font-semibold">Request Headers</p>
-              <pre className="overflow-x-auto rounded-[10px] bg-subtle p-2.5 font-mono dark:bg-darkSubtle">
-                {JSON.stringify(inspectDelivery.request_headers, null, 2)}
-              </pre>
-            </div>
-            <div>
-              <p className="mb-1 font-semibold">Request Payload</p>
-              <pre className="overflow-x-auto rounded-[10px] bg-subtle p-2.5 font-mono dark:bg-darkSubtle">
-                {JSON.stringify(inspectDelivery.payload, null, 2)}
-              </pre>
-            </div>
-            <div>
-              <p className="mb-1 font-semibold">Response Body (max 1 KB)</p>
-              <pre className="overflow-x-auto rounded-[10px] bg-subtle p-2.5 font-mono dark:bg-darkSubtle">
-                {inspectDelivery.response_body || inspectDelivery.last_error || "(kosong)"}
-              </pre>
-            </div>
-          </div>
-        ) : null}
       </Dialog>
 
       <ConfirmDialog
