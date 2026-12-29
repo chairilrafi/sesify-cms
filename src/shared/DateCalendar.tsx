@@ -5,6 +5,8 @@ import { IconChevronRight } from "@/shared/icons";
 
 /** Senin–Minggu (awal minggu Senin). */
 const WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+/** Minggu–Sabtu (gaya kalender kova). */
+const WEEKDAYS_SUN = ["S", "M", "T", "W", "T", "F", "S"];
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -53,6 +55,8 @@ export interface DateCalendarProps {
   className?: string;
   /** Label aksesibilitas untuk grup kalender. */
   ariaLabel?: string;
+  /** Awal minggu grid: Senin (default) atau Minggu (gaya kova). */
+  weekStartsOn?: "monday" | "sunday";
 }
 
 /**
@@ -71,6 +75,7 @@ export function DateCalendar({
   disabled = false,
   className,
   ariaLabel = "Pilih tanggal",
+  weekStartsOn = "monday",
 }: DateCalendarProps) {
   const todayKey = React.useMemo(() => toKey(new Date()), []);
   const [viewMonth, setViewMonth] = React.useState<Date>(() =>
@@ -131,8 +136,8 @@ export function DateCalendar({
   const cells = React.useMemo(() => {
     const first = monthStart(viewMonth);
     const last = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 0);
-    // Senin = 0 … Minggu = 6
-    const leading = (first.getDay() + 6) % 7;
+    // Senin = 0 … Minggu = 6 (atau Minggu = 0 … Sabtu = 6).
+    const leading = weekStartsOn === "sunday" ? first.getDay() : (first.getDay() + 6) % 7;
     const keys: (string | null)[] = [];
     for (let i = 0; i < leading; i += 1) keys.push(null);
     for (let d = 1; d <= last.getDate(); d += 1) {
@@ -142,7 +147,7 @@ export function DateCalendar({
     const weeks: (string | null)[][] = [];
     for (let i = 0; i < keys.length; i += 7) weeks.push(keys.slice(i, i + 7));
     return weeks;
-  }, [viewMonth]);
+  }, [viewMonth, weekStartsOn]);
 
   const enabledKeys = React.useMemo(
     () => cells.flat().filter((k): k is string => Boolean(k) && !isDisabledDay(k as string)),
@@ -222,7 +227,7 @@ export function DateCalendar({
 
       <div>
         <div className="grid grid-cols-7 gap-1">
-          {WEEKDAYS.map((w) => (
+          {(weekStartsOn === "sunday" ? WEEKDAYS_SUN : WEEKDAYS).map((w) => (
             <div
               key={w}
               aria-hidden="true"
