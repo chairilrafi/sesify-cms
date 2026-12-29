@@ -22,7 +22,7 @@ jobs:
           file: ./Dockerfile
           push: true
           build-args: |
-            VITE_API_URL=${{ vars.VITE_API_URL || 'https://sesify-api.chairil.net' }}
+            VITE_API_URL=${{ vars.VITE_API_URL || '' }}
             VITE_USE_MOCK=false
           tags: ghcr.io/${{ github.repository }}:latest
           cache-from: type=gha
