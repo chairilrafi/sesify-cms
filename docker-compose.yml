@@ -1,6 +1,6 @@
 services:
   web:
-    image: ghcr.io/chairilrafi11/sesify-cms:latest
+    image: ghcr.io/chairilrafi/sesify-cms:latest
     container_name: sesify-cms
     restart: unless-stopped
     env_file: [.env]
