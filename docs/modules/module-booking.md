@@ -59,6 +59,16 @@ Daftar + detail booking untuk owner, superadmin, dan staff. Service bersama di
 `held` | `pending` | `paid` | `cancelled` | `checked_in` | `no_show`.
 Detail menampilkan token QR (tersedia saat `paid`).
 
+## Reschedule, pembatalan & refund (`BookingSidePanel`)
+
+- `BookingSidePanel` memuat detail terbaru via `GET /api/tenant/v1/bookings/{id}`
+  saat panel dibuka untuk tenant.
+- Menampilkan badge `Rescheduled (Nx)` bila `reschedule_count > 0`.
+- Menampilkan baris ringkasan `Refund` (`Rp... · wallet/credit`) bila `refund_amount > 0`,
+  serta `Dibatalkan` / `Alasan batal` bila tersedia.
+- Menampilkan daftar ringkas **Riwayat Perubahan** (`change_logs`) bila ada aksi
+  `cancel` atau `reschedule`.
+
 ## Multi-peserta & add-ons
 
 - Tipe `Booking` diperluas: `qty`, `session_subtotal`, `addons_total`,
@@ -99,6 +109,9 @@ Detail menampilkan token QR (tersedia saat `paid`).
 
 ## Changelog
 
+- 2026-12-29: tampilkan badge `Rescheduled (Nx)`, ringkasan refund, dan riwayat
+  perubahan (`change_logs`) di `BookingSidePanel`; perluas tipe `Booking` dengan
+  field policy/reschedule/refund.
 - 2026-12-26: multi-peserta (`qty`) di form walk-in + detail; rincian add-ons, kredit paket terpakai, `session_subtotal`/`addons_total` di detail booking.
 - 2026-12-17: toolbar booking pindah ke `ListToolbar` + `SearchInput` (filter sheet/segmented di slot filters, tombol + Booking di `PageHeader` BookingsPage); detail booking satu shell `max-w-[1000px]`.
 - 2026-12-17: kolom Venue (`site_name`) di tenant & console; filter sheet tenant

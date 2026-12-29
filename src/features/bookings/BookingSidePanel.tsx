@@ -8,6 +8,7 @@ import {
   bookingStatsKey,
   bookingsKey,
   checkinById,
+  fetchBooking,
 } from "@/features/bookings/service";
 import type { Booking } from "@/features/bookings/types";
 import { InvoicePreviewDialog } from "@/features/invoices/InvoicePreviewDialog";
@@ -74,6 +75,13 @@ export function BookingSidePanel({
       void qc.invalidateQueries({ queryKey: [bookingStatsKey(kind)] });
     },
     onError: () => toast({ title: "Check-in gagal", tone: "danger" }),
+  });
+
+  const detailQ = useQuery({
+    queryKey: ["booking", kind, b?.id],
+    queryFn: () => fetchBooking(kind, b?.id ?? ""),
+    enabled: open && kind === "tenant" && Boolean(b?.id),
+    staleTime: 15_000,
   });
 
   const eventsQ = useQuery({
@@ -210,6 +218,12 @@ export function BookingSidePanel({
 
   if (!b) return <SidePanel open={open} onClose={onClose} title="Detail booking" />;
 
+  const view: Booking = detailQ.data ? { ...b, ...detailQ.data } : b;
+  const rescheduleCount = view.reschedule_count ?? 0;
+  const refundAmount = view.refund_amount ?? 0;
+  const refundMethod = view.refund_method ?? "none";
+  const changeLogs = view.change_logs ?? [];
+
   const matchingEvent = (() => {
     if (kind !== "tenant" || !b.start_at || !eventsQ.data?.length) return null;
     const bStart = new Date(b.start_at).getTime();
@@ -290,7 +304,14 @@ export function BookingSidePanel({
           <div className="text-[11.5px] text-inkSecondary dark:text-darkSecondary">Total</div>
           <div className="text-[24px] font-bold tabular-nums">{formatIDR(b.total ?? 0)}</div>
         </div>
-        <BookingBadge status={b.status} />
+        <div className="flex flex-col items-end gap-1.5">
+          <BookingBadge status={view.status} />
+          {rescheduleCount > 0 ? (
+            <Badge tone="info" dot={false}>
+              Rescheduled ({rescheduleCount}x)
+            </Badge>
+          ) : null}
+        </div>
       </div>
 
       {(b.remaining_amount ?? 0) > 0 ? (
@@ -311,11 +332,27 @@ export function BookingSidePanel({
       ) : null}
 
       <div className="space-y-2">
-        <Row label="Venue">{b.site_name ?? b.tenant_name ?? "—"}</Row>
-        <Row label="Resource">{b.resource_name ?? "—"}</Row>
+        <Row label="Venue">{view.site_name ?? view.tenant_name ?? "—"}</Row>
+        <Row label="Resource">{view.resource_name ?? "—"}</Row>
         <Row label="Jadwal">
-          <span className="tabular-nums">{b.start_at ? formatDateTime(b.start_at) : "—"}</span>
+          <span className="tabular-nums">
+            {view.start_at ? formatDateTime(view.start_at) : "—"}
+          </span>
         </Row>
+        {refundAmount > 0 ? (
+          <Row label="Refund">
+            <span className="tabular-nums">
+              {formatIDR(refundAmount)}
+              {refundMethod !== "none" ? ` · ${refundMethod}` : ""}
+            </span>
+          </Row>
+        ) : null}
+        {view.cancelled_at ? (
+          <Row label="Dibatalkan">
+            <span className="tabular-nums">{formatDateTime(view.cancelled_at)}</span>
+          </Row>
+        ) : null}
+        {view.cancel_reason ? <Row label="Alasan batal">{view.cancel_reason}</Row> : null}
       </div>
 
       <div className="space-y-1 text-[13px]">
@@ -502,6 +539,47 @@ export function BookingSidePanel({
         <div className="rounded-[16px] border border-hairline dark:border-darkHairline px-4 py-3 text-[12px]">
           <span className="text-inkSecondary dark:text-darkSecondary">Kode check-in</span>
           <span className="ml-2 font-mono font-semibold">{b.qr_token}</span>
+        </div>
+      ) : null}
+
+      {changeLogs.length > 0 ? (
+        <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-2.5">
+          <div className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
+            Riwayat Perubahan
+          </div>
+          <ul className="space-y-2">
+            {changeLogs.map((log) => (
+              <li
+                key={log.id}
+                className="flex flex-col gap-1 border-b border-hairline dark:border-darkHairline pb-2 last:border-b-0 last:pb-0 text-[12px]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Badge tone={log.action === "reschedule" ? "info" : "danger"} dot={false}>
+                    {log.action === "reschedule" ? "Reschedule" : "Batal"}
+                  </Badge>
+                  <span className="tabular-nums text-[11.5px] text-inkSecondary dark:text-darkSecondary">
+                    {formatDateTime(log.created_at)}
+                  </span>
+                </div>
+                {log.refund_amount > 0 ? (
+                  <div className="text-inkSecondary dark:text-darkSecondary">
+                    Refund:{" "}
+                    <span className="font-semibold tabular-nums text-inkPrimary dark:text-darkInk">
+                      {formatIDR(log.refund_amount)}
+                    </span>
+                  </div>
+                ) : null}
+                {log.old_slot_id && log.new_slot_id ? (
+                  <div className="font-mono text-[11px] text-inkSecondary dark:text-darkSecondary">
+                    {log.old_slot_id.slice(0, 8)} → {log.new_slot_id.slice(0, 8)}
+                  </div>
+                ) : null}
+                {log.note ? (
+                  <p className="text-inkSecondary dark:text-darkSecondary">{log.note}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

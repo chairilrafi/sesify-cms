@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { apiErrorMessage } from "@/features/content/service";
+import { PolicySettingsCard } from "@/features/policy/PolicySettingsCard";
 import {
   fetchTenantSettings,
   type TenantSettingsInput,
@@ -250,6 +251,8 @@ export default function SettingsPage() {
                 </p>
               </Card.Body>
             </Card>
+
+            <PolicySettingsCard />
           </div>
         </>
       )}

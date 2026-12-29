@@ -16,12 +16,18 @@ Profil tenant (owner) dan pemetaan pembayaran platform (superadmin). Service:
 | --- | --- | --- |
 | GET | `/api/tenant/v1/settings` | profil tenant |
 | PUT | `/api/tenant/v1/settings` | ubah profil (partial) |
+| GET | `/api/tenant/v1/settings/policy` | kebijakan batal & reschedule (`owner`/`staff`) |
+| PUT | `/api/tenant/v1/settings/policy` | ubah kebijakan batal & reschedule (`owner` aktif saja) |
 
 Field: `name`, `phone`, `address`, `description`, `logo_url`, `timezone`,
 `opening_hours` (object `{mon:{open,close}, …}`), `tagline` (string/null),
 `contacts` (object `{ whatsapp?, email?, instagram?, tiktok?, youtube? }`; non-object → 400).
 
-Form `/settings`: input `Tagline singkat` + kartu `Kontak & Sosial Media`.
+Form `/settings`: input `Tagline singkat`, kartu `Kontak & Sosial Media`, dan
+kartu **Kebijakan Batal & Reschedule** (`src/features/policy/PolicySettingsCard.tsx`,
+service `src/features/policy/service.ts`) dengan validasi batas jam/persentase,
+pratinjau tier refund (`100% / X% / 0%`) + aturan reschedule, serta mode baca-saja
+untuk `staff` atau tenant `suspended`.
 
 ## Endpoint console
 

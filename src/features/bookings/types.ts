@@ -1,5 +1,19 @@
 export type BookingStatus = "held" | "pending" | "paid" | "cancelled" | "checked_in" | "no_show";
 
+export type RefundMethod = "none" | "credit" | "wallet";
+
+export interface BookingChangeLog {
+  id: string;
+  booking_id: string;
+  actor_user_id?: string | null;
+  action: "cancel" | "reschedule";
+  old_slot_id?: string | null;
+  new_slot_id?: string | null;
+  refund_amount: number;
+  note?: string | null;
+  created_at: string;
+}
+
 export interface BookingAddonView {
   addon_id?: string;
   name: string;
@@ -55,6 +69,13 @@ export interface Booking {
   discount?: number;
   promo_code?: string | null;
   covered?: boolean;
+  reschedule_count?: number;
+  rescheduled_from_slot_id?: string | null;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
+  refund_amount?: number;
+  refund_method?: RefundMethod;
+  change_logs?: BookingChangeLog[];
 }
 
 export interface BookingStats {
