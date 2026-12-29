@@ -24,6 +24,7 @@ import {
   IconTag,
   IconTenants,
   IconTicket,
+  IconTrendUp,
   IconUsers,
   IconWallet,
 } from "@/shared/icons";
@@ -73,6 +74,7 @@ export const NAV: Record<Role, NavGroup[]> = {
     {
       items: [
         { to: "/overview", label: "Home", icon: <IconOverview /> },
+        { to: "/analytics", label: "Analitik", icon: <IconTrendUp /> },
         { to: "/calendar", label: "Kalender", icon: <IconCalendar /> },
         { to: "/bookings", label: "Booking", icon: <IconTicket /> },
         { to: "/sites", label: "Cabang", icon: <IconBuilding /> },
@@ -172,6 +174,7 @@ export const NAV: Record<Role, NavGroup[]> = {
     {
       items: [
         { to: "/staff/today", label: "Home", icon: <IconOverview /> },
+        { to: "/staff/analytics", label: "Analitik", icon: <IconTrendUp /> },
         { to: "/staff/calendar", label: "Kalender", icon: <IconCalendar /> },
         { to: "/staff/checkin", label: "Check-in", icon: <IconScan /> },
       ],

@@ -38,6 +38,7 @@ untuk halaman ramping.
 | Event & Turnamen | `/events`, `/events/new`, `/events/$id/edit` | owner | — |
 | Member (CRM) | `/customers` | owner | — |
 | Outbound Webhook | `/webhooks` | owner | — |
+| Analitik Okupansi & Coach | `/analytics`, `/staff/analytics` | owner, staff | — |
 | Staff operasional | `/staff/today`, `/staff/checkin`, `/staff/calendar` | staff | [module-staff.md](./module-staff.md) |
 
 ## Konvensi
