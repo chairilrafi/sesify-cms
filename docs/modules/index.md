@@ -35,6 +35,7 @@ untuk halaman ramping.
 | Banner & Announcement | `/banners`, `/console/banners` | owner/superadmin | — |
 | Moderasi Ulasan | `/reviews` | owner | — |
 | Poster QR Booking | `/share-qr` | owner | — |
+| Event & Turnamen | `/events`, `/events/new`, `/events/$id/edit` | owner | — |
 | Staff operasional | `/staff/today`, `/staff/checkin`, `/staff/calendar` | staff | [module-staff.md](./module-staff.md) |
 
 ## Konvensi
