@@ -47,10 +47,12 @@ export function GoogleButton({
   onCredential,
   onError,
   className,
+  disabled = false,
 }: {
   onCredential: (credential: string) => void | Promise<void>;
   onError?: (message: string) => void;
   className?: string;
+  disabled?: boolean;
 }) {
   const holder = React.useRef<HTMLDivElement>(null);
   const [ready, setReady] = React.useState(false);
@@ -75,7 +77,7 @@ export function GoogleButton({
           text: "signin_with",
           shape: "pill",
           logo_alignment: "center",
-          width: 360,
+          width: Math.min(400, Math.max(200, holder.current.clientWidth || 360)),
         });
         setReady(true);
       })
@@ -94,7 +96,7 @@ export function GoogleButton({
   if (!CLIENT_ID) return null;
 
   return (
-    <div className={className}>
+    <div className={className} inert={disabled} aria-disabled={disabled || undefined}>
       <div ref={holder} className={clsx("flex justify-center", !ready && "invisible h-10")} />
       {!ready ? (
         <div className="flex h-10 items-center justify-center gap-3 rounded-full border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle text-[13px] font-medium text-inkSecondary dark:text-darkSecondary">

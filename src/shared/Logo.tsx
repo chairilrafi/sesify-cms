@@ -1,20 +1,23 @@
 /**
- * Brand mark SESIFY — mengikuti gaya mark kova-admin (satu path currentColor)
- * agar bisa diletakkan di dalam lingkaran `bg-inkPrimary dark:bg-limeAccent`
- * tanpa warna hardcode.
+ * Mark SESIFY sama dengan web; warna mengikuti konteks light/dark CMS.
  */
 export function LogoMark({ size = 16, className }: { size?: number; className?: string }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
+      viewBox="0 0 36 36"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       className={className}
       aria-hidden="true"
       role="img"
     >
-      <path d="M12 3.5L21 19.5H3L12 3.5ZM12 9.4L7.8 16.8H16.2L12 9.4Z" />
+      <path d="M26 9.5H13.5a3.75 3.75 0 0 0 0 7.5H23" />
+      <path d="M10 26.5H22.5a3.75 3.75 0 0 0 0-7.5H13" />
     </svg>
   );
 }

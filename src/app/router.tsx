@@ -7,9 +7,11 @@ import {
   type RouteComponent,
   redirect,
 } from "@tanstack/react-router";
+import AccountSecurityPage from "@/app/AccountSecurityPage";
 import AddonsPage from "@/app/AddonsPage";
 import { ConsoleBannersPage, TenantBannersPage } from "@/app/BannersPage";
 import BillingPage from "@/app/BillingPage";
+import { ConsoleBookingDetailPage, TenantBookingDetailPage } from "@/app/BookingDetailPage";
 import BookingFormPage from "@/app/BookingFormPage";
 import BookingsPage from "@/app/BookingsPage";
 import CalendarPage from "@/app/CalendarPage";
@@ -19,7 +21,6 @@ import ConsoleBookingsPage from "@/app/ConsoleBookingsPage";
 import ConsoleDomainsPage from "@/app/ConsoleDomainsPage";
 import ConsoleOverviewPage from "@/app/ConsoleOverviewPage";
 import ConsolePayoutsPage from "@/app/ConsolePayoutsPage";
-import ConsoleSettingsPage from "@/app/ConsoleSettingsPage";
 import ConsolePlansPage from "@/app/ConsolePlansPage";
 import ConsoleSettingsPage from "@/app/ConsoleSettingsPage";
 import ConsoleSubscriptionsPage from "@/app/ConsoleSubscriptionsPage";
@@ -37,18 +38,19 @@ import OnboardingPage from "@/app/OnboardingPage";
 import OwnerOverviewPage from "@/app/OwnerOverviewPage";
 import PackagesPage from "@/app/PackagesPage";
 import PaymentPage from "@/app/PaymentPage";
-import PromosPage from "@/app/PromosPage";
 import { ConsolePostsPage, TenantPostsPage } from "@/app/PostsPage";
+import PromosPage from "@/app/PromosPage";
 import RegisterPage from "@/app/RegisterPage";
 import ResetPasswordPage from "@/app/ResetPasswordPage";
 import ResourcesPage from "@/app/ResourcesPage";
-import SettingsPage from "@/app/SettingsPage";
 import ReviewsPage from "@/app/ReviewsPage";
-import SiteDetailPage from "@/app/SiteDetailPage";
+import SettingsPage from "@/app/SettingsPage";
 import ShareQRPage from "@/app/ShareQRPage";
+import SiteDetailPage from "@/app/SiteDetailPage";
 import SiteFormPage from "@/app/SiteFormPage";
 import SitesPage from "@/app/SitesPage";
 import StaffTodayPage from "@/app/StaffTodayPage";
+import TwoFactorPage from "@/app/TwoFactorPage";
 import UsersPage from "@/app/UsersPage";
 import VerifyEmailPage from "@/app/VerifyEmailPage";
 import { AppLayout } from "@/layout/AppLayout";
@@ -99,26 +101,30 @@ const registerRoute = createRoute({
     vertical?: string;
     email?: string;
     promo?: string;
+    step?: number;
   } => {
-    const out: { vertical?: string; email?: string; promo?: string } = {};
+    const out: { vertical?: string; email?: string; promo?: string; step?: number } = {};
     if (typeof search.vertical === "string") out.vertical = search.vertical;
     if (typeof search.email === "string") out.email = search.email;
     if (typeof search.promo === "string") out.promo = search.promo;
+    if ([1, 2, 3, 4].includes(Number(search.step))) out.step = Number(search.step);
     return out;
   },
-  component: () => (
-    <AuthLayout>
-      <RegisterPage />
-    </AuthLayout>
-  ),
+  component: RegisterPage,
 });
 
 const forgotPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/forgot-password",
+  component: ForgotPasswordPage,
+});
+
+const twoFactorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/two-factor",
   component: () => (
     <AuthLayout>
-      <ForgotPasswordPage />
+      <TwoFactorPage />
     </AuthLayout>
   ),
 });
@@ -146,11 +152,7 @@ const resetPasswordRoute = createRoute({
     if (typeof search.token === "string") out.token = search.token;
     return out;
   },
-  component: () => (
-    <AuthLayout>
-      <ResetPasswordPage />
-    </AuthLayout>
-  ),
+  component: ResetPasswordPage,
 });
 
 const protectedRoute = createRoute({
@@ -158,6 +160,11 @@ const protectedRoute = createRoute({
   id: "protected",
   beforeLoad: () => requireAuth(),
   component: AppLayout,
+});
+const accountSecurityRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/account/security",
+  component: AccountSecurityPage,
 });
 
 const consoleRoute = createRoute({
@@ -215,30 +222,27 @@ const consolePayoutsRoute = consoleLeaf("/console/payouts", ConsolePayoutsPage);
 const consoleAuditRoute = consoleLeaf("/console/audit", ConsoleAuditPage);
 const consoleSettingsRoute = consoleLeaf("/console/settings", ConsoleSettingsPage);
 const consoleTemplatesRoute = consoleLeaf("/console/templates", ConsoleTemplatesPage);
+const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
+const consoleSubscriptionsRoute = consoleLeaf("/console/subscriptions", ConsoleSubscriptionsPage);
+const consolePostsRoute = consoleLeaf("/console/posts", ConsolePostsPage);
+const consoleBannersRoute = consoleLeaf("/console/banners", ConsoleBannersPage);
 
 const overviewRoute = tenantLeaf("/overview", OwnerOverviewPage);
 const onboardingRoute = tenantLeaf("/onboarding", OnboardingPage);
 const sitesRoute = tenantLeaf("/sites", SitesPage);
 const siteNewRoute = tenantLeaf("/sites/new", SiteFormPage);
 const siteDetailRoute = tenantLeaf("/sites/$id", SiteDetailPage);
-const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
-const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
-const consoleSubscriptionsRoute = consoleLeaf("/console/subscriptions", ConsoleSubscriptionsPage);
-const consolePostsRoute = consoleLeaf("/console/posts", ConsolePostsPage);
-const consoleBannersRoute = consoleLeaf("/console/banners", ConsoleBannersPage);
-const consoleSubscriptionsRoute = consoleLeaf("/console/subscriptions", ConsoleSubscriptionsPage);
 const siteEditRoute = tenantLeaf("/sites/$id/edit", SiteFormPage);
-const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
 const resourcesRoute = tenantLeaf("/resources", ResourcesPage);
 const addonsRoute = tenantLeaf("/addons", AddonsPage);
 const facilitiesRoute = tenantLeaf("/facilities", FacilitiesPage);
 const instructorsRoute = tenantLeaf("/instructors", InstructorsPage);
+const instructorMasterRoute = tenantLeaf("/instructors/master", InstructorMasterPage);
 const bookingsRoute = tenantLeaf("/bookings", BookingsPage);
 const bookingNewRoute = tenantLeaf("/bookings/new", BookingFormPage);
 const bookingDetailRoute = tenantLeaf("/bookings/$id", TenantBookingDetailPage);
 const bookingEditRoute = tenantLeaf("/bookings/$id/edit", BookingFormPage);
 const calendarRoute = tenantLeaf("/calendar", CalendarPage);
-const instructorMasterRoute = tenantLeaf("/instructors/master", InstructorMasterPage);
 const usersRoute = tenantLeaf("/users", UsersPage);
 const contentRoute = createRoute({
   getParentRoute: () => tenantRoute,
@@ -254,28 +258,26 @@ const paymentRoute = tenantLeaf("/payment", PaymentPage);
 const promosRoute = tenantLeaf("/promos", PromosPage);
 const packagesRoute = tenantLeaf("/packages", PackagesPage);
 const settingsRoute = tenantLeaf("/settings", SettingsPage);
-
-const todayRoute = staffLeaf("/staff/today", StaffTodayPage);
-const staffCalendarRoute = staffLeaf("/staff/calendar", CalendarPage);
-const checkinRoute = staffLeaf("/staff/checkin", CheckinPage);
 const billingRoute = tenantLeaf("/billing", BillingPage);
 const postsRoute = tenantLeaf("/posts", TenantPostsPage);
 const bannersRoute = tenantLeaf("/banners", TenantBannersPage);
 const shareQRRoute = tenantLeaf("/share-qr", ShareQRPage);
 const reviewsRoute = tenantLeaf("/reviews", ReviewsPage);
-const billingRoute = tenantLeaf("/billing", BillingPage);
-const postsRoute = tenantLeaf("/posts", TenantPostsPage);
-const bannersRoute = tenantLeaf("/banners", TenantBannersPage);
 
-const billingRoute = tenantLeaf("/billing", BillingPage);
+const todayRoute = staffLeaf("/staff/today", StaffTodayPage);
+const staffCalendarRoute = staffLeaf("/staff/calendar", CalendarPage);
+const checkinRoute = staffLeaf("/staff/checkin", CheckinPage);
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   registerRoute,
   forgotPasswordRoute,
+  twoFactorRoute,
   resetPasswordRoute,
   verifyEmailRoute,
   protectedRoute.addChildren([
     indexRoute,
+    accountSecurityRoute,
     consoleRoute.addChildren([
       consoleOverviewRoute,
       consoleTenantsRoute,
@@ -287,52 +289,46 @@ const routeTree = rootRoute.addChildren([
       consoleAuditRoute,
       consoleSettingsRoute,
       consoleTemplatesRoute,
+      consolePlansRoute,
+      consoleSubscriptionsRoute,
+      consolePostsRoute,
+      consoleBannersRoute,
     ]),
     tenantRoute.addChildren([
       overviewRoute,
       onboardingRoute,
       sitesRoute,
-      consolePlansRoute,
-      consoleSubscriptionsRoute,
-      consolePostsRoute,
-      consoleBannersRoute,
       siteNewRoute,
       siteDetailRoute,
-      consolePlansRoute,
-      consoleSubscriptionsRoute,
       siteEditRoute,
       resourcesRoute,
-      consolePlansRoute,
       addonsRoute,
       facilitiesRoute,
       instructorsRoute,
+      instructorMasterRoute,
       bookingsRoute,
       bookingNewRoute,
       bookingDetailRoute,
       bookingEditRoute,
       calendarRoute,
       usersRoute,
-      instructorMasterRoute,
       contentRoute,
       domainsRoute,
       paymentRoute,
       promosRoute,
       packagesRoute,
       settingsRoute,
-    ]),
-    staffRoute.addChildren([todayRoute, staffCalendarRoute, checkinRoute]),
+      billingRoute,
+      postsRoute,
+      bannersRoute,
       shareQRRoute,
       reviewsRoute,
     ]),
     staffRoute.addChildren([todayRoute, staffCalendarRoute, checkinRoute]),
-      billingRoute,
-      postsRoute,
-      bannersRoute,
   ]),
 ]);
 
 export const router = createRouter({ routeTree });
-      billingRoute,
 
 declare module "@tanstack/react-router" {
   interface Register {

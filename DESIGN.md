@@ -163,21 +163,16 @@ Chart di `shared/chart/`: `LineChart`, `BarChart`, `Sparkline`, `DonutChart`, `B
 
 ---
 
-## 6. Auth (kova AuthPage)
+## 6. Auth (prototype SESIFY)
 
-`layout/AuthLayout.tsx`:
+Auth mengikuti `prototype/sesify_cms_auth_prototype.html`. Token dan layout khusus berada di `src/styles/auth.css` dalam `.auth-suite`; dashboard tetap memakai token global.
 
-- `min-h-screen bg-canvas dark:bg-darkCanvas`; top bar floating `fixed top-3.5 left-3.5 right-3.5`
-  (kiri `← Kembali ke Dashboard`, kanan toggle tema bulat). `ThemeFab` tidak dipakai di auth.
-- Grid 12 kolom: kiri `md:col-span-6 bg-authVoid` dengan 2 blob (teal/lime), `.auth-grid-bg`,
-  spotlight mouse-follow, `.auth-hover-tile`, 24 `.auth-micro-tile` (TILE_PALETTE kova), 4 beam
-  (`.auth-beam-h`/`.auth-beam-v`); brand `w-9 h-9 rounded-full bg-limeAccent text-inkPrimary`
-  + `SESIFY`; headline `text-[36px] xl:text-[42px] font-extrabold leading-[1.08] tracking-[-0.03em]`.
-- Kanan: `md:col-span-6 bg-canvas dark:bg-darkCanvas` → kartu `max-w-[430px] bg-surface
-  dark:bg-darkCard rounded-[24px] p-6 sm:p-8 border shadow-card dark:shadow-cardDark`.
-- 4 halaman auth (`LoginPage`, `RegisterPage`, `ForgotPasswordPage`, `ResetPasswordPage`):
-  judul 26px bold, sub 13px inkSecondary, field `Field`+`Input` kova, tombol submit `Button`
-  primary rounded-full, link `text-tealAccent font-semibold`.
+- Registrasi empat langkah: Akun → Perusahaan → Template → Aktivasi. Header, stepper, enam template, modal preview website, dan ringkasan trial mengikuti prototype. Kategori, zona waktu, template, dan logo pending mengikuti API registrasi.
+- Login dan 2FA memakai split 50/50 dengan canvas S-ribbon/slot. Google satu-satunya SSO; Microsoft ditunda. Pilihan Ingat saya menentukan penyimpanan sesi browser.
+- Reset produksi: email → OTP enam digit → reset grant → sandi baru. Expiry, cooldown resend, dan error berasal dari server. Route `/reset-password?token=` tetap menerima tautan reset lama.
+- TOTP login tidak menerbitkan token sebelum challenge diverifikasi. Kode pemulihan tersedia tanpa tombol resend. `/account/security` untuk semua role menampilkan QR/kunci manual saat enrollment, delapan recovery code sekali tampil, serta disable/regenerasi dengan reauth dan faktor. Mutasi faktor membersihkan token browser.
+- Trial default dan promo divalidasi API saat aktivasi. FOUNDING3 dapat memberi 90 hari sesuai kuota; SESIFY20 belum didukung. Promo yang habis menawarkan trial default dengan persetujuan eksplisit sebelum retry.
+- Canvas memakai cleanup listener/RAF/timer dan frame statis saat reduced motion. Credential, seed, dan recovery code tidak disimpan dalam draft atau log.
 
 ---
 

@@ -61,6 +61,7 @@ function loadTurnstileScript(): Promise<void> {
 }
 
 const SITE_KEY = ((import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) ?? "").trim();
+export const TURNSTILE_ENABLED = SITE_KEY.length > 0;
 
 /** Kosong (VITE_TURNSTILE_SITE_KEY tidak diset) → tidak render apa pun, token tidak dikirim. */
 export function TurnstileWidget({

@@ -1,18 +1,20 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { AuthCard } from "@/layout/AuthLayout";
+import { setRememberSession } from "@/lib/api";
 import { homeForRole, useAuth } from "@/lib/auth";
 import { Button } from "@/shared/Button";
 import { GOOGLE_ENABLED, GoogleButton } from "@/shared/GoogleButton";
 import { Field, Input } from "@/shared/Input";
-import { IconArrowUpRight, IconEye, IconEyeOff } from "@/shared/icons";
+import { IconArrowUpRight, IconGoogle } from "@/shared/icons";
 import { TurnstileWidget } from "@/shared/TurnstileWidget";
 
 export default function LoginPage() {
-  const { login, loginWithGoogle, resendVerification, user } = useAuth();
+  const { login, loginWithGoogle, resendVerification, pendingTwoFactor, user } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [remember, setRemember] = React.useState(true);
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -24,6 +26,9 @@ export default function LoginPage() {
   React.useEffect(() => {
     if (user) void navigate({ to: homeForRole(user.role), replace: true });
   }, [user, navigate]);
+  React.useEffect(() => {
+    if (pendingTwoFactor) void navigate({ to: "/two-factor", replace: true });
+  }, [pendingTwoFactor, navigate]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,6 +37,7 @@ export default function LoginPage() {
     setNeedsVerify(false);
     setResendNote(null);
     try {
+      setRememberSession(remember);
       await login(email, password, turnstileToken ?? "");
     } catch (err) {
       if ((err as { code?: string })?.code === "EMAIL_NOT_VERIFIED") {
@@ -69,6 +75,7 @@ export default function LoginPage() {
       setBusy(true);
       setError(null);
       try {
+        setRememberSession(remember);
         await loginWithGoogle(credential);
       } catch (err) {
         /* Akun Google belum terdaftar → tawarkan daftar, email terisi. */
@@ -86,7 +93,7 @@ export default function LoginPage() {
         setBusy(false);
       }
     },
-    [loginWithGoogle, navigate],
+    [loginWithGoogle, navigate, remember],
   );
 
   const handleGoogleError = React.useCallback((message: string) => setError(message), []);
@@ -94,10 +101,10 @@ export default function LoginPage() {
   return (
     <AuthCard>
       <h1 className="text-[26px] font-bold tracking-[-0.025em] text-inkPrimary dark:text-darkInk">
-        Masuk Dashboard
+        Masuk ke SESIFY
       </h1>
       <p className="mt-1 text-[13px] text-inkSecondary dark:text-darkSecondary">
-        Superadmin untuk operasional platform, owner &amp; staff untuk tenant.
+        Kelola jadwal cabang, pantau okupansi, dan konfirmasi booking pelanggan.
       </p>
 
       {GOOGLE_ENABLED ? (
@@ -109,16 +116,30 @@ export default function LoginPage() {
           <div className="my-5 flex items-center gap-3" aria-hidden="true">
             <span className="h-px flex-1 bg-hairline dark:bg-darkHairline" />
             <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
-              atau
+              atau masuk dengan email
             </span>
             <span className="h-px flex-1 bg-hairline dark:bg-darkHairline" />
           </div>
         </>
-      ) : null}
+      ) : (
+        <>
+          <Button
+            block
+            disabled
+            className="auth-sso mt-5"
+            title="Google belum tersedia: konfigurasi Google Client ID belum diisi."
+          >
+            <IconGoogle size={16} />
+            Lanjutkan dengan Google
+          </Button>
+          <div className="auth-divider">atau masuk dengan email</div>
+        </>
+      )}
 
       <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
-        <Field label="Email">
+        <Field label="Email Workspace" htmlFor="login-email">
           <Input
+            id="login-email"
             type="email"
             autoComplete="username"
             value={email}
@@ -126,27 +147,42 @@ export default function LoginPage() {
             placeholder="nama@venue.id"
           />
         </Field>
-        <Field label="Password">
+        <Field label="Kata Sandi" htmlFor="login-password">
           <div className="relative">
             <Input
+              id="login-password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="pr-10"
+              className="!pr-24"
             />
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
               aria-pressed={showPassword}
-              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-inkSecondary dark:text-darkSecondary transition-[color,background-color,transform] ease-soft hover:text-inkPrimary dark:hover:text-darkInk active:scale-[0.94]"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-inkSecondary dark:text-darkSecondary"
             >
-              {showPassword ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+              {showPassword ? "Sembunyikan" : "Tampilkan"}
             </button>
           </div>
         </Field>
+
+        <div className="flex items-center justify-between gap-2 text-[12px]">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+            />{" "}
+            Ingat saya
+          </label>
+          <Link to="/forgot-password" className="auth-link">
+            Lupa kata sandi?
+          </Link>
+        </div>
 
         <TurnstileWidget
           onToken={setTurnstileToken}
@@ -195,6 +231,7 @@ export default function LoginPage() {
           type="submit"
           size="lg"
           block
+          className="auth-primary"
           disabled={busy || email.length === 0 || password.length === 0}
           trailingIcon={<IconArrowUpRight size={13} />}
         >
@@ -202,19 +239,10 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <p className="mt-4 text-center text-[12px]">
-        <Link
-          to="/forgot-password"
-          className="text-inkSecondary dark:text-darkSecondary hover:text-inkPrimary dark:hover:text-darkInk hover:underline"
-        >
-          Lupa password?
-        </Link>
-      </p>
-
-      <p className="mt-5 text-center text-[12px] text-inkSecondary dark:text-darkSecondary">
-        Belum punya akun?{" "}
+      <p className="mt-5 border-t border-hairline pt-4 text-center text-[12.5px] text-inkSecondary dark:text-darkSecondary">
+        Belum punya workspace?{" "}
         <Link to="/register" search={{}} className="text-tealAccent font-semibold hover:underline">
-          Mulai trial
+          Daftar Sekarang →
         </Link>
       </p>
     </AuthCard>

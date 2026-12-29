@@ -36,6 +36,7 @@ Langkah aktif = langkah pertama yang checklist-nya belum selesai; bisa ditinggal
 - `OwnerOverviewPage` menampilkan banner "Selesaikan setup venue Anda" selama
   resource/slot/instruksi belum lengkap.
 - Mock (`src/mock/handlers.ts`) melayani `GET/PUT /api/tenant/v1/onboarding`.
+- Pilihan template/warna dari registrasi sudah tersimpan sebelum onboarding. Dialog logo registrasi opsional muncul setelah sesi owner cocok dengan `registration_context.tenant_id`; kegagalan atau skip tidak memblokir setup operasional. Logo bisa dilengkapi dari Pengaturan, termasuk bila verifikasi dilakukan di perangkat lain.
 
 ## Guard bundle mock
 

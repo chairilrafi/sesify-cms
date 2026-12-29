@@ -6,7 +6,7 @@ import { Button, buttonClass } from "@/shared/Button";
 import { Field, Input } from "@/shared/Input";
 import { IconArrowUpRight } from "@/shared/icons";
 
-type State = "loading" | "invalid" | "used" | "already" | "resend-form" | "sent";
+type State = "loading" | "invalid" | "used" | "already" | "fallback" | "resend-form" | "sent";
 
 export default function VerifyEmailPage() {
   const { verifyEmail, resendVerification, user } = useAuth();
@@ -19,10 +19,19 @@ export default function VerifyEmailPage() {
   const [inactive, setInactive] = React.useState(false);
   const [email, setEmail] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [fallbackDays, setFallbackDays] = React.useState<number | null>(null);
 
   // StrictMode memanggil effect 2x; token verifikasi sekali pakai → jaga agar
   // POST /verify-email hanya sekali.
   const fired = React.useRef(false);
+
+  React.useEffect(() => {
+    const previous = document.title;
+    document.title = "Verifikasi email — SESIFY";
+    return () => {
+      document.title = previous;
+    };
+  }, []);
 
   React.useEffect(() => {
     if (!token) {
@@ -41,6 +50,11 @@ export default function VerifyEmailPage() {
         if (status === 403) {
           setInactive(true);
           setState("invalid");
+        } else if (code === "REGISTRATION_PROMO_UNAVAILABLE") {
+          const fallback = (err as ApiError & { data?: { fallback?: { trial_days?: number } } })
+            .data?.fallback;
+          setFallbackDays(fallback?.trial_days ?? null);
+          setState("fallback");
         } else if (status === 409) {
           setState("already");
         } else if (
@@ -73,6 +87,18 @@ export default function VerifyEmailPage() {
           ? "Terlalu banyak permintaan kirim ulang. Coba lagi beberapa menit lagi."
           : "Gagal mengirim ulang email. Coba lagi.",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function acceptFallback() {
+    setBusy(true);
+    setError(null);
+    try {
+      await verifyEmail(token, true);
+      void navigate({ to: "/onboarding", replace: true });
+    } catch (err) {
+      setError((err as Error).message || "Aktivasi gagal. Coba lagi.");
     } finally {
       setBusy(false);
     }
@@ -125,6 +151,22 @@ export default function VerifyEmailPage() {
             Masuk
           </Link>
         </>
+      ) : null}
+      {state === "fallback" ? (
+        <div className="mt-4 space-y-3">
+          <p role="alert">
+            Promo yang dipilih sudah tidak tersedia. Trial default {fallbackDays ?? ""} hari dapat
+            diaktifkan dengan persetujuan Anda.
+          </p>
+          <Button type="button" disabled={busy} onClick={() => void acceptFallback()}>
+            Lanjut dengan trial default
+          </Button>
+          {error && (
+            <p role="alert" className="auth-error">
+              {error}
+            </p>
+          )}
+        </div>
       ) : null}
 
       {state === "sent" ? (

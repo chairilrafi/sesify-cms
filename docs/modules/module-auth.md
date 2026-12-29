@@ -7,10 +7,12 @@ Login/registrasi publik dan pemulihan sesi. Tidak memakai AppLayout.
 | Route | Berkas | Fungsi |
 | --- | --- | --- |
 | `/login` | `src/app/LoginPage.tsx` | email/password (+ Turnstile) + Google; 403 `EMAIL_NOT_VERIFIED` → kirim ulang verifikasi |
-| `/register` | `src/app/RegisterPage.tsx` | wizard 3 langkah: klaim demo (promo) → tentang bisnis (password/Google) → cek email |
+| `/register` | `src/app/RegisterPage.tsx` | empat langkah: akun → perusahaan → template → aktivasi; submit hanya di aktivasi, lalu cek email (password) atau onboarding (Google) |
 | `/verify-email?token=` | `src/app/VerifyEmailPage.tsx` | anonim; verifikasi email → auto-login → `/onboarding` (token kosong/400 → form kirim ulang; 409 → sudah terverifikasi + tautan `/login`) |
-| `/forgot-password` | `src/app/ForgotPasswordPage.tsx` | minta tautan reset password lewat email |
-| `/reset-password?token=` | `src/app/ResetPasswordPage.tsx` | buat password baru dari tautan email |
+| `/forgot-password` | `src/app/ForgotPasswordPage.tsx` | request OTP email, verifikasi, lalu ganti sandi dengan reset grant |
+| `/two-factor` | `src/app/TwoFactorPage.tsx` | verifikasi TOTP atau kode pemulihan sebelum sesi dibuat |
+| `/account/security` | `src/app/AccountSecurityPage.tsx` | enrollment, nonaktifkan 2FA, dan regenerasi kode pemulihan milik user semua role |
+| `/reset-password?token=` | `src/app/ResetPasswordPage.tsx` | jalur tautan reset lama tetap tersedia |
 | `/` | `src/app/router.tsx` | redirect ke home per role |
 
 Guard: `src/app/router.tsx` (`requireAuth`, `requireRole`), sesi:
@@ -28,6 +30,10 @@ Guard: `src/app/router.tsx` (`requireAuth`, `requireRole`), sesi:
 | POST | `/api/public/v1/auth/refresh` | rotasi token |
 | POST | `/api/public/v1/auth/forgot-password` | kirim link reset (selalu 200 untuk email valid) |
 | POST | `/api/public/v1/auth/reset-password` | tukar token → password baru |
+| POST | `/api/public/v1/auth/password-reset/request`, `/resend`, `/verify`, `/complete` | OTP email → reset grant → sandi baru; expiry dan cooldown dari server |
+| POST | `/api/public/v1/auth/2fa/verify`, `/recover` | challenge login TOTP/recovery → `{tokens,user}` |
+| GET/POST | `/api/console/v1/auth/2fa`, `/enroll`, `/confirm`, `/disable`, `/recovery-codes` | status, enrollment QR/manual key, dan pengelolaan faktor sendiri |
+| POST | `/api/public/v1/auth/registration-promos/validate` | manfaat promo server; kuota belum dipesan sampai aktivasi |
 | GET | `/api/console/v1/auth/me` | sesi aktif (semua role) → `{id, role, tenant_id, site_id, email?, tenant_name?, site_name?, tenant_status?, trial_ends_at?}`; `tenant_status` (`trial|active|suspended`) & `trial_ends_at` hanya untuk owner/staff |
 
 ## Mode baca-saja (tenant suspended)
@@ -47,11 +53,14 @@ Guard: `src/app/router.tsx` (`requireAuth`, `requireRole`), sesi:
 ## Catatan
 
 - Register menerima `business_name, vertical, email, phone?, name?, password?`
-  atau `google_credential`, plus `promo_code?`, `turnstile_token?`; email terpakai → `409`.
+  atau `google_credential`, plus `timezone?`, `business_category?`, `promo_code?`, `turnstile_token?`; email terpakai → `409`.
   Enum `vertical`: `padel | yoga | pilates | clinic | other`.
-- Wizard register: step 1 kode promo (prefill `?promo=`, fallback `DEMO1BULAN`),
-  step 2 data bisnis + Turnstile, step 3 cek email + tombol kirim ulang.
-  Password path tidak menyimpan token; Google path langsung login → `/onboarding`.
+- Registrasi memakai `AuthFlow` fullscreen sesuai prototype: Akun (nama/email/WhatsApp +62/password atau Google), Perusahaan (lima kategori, WIB/WITA/WIT, logo), enam Template (Sporty, Clinical, Wellness, Athletic, Daun & Raga, Korta), Aktivasi dua kartu (ringkasan/promo/terms/Turnstile). Preview renderer web hanya pada modal ikon mata. Tidak ada picker warna atau panel preview permanen. Refresh kembali ke Akun untuk meminta credential ulang. Query vertical/email/promo tetap diterima; promo yang dipilih divalidasi lewat API sebelum submit.
+- Katalog anonim `GET /api/public/v1/templates` hanya aktif beserta preset warna/font. `website?: {template_id,primary_color}` dikirim saat register; pilihan tersimpan atomik pada server, bertahan saat email diverifikasi di perangkat lain. Response membawa `registration_context.{tenant_id,tenant_slug}`; error `REGISTRATION_VERIFICATION_DELIVERY_FAILED` dengan `data.account_created=true` menampilkan resend/login tanpa membuat akun ulang.
+- Preview iframe memakai `${VITE_WEB_URL}/preview/templates/{id}` (dev default `http://localhost:3112`), protokol `sesify:preview:ready/update` versi 1 dengan origin/source tervalidasi. Nama, warna, vertical, dan File logo diteruskan melalui postMessage; tidak ada credential dalam URL/payload. Preview memakai konten contoh; timeout 10 detik memberi retry dan pendaftaran tetap bisa dilanjutkan. `VITE_WEB_URL` harus sama origin web yang mengizinkan CMS melalui `NEXT_PUBLIC_CMS_URL`.
+- Draft IndexedDB versi 1 berlaku 24 jam: bisnis/kategori/timezone/tampilan/promo/langkah 1–4 dan File logo, tanpa email/password/token/credential. Browser yang menolak storage tetap berfungsi selama tab terbuka. Pending draft sesudah signup diikat ke tenant ID dan tidak ditimpa draft anonim; verifikasi selesai tanpa logo menghapus draft. Refresh status cek email meminta email kembali untuk resend tanpa mempersistenkannya.
+- Logo PNG/JPEG/WebP maksimal 2 MiB dipreview lokal; setelah login owner tenant yang cocok, dialog opsional menawarkan pasang/ganti logo atau lanjut tanpa logo. Multipart `image` + `expected_logo_url` mencegah overwrite antarperangkat; 409 `LOGO_CHANGED` meminta muat ulang dan pilihan eksplisit. Skip/sukses membersihkan hanya draft tenant yang cocok. Logo yang tidak ada pada perangkat verifikasi bisa diunggah melalui Pengaturan.
+- Password path tidak menyimpan token; Google path langsung login → `/onboarding`. Verifikasi email adalah status sesudah form, bukan langkah form tambahan. Header/mark dan favicon CMS mengikuti web; judul tab register/verify dipulihkan saat keluar halaman.
 - Login/forgot-password mengirim `turnstile_token`. 403 `EMAIL_NOT_VERIFIED` dari
   login → pesan + tombol "Kirim ulang verifikasi" inline.
 - `TurnstileWidget` (`src/shared/TurnstileWidget.tsx`): script explicit render,
@@ -65,9 +74,11 @@ Guard: `src/app/router.tsx` (`requireAuth`, `requireRole`), sesi:
   valid/kedaluwarsa + form kirim ulang; 403 → "Akun Anda nonaktif. Hubungi admin."
 - Google login email tak dikenal → `404 GOOGLE_ACCOUNT_NOT_REGISTERED` →
   halaman mengarahkan ke `/register`.
-- `VITE_GOOGLE_CLIENT_ID` kosong → tombol Google mock via `VITE_MOCK_GOOGLE_EMAIL`.
+- `VITE_GOOGLE_CLIENT_ID` kosong → tombol Google disembunyikan. Signup Google/email sama-sama menunggu token Turnstile bila dikonfigurasi.
 
 ## Changelog
+
+- 2026-12-27: registrasi bisnis → tampilan → akun dengan preview web asli, draft lokal 24 jam, persistensi pilihan server, pending logo tenant-bound dengan compare-and-set, pemulihan email delivery, dan favicon/mark SESIFY. QA akhir tetap dilakukan user; tidak mencentang checklist otomatis.
 
 - 2026-12-27: polish desain wizard `/register` — grid 2 kolom (≥sm) untuk
   nama usaha/segmen + nama/WA, input lebih ringkas, hint dipindah ke label,
@@ -93,3 +104,14 @@ Guard: `src/app/router.tsx` (`requireAuth`, `requireRole`), sesi:
   owner baru; owner yang sudah login tetap ke home rolenya.
 
 - 2026-09-19: dokumentasi modul.
+
+## Auth prototype (2026-12-28)
+
+- Google satu-satunya SSO. Kredensial Google hanya di memori, klaim hanya untuk prefill; API memverifikasi token saat aktivasi. Credential kedaluwarsa meminta koneksi ulang, tanpa nomor/password palsu.
+- Kontrak kategori: `padel-sports | pilates-yoga | klinik | gym-fitness | wellness-spa`. Vertical masing-masing `padel | pilates | clinic | other | other`; timezone `Asia/Jakarta | Asia/Makassar | Asia/Jayapura`. Katalog `plans` menjadi sumber badge paket; tidak ada klaim paket buatan.
+- Ingat saya mengatur penyimpanan token: dicentang → localStorage, tidak dicentang → sessionStorage. Refresh token menggunakan penyimpanan yang sama; logout menghapus kedua lokasi. Ini persistensi browser, bukan perubahan durasi token server.
+- Canvas S-ribbon/slot dari prototype di `authCanvas.ts`, tanpa CDN; listener/RAF/timer dibersihkan dan reduced-motion menampilkan frame statis. Token/style terisolasi di `src/styles/auth.css`, palette dashboard tidak diganti.
+- Reset produksi memakai OTP email: `request` memberi challenge dan waktu resend/expiry; `verify` memberi grant lima menit; `complete` mengganti sandi. UI menghormati error domain dan `retry_after_seconds`. Jalur tautan lama `/reset-password?token=` tetap tersedia.
+- Login email/Google menerima union `{tokens,user}` atau `{two_factor_required,challenge_id,method,expires_at}`. Challenge disimpan hanya di memori AuthProvider; tidak ada token sebelum TOTP/recovery berhasil. Pilihan Ingat saya tetap menentukan lokasi penyimpanan token setelah faktor kedua. Challenge hilang saat expiry/logout/reload.
+- Kontrol `/account/security` tersedia bagi superadmin, owner, dan staff melalui kartu user. Enrollment menampilkan QR dari API dan kunci manual hanya saat pending; kode pemulihan delapan buah hanya ditampilkan sekali. Confirm/disable/regenerasi menghapus token browser dan meminta login kembali setelah kode disimpan. Respons confirm yang hilang: login dengan authenticator lalu regenerasi dengan reauth dan faktor.
+- Ringkasan trial dan promo berasal dari `/registration-promos/validate`; FOUNDING3 bisa memberi 90 hari sesuai kuota server, SESIFY20 ditolak sebagai belum didukung. Ketersediaan dikonfirmasi saat aktivasi. Jika 409 `REGISTRATION_PROMO_UNAVAILABLE`, verifikasi email meminta persetujuan trial default lalu retry token yang sama; Google meminta pilihan default dan retry submit selama credential valid, atau reconnect jika kadaluwarsa. Alamat booking tetap ditetapkan backend; setup/publikasi tetap diperlukan.

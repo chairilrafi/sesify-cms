@@ -1,4 +1,5 @@
 import type { AxiosRequestConfig } from "axios";
+import { isColor, logoError } from "@/features/registration/model";
 import {
   type Addon,
   addons,
@@ -54,6 +55,24 @@ function ok(data: unknown, status = 200): MockResponse {
 function fail(status: number, message: string): MockResponse {
   return { status, data: { success: false, code: status, message } };
 }
+
+const registrationTemplates = [
+  ["sporty", "Sporty", "#16A34A", "Plus Jakarta Sans"],
+  ["clinical", "Clinical", "#0EA5E9", "Manrope"],
+  ["wellness", "Wellness", "#7D8F73", "Lora"],
+  ["athletic", "Athletic", "#F25C19", "Plus Jakarta Sans"],
+  ["daun-raga", "Daun & Raga", "#D87D52", "Outfit"],
+  ["korta", "Korta Club", "#2365CE", "Space Grotesk"],
+  ["teduh", "Teduh Studio", "#1E4D2B", "Plus Jakarta Sans"],
+  ["apex", "Apex Obsidian", "#D4FF00", "Barlow Condensed"],
+].map(([id, title, primary_color, font]) => ({
+  id,
+  title,
+  primary_color,
+  font,
+  description: "Template contoh",
+  thumbnail_url: "",
+}));
 
 function listOf<T>(items: T[]): { items: T[] } {
   return { items };
@@ -157,6 +176,9 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
   const payload = (body ?? {}) as Record<string, unknown>;
 
   /* ---------------- auth ---------------- */
+  if (path === "/api/public/v1/templates" && m === "GET") {
+    return ok({ items: registrationTemplates, total: registrationTemplates.length });
+  }
   if (path === "/api/public/v1/auth/login" && m === "POST") {
     const email = String(payload.email ?? "");
     const password = String(payload.password ?? "");
@@ -222,10 +244,37 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
     });
   }
 
+  /* Fixture opt-in: kuota tidak dipesan saat validasi. Produksi memakai API nyata. */
+  if (path === "/api/public/v1/auth/registration-promos/validate" && m === "POST") {
+    const code = String(payload.promo_code ?? "")
+      .trim()
+      .toUpperCase();
+    if (code === "SESIFY20" || (code && code !== "DEMO1BULAN" && code !== "FOUNDING3")) {
+      return {
+        status: 400,
+        data: {
+          success: false,
+          code: 400,
+          error_code:
+            code === "SESIFY20" ? "REGISTRATION_PROMO_NOT_SUPPORTED" : "REGISTRATION_PROMO_INVALID",
+          message: code === "SESIFY20" ? "Promo belum didukung." : "Kode promo tidak valid.",
+          data: null,
+        },
+      };
+    }
+    return ok({
+      promo_code: code || "DEMO1BULAN",
+      trial_days: code === "FOUNDING3" ? 90 : 30,
+      ...(code === "FOUNDING3" ? { remaining_activations: 20 } : {}),
+      confirmed_on_activation: true,
+    });
+  }
   /* Register — backend asli membuat tenant + owner. Jalur password tidak
      menerbitkan token (email verifikasi dulu); jalur Google langsung login. */
   if (path === "/api/public/v1/auth/register" && m === "POST") {
-    const email = String(payload.email ?? "");
+    const email = String(
+      payload.email || decodeJwtEmail(String(payload.google_credential ?? "")) || "",
+    );
     const password = String(payload.password ?? "");
     const credential = String(payload.google_credential ?? "");
     if (!email) return fail(400, "Email wajib diisi.");
@@ -238,17 +287,41 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
     if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
       return fail(409, "Email is already registered");
     }
+    if (payload.website) {
+      const website = payload.website as { template_id?: string; primary_color?: string };
+      const chosen = registrationTemplates.find((item) => item.id === website.template_id);
+      if (!chosen)
+        return {
+          status: 400,
+          data: {
+            success: false,
+            code: 400,
+            error_code: "REGISTRATION_TEMPLATE_UNAVAILABLE",
+            message: "Template tidak tersedia.",
+            data: null,
+          },
+        };
+      if (!isColor(website.primary_color)) return fail(400, "Warna tidak valid.");
+      theme.template_id = chosen.id as typeof theme.template_id;
+      theme.primary_color = website.primary_color;
+      theme.font = chosen.font;
+    }
+    const registration_context = { tenant_id: sessions.owner.tenant_id };
     if (credential) {
       localStorage.setItem(SESSION_KEY, "owner");
       return ok(
         {
           tokens: { access_token: "mock.owner.token", refresh_token: "mock.owner.refresh" },
           user: { ...sessions.owner, email },
+          registration_context,
         },
         201,
       );
     }
-    return ok({ verification_sent: true, email, expires_in_minutes: 1440 }, 201);
+    return ok(
+      { verification_sent: true, email, expires_in_minutes: 1440, registration_context },
+      201,
+    );
   }
 
   /* Verifikasi email — token mock apa pun diterima; token kosong → 400. */
@@ -955,6 +1028,30 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
   }
 
   /* ---------------- tenant: settings ---------------- */
+  if (path === "/api/tenant/v1/settings/logo" && m === "POST") {
+    if (!(body instanceof FormData)) return fail(400, "Missing image field");
+    const image = body.get("image");
+    if (!(image instanceof File)) return fail(400, "Missing image field");
+    const issue = logoError(image);
+    if (issue) return fail(400, issue);
+    const tid = scope ?? "tnt_padel";
+    const settings = tenantSettings[tid] ?? tenantSettings.tnt_padel;
+    const expected = body.get("expected_logo_url");
+    if (expected !== null && expected !== (settings.logo_url ?? ""))
+      return {
+        status: 409,
+        data: {
+          success: false,
+          code: 409,
+          error_code: "LOGO_CHANGED",
+          message: "Logo changed",
+          data: null,
+        },
+      };
+    settings.logo_url = URL.createObjectURL(image);
+    theme.logo_url = settings.logo_url;
+    return ok(settings);
+  }
   if (path === "/api/tenant/v1/settings" && m === "GET") {
     const tid = scope ?? "tnt_padel";
     const s = tenantSettings[tid] ?? tenantSettings.tnt_padel;

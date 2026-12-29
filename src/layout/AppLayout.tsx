@@ -455,7 +455,8 @@ function SidebarUserCard() {
   const name = email ? displayName(email) : "—";
 
   return (
-    <div
+    <Link
+      to="/account/security"
       data-tooltip={name}
       className="sb-item w-full bg-subtle dark:bg-darkSubtle rounded-[16px] p-2.5 flex items-center gap-2.5 border border-hairline dark:border-darkHairline"
     >
@@ -468,6 +469,6 @@ function SidebarUserCard() {
           {ROLE_LABEL[role]} · {email || "—"}
         </div>
       </div>
-    </div>
+    </Link>
   );
 }

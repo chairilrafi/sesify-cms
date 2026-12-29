@@ -3,7 +3,10 @@ import type { InputHTMLAttributes, TextareaHTMLAttributes } from "react";
 import * as React from "react";
 import { twMerge } from "tailwind-merge";
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({
+  className,
+  ...rest
+}: InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
   return (
     <input
       className={twMerge(
