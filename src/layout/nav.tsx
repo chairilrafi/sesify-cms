@@ -152,6 +152,7 @@ export const NAV: Record<Role, NavGroup[]> = {
     {
       label: "Penjualan",
       items: [
+        { to: "/customers", label: "Member (CRM)", icon: <IconUsers /> },
         { to: "/promos", label: "Promo", icon: <IconTag /> },
         { to: "/packages", label: "Paket", icon: <IconPackage /> },
         { to: "/payment", label: "Pembayaran", icon: <IconCard /> },
