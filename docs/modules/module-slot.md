@@ -26,5 +26,6 @@ Jadwal per resource. Owner (kelola) + staff (lihat).
 
 ## Changelog
 
+- 2026-12-29: timeline kalender memakai sel rounded dan skala okupansi bersama yang mengikuti tema terang/gelap, termasuk status tanpa slot dan ditutup.
 - 2026-12-17: tabel slot pakai `Tr`, aksi ikon `HoverActions` (buka/tutup + hapus), filter tanggal di `ListToolbar`; kalender: filter resource pindah ke `ListToolbar`.
 - 2026-09-19: dokumentasi modul.

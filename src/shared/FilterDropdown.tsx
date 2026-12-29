@@ -86,7 +86,7 @@ export function FilterDropdown({
         onClick={() => setOpen((v) => !v)}
         className={clsx(
           "inline-flex items-center gap-1.5 border border-hairline dark:border-darkHairline transition-[background-color,border-color,color,box-shadow] ease-soft",
-          "outline-none focus-visible:border-tealAccent focus-visible:ring-[3px] focus-visible:ring-tealAccent/30",
+          "outline-none focus-visible:border-[var(--chart-1)] focus-visible:ring-[3px] focus-visible:ring-accent/30",
           fullWidth
             ? "h-10 w-full justify-between rounded-[14px] bg-subtle dark:bg-darkSubtle px-3.5 text-[13px] text-inkPrimary dark:text-darkInk"
             : "h-9 rounded-full bg-subtle dark:bg-darkSubtle px-3.5 text-[12.5px] text-inkPrimary dark:text-darkInk",
@@ -94,9 +94,9 @@ export function FilterDropdown({
             (hasValue
               ? "bg-promoLight dark:bg-promoDark font-semibold text-indigo-600 dark:text-periwinkle"
               : open
-                ? "border-tealAccent"
+                ? "border-[var(--chart-1)]"
                 : "hover:border-inkMuted"),
-          fullWidth && open && "border-tealAccent",
+          fullWidth && open && "border-[var(--chart-1)]",
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -179,7 +179,7 @@ export function FilterDropdown({
                   />
                 ) : null}
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {active ? <IconCheck size={13} className="shrink-0 text-tealAccent" /> : null}
+                {active ? <IconCheck size={13} className="shrink-0 text-[var(--chart-1)]" /> : null}
               </button>
             );
           })}

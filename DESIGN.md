@@ -21,6 +21,8 @@ atau token. Seluruh nilai ada di `src/styles/tokens.css` + `src/styles/globals.c
 | Dark mode | class `.dark` di `<html>` (mekanisme kova) + tetap `data-theme` untuk kompatibilitas |
 | Accent | `data-accent="mint|sky|lavender|peach|rose"` di `<html>` (default lime = tanpa atribut); key `sesify.accent` |
 | Theme persist | `localStorage` key `sesify.theme` (`light` / `dark` / `system`) |
+| Fokus kontrol | Ring dan border input/selector mengikuti accent CMS melalui token bersama |
+| Selector tampilan | `SegmentedControl` menggunakan accent aktif untuk pilihan grid/list dan pilihan segmentasi lain |
 | Anti-FOUC | skrip inline di `index.html` menambah class `dark` + `data-accent` sebelum bundle |
 | Font | self-host `@fontsource`: Plus Jakarta Sans 500/600/700/800, Inter 400/500/600, JetBrains Mono 400/500 |
 | Brand | `LogoMark` (path tunggal `currentColor`) di dalam lingkaran `bg-inkPrimary dark:bg-limeAccent`; wordmark `SESIFY` + sub `BOOKING CMS` |
@@ -122,9 +124,12 @@ Utilitas kompatibel yang dipertahankan: `.bezel`, `.bezel-core`, `.meta-label`,
     badge readiness `bg-limeAccent text-inkPrimary rounded-full tabular-nums`, anak accordion
     `.sb-children` + `.sb-chevron` + border-left, tetap logika `search.section`.
   - Footer: kartu promo owner (readiness `useWebsiteReadiness(true)` → `Lengkapi` ke `/content`),
-    versi collapsed `.promo-collapsed`, toggle tema `.sb-item`, kartu user `rounded-[16px]`
+    versi collapsed `.promo-collapsed`; kartu dapat ditutup dan preferensi tersimpan di perangkat, kartu user `rounded-[16px]`
     `bg-subtle` dengan avatar `bg-sageCard dark:bg-sageDark` + dropdown Beranda/Keluar
     (`animate-pop rounded-[16px] shadow-popover`).
+- Menu navigasi collapsed memakai area 44×44px yang terpusat; gap label disembunyikan agar ikon tetap tepat di tengah.
+- Pergantian tema tersedia di topbar; warna bertransisi 250ms dan menghormati preferensi reduced motion.
+
 - **Topbar** (`layout/Topbar.tsx`, 64px): `bg-surface/90 dark:bg-darkCard/90 backdrop-blur-md`
   `border-b`; kiri: tombol mobile, toggle sidebar `#sidebarToggleIcon`, breadcrumb
   (`group / page` dari `crumbsFor`); kanan: tombol Command Palette (`⌘K`), accent switcher

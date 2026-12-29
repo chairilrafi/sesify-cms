@@ -60,6 +60,17 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .theme-transitioning,
+  .theme-transitioning *,
+  .theme-transitioning *::before,
+  .theme-transitioning *::after {
+    transition-property: background-color, color, border-color, fill, stroke !important;
+    transition-duration: 250ms !important;
+    transition-timing-function: ease !important;
+  }
+}
+
 :focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -108,6 +119,15 @@ body.sidebar-collapsed .sb-item {
   justify-content: center;
   padding-left: 0;
   padding-right: 0;
+}
+body.sidebar-collapsed .sb-nav-item {
+  width: 44px;
+  height: 44px;
+  margin-inline: auto;
+  gap: 0;
+}
+body.sidebar-collapsed .sb-nav-item > span:first-child {
+  gap: 0;
 }
 body.sidebar-collapsed #sidebarToggleIcon {
   transform: rotate(180deg);

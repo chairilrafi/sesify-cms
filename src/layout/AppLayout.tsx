@@ -5,16 +5,16 @@ import { CommandPalette } from "@/layout/CommandPalette";
 import { NAV, type NavGroup, type NavItem } from "@/layout/nav";
 import { Topbar } from "@/layout/Topbar";
 import { homeForRole, type Role, useAuth } from "@/lib/auth";
-import { useTheme } from "@/lib/theme";
 import { usePersistentFlag } from "@/lib/ui-state";
 import { Banner } from "@/shared/Banner";
-import { IconMoon, IconSun } from "@/shared/icons";
+import { IconClose } from "@/shared/icons";
 import { LogoMark } from "@/shared/Logo";
 
 const RAIL_KEY = "sesify.rail.collapsed";
+const WEBSITE_PROMO_KEY = "sesify.sidebar.website.dismissed";
 
 function navItemClass(active: boolean, justifyBetween = false) {
-  return `sb-item w-full flex items-center ${justifyBetween ? "justify-between" : "gap-3"} px-3 py-2 rounded-full text-[13px] font-medium transition-all ${
+  return `sb-item sb-nav-item w-full flex items-center ${justifyBetween ? "justify-between" : "gap-3"} px-3 py-2 rounded-full text-[13px] font-medium transition-all ${
     active
       ? "bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary"
       : "text-inkSecondary dark:text-darkSecondary hover:bg-subtle dark:hover:bg-darkSubtle hover:text-inkPrimary dark:hover:text-white"
@@ -48,6 +48,7 @@ export function AppLayout() {
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const [collapsed, setCollapsed] = usePersistentFlag(RAIL_KEY, false);
+  const [websiteDismissed, setWebsiteDismissed] = usePersistentFlag(WEBSITE_PROMO_KEY, false);
 
   React.useEffect(() => {
     document.body.classList.toggle("sidebar-collapsed", collapsed);
@@ -144,7 +145,7 @@ export function AppLayout() {
 
         {/* Pinned Sidebar Footer */}
         <div className="p-3 space-y-2.5 border-t border-hairline dark:border-darkHairline shrink-0">
-          {role === "owner" ? (
+          {role === "owner" && !websiteDismissed && readiness.ready && readiness.remaining > 0 ? (
             <>
               <div className="promo-expanded bg-promoLight dark:bg-promoDark rounded-[18px] p-3.5 border border-promoBorder dark:border-promoBorderDark transition-all">
                 <div className="flex items-center justify-between gap-2">
@@ -152,14 +153,17 @@ export function AppLayout() {
                     <span className="w-2.5 h-2.5 rounded-full bg-tealAccent shrink-0" />
                     <span className="text-[12.5px] font-bold truncate">Website siap go-live</span>
                   </div>
-                  <span className="bg-limeAccent text-inkPrimary text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums shrink-0">
-                    {readiness.remaining > 0 ? `${readiness.remaining} langkah` : "Siap"}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWebsiteDismissed(true)}
+                    aria-label="Tutup panduan website"
+                    className="shrink-0 rounded-full p-1 text-inkSecondary dark:text-darkSecondary hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    <IconClose size={14} />
+                  </button>
                 </div>
                 <p className="mt-1.5 text-[11px] text-inkSecondary dark:text-darkSecondary leading-snug">
-                  {readiness.remaining > 0
-                    ? "Lengkapi konten website booking agar siap terbit."
-                    : "Semua langkah konten website sudah lengkap."}
+                  {readiness.remaining} langkah lagi untuk melengkapi konten website booking.
                 </p>
                 <Link
                   to="/content"
@@ -180,8 +184,6 @@ export function AppLayout() {
               </Link>
             </>
           ) : null}
-
-          <ThemeQuickToggle />
 
           <SidebarUserCard />
         </div>
@@ -426,25 +428,6 @@ function NavParentItem({
         </div>
       </div>
     </div>
-  );
-}
-
-function ThemeQuickToggle() {
-  const { resolved, setMode } = useTheme();
-  const next = resolved === "dark" ? "light" : "dark";
-  return (
-    <button
-      type="button"
-      onClick={() => setMode(next)}
-      data-tooltip={next === "dark" ? "Tema gelap" : "Tema terang"}
-      aria-label={next === "dark" ? "Ganti ke tema gelap" : "Ganti ke tema terang"}
-      className="sb-item w-full flex items-center gap-3 px-3 py-2 rounded-full text-[13px] font-medium text-inkSecondary dark:text-darkSecondary hover:bg-subtle dark:hover:bg-darkSubtle hover:text-inkPrimary dark:hover:text-white transition-all"
-    >
-      <span className="w-[17px] h-[17px] shrink-0 flex items-center justify-center">
-        {resolved === "dark" ? <IconMoon size={16} /> : <IconSun size={16} />}
-      </span>
-      <span className="sb-text truncate">Ganti tema</span>
-    </button>
   );
 }
 

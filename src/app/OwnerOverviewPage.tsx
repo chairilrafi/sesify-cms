@@ -2,43 +2,41 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import * as React from "react";
 import { fetchResources } from "@/features/bookings/service";
-import type { BookingStatus } from "@/features/bookings/types";
-import { WebsiteReadinessCard } from "@/features/content/WebsiteReadiness";
+import { GUIDE_DISMISSED_KEY, useWebsiteReadiness } from "@/features/content/WebsiteReadiness";
 import { fetchOnboardingStatus } from "@/features/onboarding/service";
 import { fetchTenantSettings } from "@/features/settings/service";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatIDR, formatTime } from "@/lib/format";
+import { formatIDR } from "@/lib/format";
+import { publicSiteUrl } from "@/lib/public-site";
+import { usePersistentFlag } from "@/lib/ui-state";
 import { Badge, type BadgeTone } from "@/shared/Badge";
-import { Banner } from "@/shared/Banner";
 import { buttonClass } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import type { HeatCell, Point } from "@/shared/chart";
-import { LineChart, OccupancyHeatmap } from "@/shared/chart";
-import { IconInbox } from "@/shared/icons";
+import { type HeatCell, LineChart, OccupancyHeatmap, type Point } from "@/shared/chart";
 import { SegmentedControl } from "@/shared/SegmentedControl";
 import { StatCard } from "@/shared/StatCard";
-import { ErrorState, StatSkeleton } from "@/shared/States";
+import { ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
 
 interface Booking {
   id: string;
-  status: BookingStatus;
-  total: number;
-  customer_name?: string | null;
-  start_at?: string | null;
-  resource_name?: string | null;
-  resource_id?: string | null;
-  hold_expires_at?: string | null;
+  status: string;
+  customer_name: string | null;
+  resource_name: string | null;
+  start_at: string | null;
+  hold_expires_at: string | null;
 }
 
-interface Site {
-  id: string;
-  name: string;
-  is_primary?: boolean;
+interface Dashboard {
+  timezone: string;
+  day_start: string;
+  day_end: string;
+  counts: { today: number; today_paid: number; pending: number; expiring: number; checkin: number };
+  schedule: Booking[];
+  queue: Booking[];
 }
 
 interface Slot {
-  id: string;
   resource_id: string;
   start_at: string;
   cap_total: number;
@@ -47,655 +45,579 @@ interface Slot {
 }
 
 interface TenantStats {
-  revenue: { total: number; today: number };
+  range: { from: string; to: string };
+  revenue: { total: number };
   occupancy: { percent: number; booked: number; capacity: number };
-  bookings: { total: number; paid: number; pending: number; held: number };
-  trend: { label: string; revenue: number; bookings: number }[];
+  bookings: { paid: number };
+  trend: { label: string; revenue: number }[];
 }
 
 type Range = "7" | "30";
+const HOUR_ROWS = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
+const dayMs = 24 * 60 * 60 * 1000;
 
-const DAY_NAMES = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
-const OPEN_HOURS = [8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21];
-
-function dayStart(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-function dayKey(d: Date): string {
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
-
-function isToday(iso?: string | null): boolean {
-  return !!iso && dayKey(new Date(iso)) === dayKey(new Date());
-}
-
-/** Menit tersisa sampai hold kedaluwarsa; null bila tidak relevan. */
-function holdMinutesLeft(iso?: string | null): number | null {
-  if (!iso) return null;
-  const diff = new Date(iso).getTime() - Date.now();
-  if (Number.isNaN(diff)) return null;
-  return Math.round(diff / 60_000);
-}
-
-async function fetchList<T>(url: string): Promise<T[]> {
-  const res = await api.get(url);
-  const data = res.data as T[] | { items?: T[] } | null;
-  return Array.isArray(data) ? data : (data?.items ?? []);
-}
-
-function windowRange(days: number): { from: string; to: string } {
-  const start = dayStart(new Date());
-  start.setDate(start.getDate() - days * 2);
-
-  const end = dayStart(new Date());
-  end.setDate(end.getDate() + 1);
-
-  return { from: start.toISOString(), to: end.toISOString() };
-}
-
-function greetingLabel(): string {
-  const hour = new Date().getHours();
-  if (hour < 11) return "Selamat pagi";
-  if (hour < 15) return "Selamat siang";
-  if (hour < 18) return "Selamat sore";
-  return "Selamat malam";
-}
-
-function displayNameFromEmail(email?: string): string {
-  if (!email) return "Owner";
-  const local = email.split("@")[0] ?? "";
-  const words = local
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1));
-  return words.join(" ") || "Owner";
-}
-
-function ResourceRing({ name, booked, total }: { name: string; booked: number; total: number }) {
-  const pct = total > 0 ? Math.round((booked / total) * 100) : 0;
-  const size = 46;
-  const stroke = 4;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const dash = (Math.max(0, Math.min(100, pct)) / 100) * c;
-  const color =
-    pct >= 70
-      ? "var(--status-ok-fg)"
-      : pct >= 35
-        ? "var(--color-tealAccent)"
-        : "var(--status-warn-fg)";
-
+function displayName(email?: string): string {
   return (
-    <div className="flex items-center gap-3 rounded-[14px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-2.5">
-      <div className="relative shrink-0" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke="var(--color-hairline)"
-            strokeWidth={stroke}
-          />
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke={color}
-            strokeWidth={stroke}
-            strokeDasharray={`${dash} ${c - dash}`}
-            strokeLinecap="round"
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          />
-        </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold font-tabular text-inkPrimary dark:text-darkInk">
-          {pct}%
-        </span>
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-medium text-inkPrimary dark:text-darkInk">{name}</p>
-        <p className="mt-0.5 text-[12px] font-tabular text-inkSecondary dark:text-darkSecondary">
-          {booked}/{total} terisi
-        </p>
-      </div>
-    </div>
+    email
+      ?.split("@")[0]
+      ?.split(/[._-]+/)
+      .filter(Boolean)
+      .map((part) => part[0]?.toUpperCase() + part.slice(1))
+      .join(" ") || "Owner"
   );
+}
+
+function greeting(timeZone: string): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(
+      new Date(),
+    ),
+  );
+  return hour < 11
+    ? "Selamat pagi"
+    : hour < 15
+      ? "Selamat siang"
+      : hour < 18
+        ? "Selamat sore"
+        : "Selamat malam";
+}
+
+function dateKey(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function timeLabel(value: string | null, timeZone: string): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("id-ID", { timeZone, hour: "2-digit", minute: "2-digit" }).format(
+    date,
+  );
+}
+
+function dateLabel(value: string | null, timeZone: string): string {
+  if (!value || Number.isNaN(new Date(value).getTime())) return "";
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
+function bookingBadge(booking: Booking, queue: boolean): { label: string; tone: BadgeTone } {
+  if (queue && booking.status === "held") return { label: "Segera habis", tone: "danger" };
+  if (queue && booking.status === "paid") return { label: "Check-in", tone: "info" };
+  if (booking.status === "pending") return { label: "Menunggu", tone: "warn" };
+  if (booking.status === "paid") return { label: "Lunas", tone: "ok" };
+  if (booking.status === "checked_in") return { label: "Check-in", tone: "info" };
+  if (booking.status === "no_show") return { label: "Tidak hadir", tone: "neutral" };
+  return { label: booking.status, tone: "neutral" };
 }
 
 export default function OwnerOverviewPage() {
   const { user } = useAuth();
   const [range, setRange] = React.useState<Range>("7");
-  const days = Number(range);
-  const win = React.useMemo(() => windowRange(days), [days]);
-
+  const [guideDismissed] = usePersistentFlag(GUIDE_DISMISSED_KEY, false);
+  const readiness = useWebsiteReadiness(!guideDismissed);
   const tenantQ = useQuery({
     queryKey: ["overview-tenant"],
     queryFn: fetchTenantSettings,
-    staleTime: 5 * 60_000,
+    staleTime: 300_000,
   });
-  const sitesQ = useQuery({
-    queryKey: ["overview-sites"],
-    queryFn: () => fetchList<Site>("/api/tenant/v1/sites"),
+  const onboardingQ = useQuery({ queryKey: ["onboarding"], queryFn: fetchOnboardingStatus });
+  const dashboardQ = useQuery({
+    queryKey: ["overview-dashboard"],
+    queryFn: async () => (await api.get("/api/tenant/v1/bookings/dashboard")).data as Dashboard,
   });
-  const resourcesQ = useQuery({
-    queryKey: ["overview-resources"],
-    queryFn: fetchResources,
-  });
+  const resourcesQ = useQuery({ queryKey: ["overview-resources"], queryFn: fetchResources });
   const statsQ = useQuery({
-    queryKey: ["overview-stats", days],
+    queryKey: ["overview-stats", range],
     queryFn: async () => {
-      const from = dayStart(new Date());
-      from.setDate(from.getDate() - (days - 1));
-      const res = await api.get("/api/tenant/v1/stats", {
-        params: { from: from.toISOString(), granularity: "day" },
-      });
-      return res.data as TenantStats;
+      // Stats saat ini memakai hari WIB pada backend.
+      const now = new Date();
+      const todayWib = dateKey(now, "Asia/Jakarta");
+      const from = new Date(`${todayWib}T00:00:00+07:00`);
+      from.setUTCDate(from.getUTCDate() - (Number(range) - 1));
+      return (
+        await api.get("/api/tenant/v1/stats", {
+          params: { from: from.toISOString(), granularity: "day" },
+        })
+      ).data as TenantStats;
     },
   });
-  const prevStatsQ = useQuery({
-    queryKey: ["overview-stats-prev", days],
+  const previousStatsQ = useQuery({
+    queryKey: ["overview-stats-previous", range, statsQ.data?.range.from, statsQ.data?.range.to],
+    enabled: Boolean(statsQ.data?.range.from && statsQ.data?.range.to),
     queryFn: async () => {
-      const to = dayStart(new Date());
-      to.setDate(to.getDate() - days);
-      const from = new Date(to);
-      from.setDate(from.getDate() - (days - 1));
-      const res = await api.get("/api/tenant/v1/stats", {
-        params: { from: from.toISOString(), to: to.toISOString(), granularity: "day" },
-      });
-      return res.data as TenantStats;
+      const previous = (value: string) =>
+        new Date(new Date(value).getTime() - Number(range) * dayMs).toISOString();
+      return (
+        await api.get("/api/tenant/v1/stats", {
+          params: {
+            from: previous(statsQ.data?.range.from ?? ""),
+            to: previous(statsQ.data?.range.to ?? ""),
+            granularity: "day",
+          },
+        })
+      ).data as TenantStats;
     },
   });
-  const booksQ = useQuery({
-    queryKey: ["overview-bookings", win.from, win.to],
-    queryFn: () =>
-      fetchList<Booking>(
-        `/api/tenant/v1/bookings?limit=200&from=${encodeURIComponent(win.from)}&to=${encodeURIComponent(win.to)}`,
-      ),
-  });
+  const slotWindow = dashboardQ.data
+    ? {
+        from: new Date(new Date(dashboardQ.data.day_start).getTime() - 6 * dayMs).toISOString(),
+        to: dashboardQ.data.day_end,
+      }
+    : null;
   const slotsQ = useQuery({
-    queryKey: ["overview-slots", win.from, win.to],
-    queryFn: () =>
-      fetchList<Slot>(
-        `/api/tenant/v1/slots?from=${encodeURIComponent(win.from)}&to=${encodeURIComponent(win.to)}`,
-      ),
+    queryKey: ["overview-slots", slotWindow?.from, slotWindow?.to],
+    enabled: Boolean(slotWindow),
+    queryFn: async () => {
+      const data = (await api.get("/api/tenant/v1/slots", { params: slotWindow })).data as
+        | Slot[]
+        | { items?: Slot[] };
+      return Array.isArray(data) ? data : (data.items ?? []);
+    },
   });
-  const onboardingQ = useQuery({
-    queryKey: ["onboarding"],
-    queryFn: fetchOnboardingStatus,
-  });
-
-  const sites = sitesQ.data ?? [];
-  const resources = resourcesQ.data ?? [];
-  const stats = statsQ.data;
-  const bookings = booksQ.data ?? [];
+  const dashboard = dashboardQ.data;
+  const timezone = dashboard?.timezone ?? "Asia/Jakarta";
   const slots = slotsQ.data ?? [];
-
-  const loading = sitesQ.isLoading || statsQ.isLoading || booksQ.isLoading || slotsQ.isLoading;
-  const failed = sitesQ.isError || statsQ.isError || booksQ.isError || slotsQ.isError;
-
-  const trend = React.useMemo<Point[]>(
-    () =>
-      (stats?.trend ?? []).map((t) => ({
-        label: new Date(t.label).toLocaleDateString("id-ID", { day: "numeric", month: "short" }),
-        value: t.revenue,
-      })),
-    [stats],
-  );
-
-  const revenue = stats?.revenue.total ?? 0;
-  const transactions = stats?.bookings.paid ?? 0;
-  const prevRevenue = prevStatsQ.data?.revenue.total ?? 0;
-  const deltaPct =
-    prevRevenue > 0 ? Math.round(((revenue - prevRevenue) / prevRevenue) * 100) : null;
-
-  const today = React.useMemo(
-    () =>
-      bookings
-        .filter((b) => isToday(b.start_at))
-        .sort((a, b) => String(a.start_at).localeCompare(String(b.start_at))),
-    [bookings],
-  );
-  const todayPaid = today.filter((b) => b.status === "paid" || b.status === "checked_in").length;
-  const awaitingToday = (stats?.bookings.pending ?? 0) + (stats?.bookings.held ?? 0);
-
-  const booked = stats?.occupancy.booked ?? 0;
-  const capacity = stats?.occupancy.capacity ?? 0;
-  const occupancySlot = stats?.occupancy.percent ?? 0;
-
-  /* ---------- antrian tindakan ---------- */
-  const queue = React.useMemo(() => {
-    type Item = { booking: Booking; kind: "expiring" | "pending" | "checkin"; sort: number };
-    const items: Item[] = [];
-    for (const b of bookings) {
-      const mins = holdMinutesLeft(b.hold_expires_at);
-      if (b.status === "held" && mins !== null && mins <= 30) {
-        items.push({ booking: b, kind: "expiring", sort: mins });
-      } else if (b.status === "pending") {
-        items.push({ booking: b, kind: "pending", sort: 10_000 });
-      } else if (b.status === "paid" && isToday(b.start_at)) {
-        items.push({ booking: b, kind: "checkin", sort: 20_000 });
-      }
-    }
-    return items.sort((a, b) => a.sort - b.sort).slice(0, 5);
-  }, [bookings]);
-
-  /* ---------- heatmap: jam × 7 hari terakhir ---------- */
+  const timeKeys = React.useMemo(() => {
+    if (!dashboard) return [];
+    return Array.from(
+      { length: 7 },
+      (_, i) =>
+        new Date(new Date(dashboard.day_start).getTime() - (6 - i) * dayMs + 12 * 60 * 60 * 1000),
+    );
+  }, [dashboard]);
   const heat = React.useMemo(() => {
-    const cols: string[] = [];
-    const keys: string[] = [];
-    for (let i = 6; i >= 0; i -= 1) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      keys.push(dayKey(d));
-      cols.push(`${DAY_NAMES[d.getDay()]} ${d.getDate()}`);
-    }
-
-    const agg = new Map<string, { booked: number; total: number }>();
-    for (const s of slots) {
-      if (s.status === "closed") continue;
-      const at = new Date(s.start_at);
-      const col = keys.indexOf(dayKey(at));
-      if (col < 0) continue;
-      const key = `${at.getHours()}|${col}`;
-      const cur = agg.get(key) ?? { booked: 0, total: 0 };
-      cur.booked += s.cap_booked ?? 0;
-      cur.total += s.cap_total ?? 0;
-      agg.set(key, cur);
-    }
-
-    const cells: HeatCell[] = [];
-    for (const h of OPEN_HOURS) {
-      for (let c = 0; c < keys.length; c += 1) {
-        const hit = agg.get(`${h}|${c}`);
-        cells.push({
-          row: String(h).padStart(2, "0"),
-          col: cols[c] ?? "",
-          value: hit?.booked ?? 0,
-          max: hit?.total ?? 0,
-        });
-      }
-    }
-    return { cells, rows: OPEN_HOURS.map((h) => String(h).padStart(2, "0")), cols };
-  }, [slots]);
-
-  /* ---------- okupansi per resource (nama asli dari resources endpoint) ---------- */
-  const perResource = React.useMemo(() => {
-    const agg = new Map<string, { booked: number; total: number }>();
-    for (const s of slots) {
-      if (s.status === "closed") continue;
-      const cur = agg.get(s.resource_id) ?? { booked: 0, total: 0 };
-      cur.booked += s.cap_booked ?? 0;
-      cur.total += s.cap_total ?? 0;
-      agg.set(s.resource_id, cur);
-    }
-    const nameOf = new Map<string, string>();
-    for (const r of resources) nameOf.set(r.id, r.name);
-    for (const b of bookings) {
-      if (b.resource_id && b.resource_name && !nameOf.has(b.resource_id)) {
-        nameOf.set(b.resource_id, b.resource_name);
-      }
-    }
-    return [...agg.entries()]
-      .map(([id, v]) => ({
-        id,
-        name: nameOf.get(id) ?? `Resource ${id.slice(0, 6)}`,
-        booked: v.booked,
-        total: v.total,
-        pct: v.total > 0 ? v.booked / v.total : 0,
-      }))
-      .sort((a, b) => b.pct - a.pct)
-      .slice(0, 6);
-  }, [slots, bookings, resources]);
-
-  const sources = [sitesQ, resourcesQ, statsQ, booksQ, slotsQ];
-  const tenant = tenantQ.data;
-  const userName = displayNameFromEmail(user?.email);
-  const todayLabel = React.useMemo(
-    () =>
-      new Date().toLocaleDateString("id-ID", {
-        weekday: "long",
+    const keys = timeKeys.map((date) => dateKey(date, timezone));
+    const cols = timeKeys.map((date) =>
+      new Intl.DateTimeFormat("id-ID", {
+        timeZone: timezone,
+        weekday: "short",
         day: "numeric",
-        month: "long",
-        year: "numeric",
+      }).format(date),
+    );
+    const values = new Map<string, { booked: number; total: number }>();
+    for (const slot of slots) {
+      if (slot.status === "closed") continue;
+      const date = new Date(slot.start_at);
+      const col = keys.indexOf(dateKey(date, timezone));
+      if (col < 0) continue;
+      const hour = new Intl.DateTimeFormat("en-GB", {
+        timeZone: timezone,
+        hour: "2-digit",
+        hourCycle: "h23",
+      }).format(date);
+      const key = `${hour}|${col}`;
+      const value = values.get(key) ?? { booked: 0, total: 0 };
+      value.booked += slot.cap_booked;
+      value.total += slot.cap_total;
+      values.set(key, value);
+    }
+    const rows = HOUR_ROWS.filter((row) => cols.some((_, col) => values.has(`${row}|${col}`)));
+    const cells: HeatCell[] = rows.flatMap((row) =>
+      cols.map((col, index) => {
+        const value = values.get(`${row}|${index}`);
+        return { row, col, value: value?.booked ?? 0, max: value?.total ?? 0 };
       }),
-    [],
-  );
-
-  const metaParts = [
-    tenant?.name ?? null,
-    sites.length > 0 ? `${sites.length} cabang` : null,
-    todayLabel,
-  ].filter(Boolean);
-
-  const revenueSpark = React.useMemo(() => {
-    const series = (stats?.trend ?? []).map((t) => t.revenue);
-    return series.slice(-7);
-  }, [stats]);
-
-  const bookingSpark = React.useMemo(() => {
-    const counts = new Array(7).fill(0) as number[];
-    const keys: string[] = [];
-    for (let i = 6; i >= 0; i -= 1) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      keys.push(dayKey(d));
+    );
+    return { rows, cols, cells };
+  }, [slots, timeKeys, timezone]);
+  const perResource = React.useMemo(() => {
+    const names = new Map((resourcesQ.data ?? []).map((resource) => [resource.id, resource.name]));
+    const values = new Map<string, { booked: number; total: number }>();
+    for (const slot of slots) {
+      if (slot.status === "closed") continue;
+      const value = values.get(slot.resource_id) ?? { booked: 0, total: 0 };
+      value.booked += slot.cap_booked;
+      value.total += slot.cap_total;
+      values.set(slot.resource_id, value);
     }
-    for (const b of bookings) {
-      const idx = b.start_at ? keys.indexOf(dayKey(new Date(b.start_at))) : -1;
-      if (idx >= 0) counts[idx] += 1;
-    }
-    return counts;
-  }, [bookings]);
-
-  const occupancySpark = React.useMemo(() => {
-    const out: number[] = [];
-    for (let i = 6; i >= 0; i -= 1) {
-      const day = new Date();
-      day.setDate(day.getDate() - i);
-      const key = dayKey(day);
-      const daySlots = slots.filter(
-        (s) => s.status !== "closed" && dayKey(new Date(s.start_at)) === key,
-      );
-      const cap = daySlots.reduce((sum, s) => sum + s.cap_total, 0);
-      const bk = daySlots.reduce((sum, s) => sum + s.cap_booked, 0);
-      out.push(cap > 0 ? Math.round((bk / cap) * 100) : 0);
-    }
-    return out;
-  }, [slots]);
-
-  const pendingSpark = React.useMemo(() => {
-    const out: number[] = [];
-    for (let i = 6; i >= 0; i -= 1) {
-      const day = new Date();
-      day.setDate(day.getDate() - i);
-      const key = dayKey(day);
-      out.push(
-        bookings.filter(
-          (b) =>
-            (b.status === "pending" || b.status === "held") &&
-            b.start_at &&
-            dayKey(new Date(b.start_at)) === key,
-        ).length,
-      );
-    }
-    return out;
-  }, [bookings]);
+    return [...values]
+      .map(([id, value]) => ({
+        id,
+        name: names.get(id) ?? "Resource",
+        ...value,
+        percent: value.total ? Math.round((value.booked / value.total) * 100) : 0,
+      }))
+      .sort((a, b) => b.percent - a.percent)
+      .slice(0, 6);
+  }, [slots, resourcesQ.data]);
+  const trend: Point[] = (statsQ.data?.trend ?? []).map((item) => ({
+    label: new Date(`${item.label.slice(0, 10)}T12:00:00Z`).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }),
+    value: item.revenue,
+  }));
+  const setup = onboardingQ.data?.checklist;
+  const setupItems = setup
+    ? [
+        !setup.resource ? "resource" : null,
+        !setup.slot ? "jadwal" : null,
+        !setup.payment ? "pembayaran" : null,
+      ].filter(Boolean)
+    : [];
+  const siteUrl = tenantQ.data?.slug ? publicSiteUrl(tenantQ.data.slug) : null;
+  const previousRevenue = previousStatsQ.data?.revenue.total;
+  const change =
+    statsQ.data &&
+    previousStatsQ.isSuccess &&
+    previousRevenue !== undefined &&
+    Number.isFinite(previousRevenue) &&
+    previousRevenue > 0 &&
+    Number.isFinite(statsQ.data.revenue.total)
+      ? Math.round(((statsQ.data.revenue.total - previousRevenue) / previousRevenue) * 100)
+      : null;
+  const todayLabel = new Intl.DateTimeFormat("id-ID", {
+    timeZone: timezone,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
 
   return (
     <div className="animate-page space-y-6">
-      {/* Header: judul halaman kova (26px bold) + aksi kanan */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="truncate text-[26px] font-bold leading-tight tracking-[-0.025em] text-inkPrimary dark:text-darkInk">
-            {greetingLabel()}, {userName}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.025em] text-inkPrimary dark:text-darkInk">
+            {greeting(timezone)}, {displayName(user?.email)}
           </h1>
           <p className="mt-1 text-[13px] text-inkSecondary dark:text-darkSecondary">
-            {metaParts.join(" · ")}
+            {[tenantQ.data?.name, todayLabel].filter(Boolean).join(" · ")}
           </p>
         </div>
+        {siteUrl ? (
+          <a
+            href={siteUrl}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonClass({ variant: "secondary", size: "sm" })}
+          >
+            Lihat website ↗
+          </a>
+        ) : null}
+      </header>
 
-        <SegmentedControl<Range>
-          ariaLabel="Rentang waktu"
-          value={range}
-          onChange={setRange}
-          options={[
-            { value: "7", label: "7 hari" },
-            { value: "30", label: "30 hari" },
-          ]}
+      {onboardingQ.isError ? (
+        <ErrorState title="Status setup gagal dimuat" onRetry={() => void onboardingQ.refetch()} />
+      ) : null}
+
+      {setupItems.length || (readiness.ready && readiness.remaining > 0) ? (
+        <Card className="p-6 border-accent/25 bg-[var(--status-info-bg)]/30">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-[15px] font-bold text-inkPrimary dark:text-darkInk">
+                Lengkapi bisnis Anda
+              </h2>
+              <p className="mt-1 text-[13px] text-inkSecondary dark:text-darkSecondary">
+                {setupItems.length
+                  ? `Selesaikan ${setupItems.join(", ")}.`
+                  : "Halaman booking Anda hampir siap."}
+                {readiness.ready && readiness.remaining > 0
+                  ? ` ${readiness.remaining} bagian website perlu dilengkapi.`
+                  : ""}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {setupItems.length ? (
+                <Link
+                  to="/onboarding"
+                  className={buttonClass({ variant: "secondary", size: "sm" })}
+                >
+                  Lanjutkan setup
+                </Link>
+              ) : null}
+              {readiness.ready && readiness.remaining > 0 ? (
+                <Link
+                  to="/content"
+                  search={{ section: "tema" }}
+                  className={buttonClass({ variant: "secondary", size: "sm" })}
+                >
+                  Lengkapi website
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        </Card>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {statsQ.isLoading ? (
+          <StatSkeleton />
+        ) : statsQ.isError ? (
+          <ErrorState title="Omset gagal dimuat" onRetry={() => void statsQ.refetch()} />
+        ) : (
+          <StatCard
+            label={`Omset ${range} hari · WIB`}
+            value={formatIDR(statsQ.data?.revenue.total ?? 0)}
+            pill={change === null ? undefined : `${change > 0 ? "+" : ""}${change}% vs lalu`}
+            spark={trend.map((point) => point.value)}
+          />
+        )}
+        {dashboardQ.isLoading ? (
+          <StatSkeleton />
+        ) : dashboardQ.isError ? (
+          <ErrorState title="Booking gagal dimuat" onRetry={() => void dashboardQ.refetch()} />
+        ) : (
+          <StatCard
+            label="Booking hari ini"
+            value={dashboard?.counts.today ?? 0}
+            pill={`${dashboard?.counts.today_paid ?? 0} lunas`}
+          />
+        )}
+        {dashboardQ.isLoading ? (
+          <StatSkeleton />
+        ) : dashboardQ.isError ? (
+          <ErrorState title="Antrean gagal dimuat" onRetry={() => void dashboardQ.refetch()} />
+        ) : (
+          <StatCard
+            label="Perlu tindakan"
+            value={
+              (dashboard?.counts.pending ?? 0) +
+              (dashboard?.counts.expiring ?? 0) +
+              (dashboard?.counts.checkin ?? 0)
+            }
+            pill="lihat antrean"
+            pillTone="info"
+          />
+        )}
+        {statsQ.isLoading ? (
+          <StatSkeleton />
+        ) : statsQ.isError ? (
+          <ErrorState title="Okupansi gagal dimuat" onRetry={() => void statsQ.refetch()} />
+        ) : (
+          <StatCard
+            label={`Okupansi ${range} hari · WIB`}
+            value={`${statsQ.data?.occupancy.percent ?? 0}%`}
+            pill={`${statsQ.data?.occupancy.booked ?? 0}/${statsQ.data?.occupancy.capacity ?? 0} slot`}
+          />
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <BookingList
+          title="Jadwal hari ini"
+          description="Urutan berdasarkan waktu mulai"
+          items={dashboard?.schedule ?? []}
+          total={dashboard?.counts.today ?? 0}
+          loading={dashboardQ.isLoading}
+          failed={dashboardQ.isError}
+          retry={() => void dashboardQ.refetch()}
+          timezone={timezone}
+        />
+        <BookingList
+          title="Perlu tindakan"
+          description="Hold hampir habis, pembayaran, dan check-in"
+          items={dashboard?.queue ?? []}
+          total={
+            (dashboard?.counts.pending ?? 0) +
+            (dashboard?.counts.expiring ?? 0) +
+            (dashboard?.counts.checkin ?? 0)
+          }
+          loading={dashboardQ.isLoading}
+          failed={dashboardQ.isError}
+          retry={() => void dashboardQ.refetch()}
+          timezone={timezone}
+          queue
         />
       </div>
 
-      {failed ? (
-        <ErrorState onRetry={() => void Promise.all(sources.map((q) => q.refetch()))} />
-      ) : null}
-
-      <SetupBanner status={onboardingQ.data} />
-
-      <WebsiteReadinessCard />
-
-      {/* Empat KPI: grid sm 2 / xl 4, gap-4, sparkline */}
-      {loading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <StatSkeleton key={i} />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label={`Omset ${days} hari`}
-            value={formatIDR(revenue)}
-            pill={
-              deltaPct !== null
-                ? `${deltaPct > 0 ? "+" : ""}${deltaPct}%`
-                : days === 7
-                  ? "+7d"
-                  : `+${days}d`
-            }
-            pillTone="sage"
-            spark={revenueSpark}
-            sparkColor="var(--color-tealAccent)"
-          />
-          <StatCard
-            label="Booking hari ini"
-            value={today.length}
-            pill={`${todayPaid} lunas`}
-            pillTone="lime"
-            spark={bookingSpark}
-            sparkColor="var(--color-limeAccent)"
-          />
-          <StatCard
-            label="Pending Approval"
-            value={awaitingToday}
-            pill={awaitingToday > 0 ? "perlu aksi" : "aman"}
-            pillTone={awaitingToday > 0 ? "info" : "neutral"}
-            spark={pendingSpark}
-            sparkColor="var(--color-periwinkle)"
-          />
-          <StatCard
-            label="Okupansi slot"
-            value={`${booked}/${capacity}`}
-            pill={`${occupancySlot}% util`}
-            pillTone="neutral"
-            spark={occupancySpark}
-            sparkColor="var(--color-softMint)"
-          />
-        </div>
-      )}
-
-      {/* Grid bento 12 kolom, gap-5 */}
-      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
-        <Card className="flex flex-col lg:col-span-8">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="p-6 lg:col-span-8">
           <Card.Header
+            className="border-0 px-0 pt-0 pb-4"
             title="Tren omset"
             action={
-              <div className="hidden items-center gap-4 text-[12px] sm:flex">
-                <span className="text-inkSecondary dark:text-darkSecondary">
-                  Transaksi{" "}
-                  <strong className="font-semibold font-tabular text-inkPrimary dark:text-darkInk">
-                    {loading ? "—" : transactions}
-                  </strong>
-                </span>
-                <span className="text-inkSecondary dark:text-darkSecondary">
-                  Rata-rata{" "}
-                  <strong className="font-semibold font-tabular text-inkPrimary dark:text-darkInk">
-                    {loading || transactions === 0
-                      ? "—"
-                      : formatIDR(Math.round(revenue / transactions))}
-                  </strong>
-                </span>
-              </div>
+              <SegmentedControl<Range>
+                ariaLabel="Rentang tren dan KPI"
+                value={range}
+                onChange={setRange}
+                options={[
+                  { value: "7", label: "7 hari" },
+                  { value: "30", label: "30 hari" },
+                ]}
+              />
             }
           />
-          <Card.Body className="flex-1">
-            {loading ? (
-              <div className="h-[220px] rounded-[14px] shimmer-bg" />
-            ) : (
-              <LineChart series={[{ name: "Omset", data: trend }]} height={220} showGrid />
-            )}
-          </Card.Body>
+          <p className="mb-4 text-[12px] text-inkSecondary dark:text-darkSecondary">
+            {range} hari terakhir termasuk hari ini · WIB
+          </p>
+          {statsQ.isLoading ? (
+            <LoadingState />
+          ) : statsQ.isError ? (
+            <ErrorState onRetry={() => void statsQ.refetch()} />
+          ) : trend.length === 0 ? (
+            <EmptyMessage>Belum ada data omset.</EmptyMessage>
+          ) : (
+            <LineChart series={[{ name: "Omset", data: trend }]} height={220} showGrid />
+          )}
         </Card>
-
-        <ActionQueue items={queue} loading={loading} />
+        <Card className="p-6 lg:col-span-4">
+          <Card.Header
+            className="border-0 px-0 pt-0 pb-4"
+            title="Okupansi resource"
+            meta="7 hari terakhir"
+          />
+          {slotsQ.isLoading || dashboardQ.isLoading || resourcesQ.isLoading ? (
+            <LoadingState />
+          ) : slotsQ.isError || dashboardQ.isError || resourcesQ.isError ? (
+            <ErrorState
+              onRetry={() => {
+                void dashboardQ.refetch();
+                void slotsQ.refetch();
+                void resourcesQ.refetch();
+              }}
+            />
+          ) : perResource.length === 0 ? (
+            <EmptyMessage>Belum ada slot dalam 7 hari terakhir.</EmptyMessage>
+          ) : (
+            <ul className="space-y-4">
+              {perResource.map((resource) => (
+                <li key={resource.id}>
+                  <div className="flex justify-between gap-3 text-[13px]">
+                    <span className="truncate font-medium text-inkPrimary dark:text-darkInk">
+                      {resource.name}
+                    </span>
+                    <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
+                      {resource.percent}% · {resource.booked}/{resource.total}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle dark:bg-darkSubtle">
+                    <div
+                      className="h-full rounded-full bg-[var(--chart-1)]"
+                      style={{ width: `${Math.max(0, Math.min(100, resource.percent))}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
-          <Card.Header title="Okupansi per jam" meta="7 hari terakhir" />
-          <Card.Body>
-            {slotsQ.isLoading ? (
-              <div className="h-[240px] rounded-[14px] shimmer-bg" />
-            ) : slots.length === 0 ? (
-              <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-                Belum ada slot.
-              </p>
-            ) : (
-              <OccupancyHeatmap cells={heat.cells} rows={heat.rows} cols={heat.cols} />
-            )}
-          </Card.Body>
-        </Card>
-
-        <Card className="lg:col-span-6">
-          <Card.Header title="Okupansi per resource" meta={`${perResource.length} teratas`} />
-          <Card.Body>
-            {slotsQ.isLoading ? (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="h-16 rounded-[14px] shimmer-bg" />
-                ))}
-              </div>
-            ) : perResource.length === 0 ? (
-              <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-                Belum ada data resource.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {perResource.map((r) => (
-                  <ResourceRing key={r.id} name={r.name} booked={r.booked} total={r.total} />
-                ))}
-              </div>
-            )}
-          </Card.Body>
-        </Card>
-      </div>
+      <Card className="p-6">
+        <Card.Header
+          className="border-0 px-0 pt-0 pb-4"
+          title="Okupansi per jam"
+          meta="7 hari terakhir · zona waktu bisnis"
+        />
+        {slotsQ.isLoading || dashboardQ.isLoading ? (
+          <LoadingState />
+        ) : slotsQ.isError || dashboardQ.isError ? (
+          <ErrorState
+            onRetry={() => {
+              void dashboardQ.refetch();
+              void slotsQ.refetch();
+            }}
+          />
+        ) : heat.rows.length === 0 ? (
+          <EmptyMessage>Belum ada slot dalam 7 hari terakhir.</EmptyMessage>
+        ) : (
+          <OccupancyHeatmap cells={heat.cells} rows={heat.rows} cols={heat.cols} />
+        )}
+      </Card>
     </div>
   );
 }
 
-function ActionQueue({
-  items,
-  loading,
-}: {
-  items: { booking: Booking; kind: "expiring" | "pending" | "checkin" }[];
-  loading: boolean;
-}) {
-  const meta: Record<string, { label: string; tone: BadgeTone }> = {
-    expiring: { label: "Segera habis", tone: "danger" },
-    pending: { label: "Menunggu", tone: "warn" },
-    checkin: { label: "Check-in", tone: "info" },
-  };
-
+function EmptyMessage({ children }: { children: React.ReactNode }) {
   return (
-    <Card className="flex flex-col lg:col-span-4">
+    <p className="py-8 text-center text-[13px] text-inkSecondary dark:text-darkSecondary">
+      {children}
+    </p>
+  );
+}
+
+function BookingList({
+  title,
+  description,
+  items,
+  total,
+  loading,
+  failed,
+  retry,
+  timezone,
+  queue = false,
+}: {
+  title: string;
+  description: string;
+  items: Booking[];
+  total: number;
+  loading: boolean;
+  failed: boolean;
+  retry: () => void;
+  timezone: string;
+  queue?: boolean;
+}) {
+  return (
+    <Card className="p-6 flex flex-col">
       <Card.Header
-        title="Perlu tindakan"
-        meta={items.length > 0 ? `${items.length} item` : undefined}
+        className="border-0 px-0 pt-0 pb-4"
+        title={title}
+        meta={failed || loading ? undefined : `${total} booking`}
       />
-      <Card.Body className="flex flex-1 flex-col p-0">
+      <p className="-mt-2 mb-3 text-[12px] text-inkSecondary dark:text-darkSecondary">
+        {description}
+      </p>
+      <div className="flex-1">
         {loading ? (
-          <div className="flex flex-col gap-2">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="h-10 rounded-[12px] shimmer-bg" />
-            ))}
-          </div>
+          <LoadingState />
+        ) : failed ? (
+          <ErrorState onRetry={retry} />
         ) : items.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-8 text-center">
-            <span className="text-inkSecondary dark:text-darkSecondary">
-              <IconInbox size={18} />
-            </span>
-            <p className="text-[12px] font-medium text-inkPrimary dark:text-darkInk">
-              Tidak ada yang menunggu
-            </p>
-            <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-              Semua booking sudah tertangani.
-            </p>
-          </div>
+          <EmptyMessage>
+            {queue ? "Tidak ada booking yang perlu tindakan." : "Belum ada jadwal hari ini."}
+          </EmptyMessage>
         ) : (
           <ul className="divide-y divide-hairline dark:divide-darkHairline">
-            {items.map(({ booking, kind }) => {
-              const m = meta[kind];
-              const mins = holdMinutesLeft(booking.hold_expires_at);
+            {items.map((booking) => {
+              const badge = bookingBadge(booking, queue);
               return (
                 <li key={booking.id}>
                   <Link
                     to="/bookings/$id"
                     params={{ id: booking.id }}
-                    className="group flex items-center gap-3 py-3 transition-colors ease-soft hover:bg-subtle/60 dark:hover:bg-darkSubtle/60"
+                    className="flex items-center gap-3 py-3 hover:bg-subtle/60 dark:hover:bg-darkSubtle/60"
                   >
+                    <span className="w-12 shrink-0 text-[13px] font-semibold font-tabular text-inkPrimary dark:text-darkInk">
+                      {timeLabel(booking.start_at, timezone)}
+                    </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px] font-medium text-inkPrimary dark:text-darkInk">
-                        {booking.customer_name ?? "Pelanggan"}
+                      <span className="block truncate text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
+                        {booking.customer_name || "Pelanggan"}
                       </span>
-                      <span className="block truncate text-[12px] font-tabular text-inkSecondary dark:text-darkSecondary">
-                        {booking.resource_name ?? "—"}
-                        {booking.start_at ? ` · ${formatTime(booking.start_at)}` : ""}
-                        {kind === "expiring" && mins !== null
-                          ? mins > 0
-                            ? ` · ${mins} mnt lagi`
-                            : " · kedaluwarsa"
+                      <span className="block truncate text-[12px] text-inkSecondary dark:text-darkSecondary">
+                        {booking.resource_name || "Resource"}
+                        {queue && booking.start_at
+                          ? ` · ${dateLabel(booking.start_at, timezone)}`
                           : ""}
                       </span>
                     </span>
-                    <Badge tone={m.tone} className="shrink-0">
-                      {m.label}
-                    </Badge>
+                    <Badge tone={badge.tone}>{badge.label}</Badge>
                   </Link>
                 </li>
               );
             })}
           </ul>
         )}
-      </Card.Body>
-
-      <div className="border-t border-hairline dark:border-darkHairline pt-4">
+      </div>
+      <div className="mt-4 border-t border-hairline pt-4 dark:border-darkHairline">
         <Link
-          to="/bookings"
+          to={queue ? "/bookings" : "/calendar"}
           className={buttonClass({ variant: "secondary", size: "sm", block: true })}
         >
-          Lihat semua booking
+          {queue ? "Lihat semua booking" : "Lihat jadwal"}
         </Link>
       </div>
     </Card>
-  );
-}
-
-/** Banner "Selesaikan setup" selama wizard onboarding belum tuntas. */
-function SetupBanner({
-  status,
-}: {
-  status: Awaited<ReturnType<typeof fetchOnboardingStatus>> | undefined;
-}) {
-  if (!status) return null;
-  const c = status.checklist;
-  const pending = [
-    !c.resource ? "resource" : null,
-    !c.slot ? "slot" : null,
-    !c.payment ? "instruksi pembayaran" : null,
-  ].filter(Boolean);
-  if (status.step >= 4 && pending.length === 0) return null;
-  if (pending.length === 0) return null;
-
-  return (
-    <Banner tone="info" title="Selesaikan setup venue Anda">
-      <span>
-        Tinggal {pending.join(", ")}.{" "}
-        <Link to="/onboarding" className="font-medium underline underline-offset-2">
-          Lanjutkan wizard
-        </Link>
-      </span>
-    </Banner>
   );
 }

@@ -339,7 +339,7 @@ export function ResourceSidePanel({
                       onClick={() => setForm((f) => ({ ...f, is_active: opt.value }))}
                       className={clsx(
                         "flex flex-col items-start gap-2 rounded-[14px] border px-3.5 py-3 text-left transition-[border-color,background-color,opacity,transform] ease-soft active:scale-[0.99]",
-                        "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tealAccent/30",
+                        "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30",
                         active
                           ? opt.activeClass
                           : "border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle opacity-75 hover:border-hairline dark:hover:border-darkHairline hover:opacity-100",

@@ -123,6 +123,14 @@ function persistedRole(): Role | null {
   return raw === "superadmin" || raw === "owner" || raw === "staff" ? raw : null;
 }
 
+/** Awal hari setelah hari ini (batas atas default rentang stats). */
+function endOfTodayIso(): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + 1);
+  return d.toISOString();
+}
+
 /** Apakah ISO timestamp jatuh pada hari kalender yang sama dengan sekarang. */
 function isToday(iso?: string | null): boolean {
   if (!iso) return false;
@@ -579,6 +587,90 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
   }
 
   /* ---------------- tenant: bookings ---------------- */
+  if (path === "/api/tenant/v1/bookings/dashboard" && m === "GET") {
+    const zone = tenantSettings[scope ?? ""]?.timezone ?? "Asia/Jakarta";
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(now);
+    const part = (key: string) => Number(parts.find((entry) => entry.type === key)?.value);
+    const localNow = Date.UTC(
+      part("year"),
+      part("month") - 1,
+      part("day"),
+      part("hour"),
+      part("minute"),
+      part("second"),
+    );
+    const offset = localNow - Math.floor(now.getTime() / 1000) * 1000;
+    const dayStart = Date.UTC(part("year"), part("month") - 1, part("day")) - offset;
+    const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+    const site = params.get("site_id");
+    const siteId = site
+      ? (sites.find((entry) => entry.id === site || entry.slug === site)?.id ?? site)
+      : role === "staff"
+        ? sessions.staff.site_id
+        : null;
+    if (role === "staff" && siteId !== sessions.staff.site_id) {
+      return fail(403, "Site tidak diizinkan.");
+    }
+    const scoped = bookings.filter(
+      (booking) =>
+        (!scope || booking.tenant_id === scope) && (!siteId || booking.site_id === siteId),
+    );
+    const today = scoped.filter((booking) => {
+      const start = new Date(booking.start_at).getTime();
+      return (
+        start >= dayStart &&
+        start < dayEnd &&
+        booking.status !== "held" &&
+        booking.status !== "cancelled"
+      );
+    });
+    const expiring = scoped.filter(
+      (booking) =>
+        booking.status === "held" &&
+        booking.hold_expires_at &&
+        new Date(booking.hold_expires_at).getTime() > now.getTime() &&
+        new Date(booking.hold_expires_at).getTime() <= now.getTime() + 30 * 60_000,
+    );
+    const pending = scoped.filter((booking) => booking.status === "pending");
+    const checkin = today.filter((booking) => booking.status === "paid");
+    const byStart = (a: Booking, b: Booking) =>
+      a.start_at.localeCompare(b.start_at) || a.id.localeCompare(b.id);
+    const queue = [
+      ...expiring.sort(
+        (a, b) =>
+          (a.hold_expires_at ?? "").localeCompare(b.hold_expires_at ?? "") ||
+          a.id.localeCompare(b.id),
+      ),
+      ...pending.sort(byStart),
+      ...checkin.sort(byStart),
+    ];
+    return ok({
+      timezone: zone,
+      day_start: new Date(dayStart).toISOString(),
+      day_end: new Date(dayEnd).toISOString(),
+      counts: {
+        today: today.length,
+        today_paid: today.filter(
+          (booking) => booking.status === "paid" || booking.status === "checked_in",
+        ).length,
+        pending: pending.length,
+        expiring: expiring.length,
+        checkin: checkin.length,
+      },
+      schedule: today.sort(byStart).slice(0, 5),
+      queue: queue.slice(0, 5),
+    });
+  }
   if (path === "/api/tenant/v1/bookings/stats" && m === "GET") {
     return ok(bookingStats(bookings.filter((b) => (scope ? b.tenant_id === scope : true))));
   }
@@ -1423,19 +1515,59 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
 
   /* ---------------- tenant: overview stats ---------------- */
   if (path === "/api/tenant/v1/stats" && m === "GET") {
+    const from = params.get("from");
+    const to = params.get("to") ?? endOfTodayIso();
     const scoped = bookings.filter((b) => (scope ? b.tenant_id === scope : true));
-    const count = (s: BookingStatus) => scoped.filter((b) => b.status === s).length;
-    const paid = count("paid") + count("checked_in");
-    const revenue = scoped
+    const inRange = scoped.filter((b) => (!from || b.start_at >= from) && b.start_at < to);
+    const count = (s: BookingStatus) => inRange.filter((b) => b.status === s).length;
+    const revenue = inRange
       .filter((b) => b.status === "paid" || b.status === "checked_in")
       .reduce((s, b) => s + b.total, 0);
-    const capacity = scoped.length;
+    const scopedSlots = slots.filter(
+      (s) =>
+        (!scope || s.tenant_id === scope) &&
+        s.status !== "closed" &&
+        (!from || s.start_at >= from) &&
+        (!to || s.start_at < to),
+    );
+    const capacity = scopedSlots.reduce((s, sl) => s + sl.cap_total, 0);
+    const booked = scopedSlots.reduce((s, sl) => s + sl.cap_booked, 0);
+    const today = scoped
+      .filter((b) => (b.status === "paid" || b.status === "checked_in") && isToday(b.start_at))
+      .reduce((s, b) => s + b.total, 0);
+
+    /* Trend per hari dalam rentang (fallback 7 hari terakhir). */
+    const trendStart = from ? new Date(from) : new Date(Date.now() - 6 * 86_400_000);
+    trendStart.setHours(0, 0, 0, 0);
+    const trendEnd = new Date(to);
+    const trendDays: string[] = [];
+    for (
+      let d = new Date(trendStart);
+      d < trendEnd && trendDays.length < 90;
+      d.setDate(d.getDate() + 1)
+    ) {
+      trendDays.push(
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+      );
+    }
+    const trend = trendDays.map((label) => {
+      const dayBookings = inRange.filter(
+        (b) =>
+          b.start_at.slice(0, 10) === label && (b.status === "paid" || b.status === "checked_in"),
+      );
+      return {
+        label,
+        revenue: dayBookings.reduce((s, b) => s + b.total, 0),
+        bookings: dayBookings.length,
+      };
+    });
+
     const stats: TenantStats = {
-      range: { from: new Date().toISOString(), to: new Date().toISOString() },
+      range: { from: from ?? new Date().toISOString(), to: to ?? new Date().toISOString() },
       sites: sites.filter((s) => (scope ? s.tenant_id === scope : true)).length,
       resources: resources.filter((r) => (scope ? r.tenant_id === scope : true)).length,
       bookings: {
-        total: scoped.length,
+        total: inRange.length,
         paid: count("paid"),
         pending: count("pending"),
         held: count("held"),
@@ -1443,25 +1575,13 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
         checked_in: count("checked_in"),
         no_show: count("no_show"),
       },
-      revenue: { total: revenue, today: revenue },
+      revenue: { total: revenue, today },
       occupancy: {
-        percent: capacity ? Math.round((paid / capacity) * 100) : 0,
-        booked: paid,
+        percent: capacity ? Math.round((booked / capacity) * 100) : 0,
+        booked,
         capacity,
       },
-      trend: [
-        "2026-09-13",
-        "2026-09-14",
-        "2026-09-15",
-        "2026-09-16",
-        "2026-09-17",
-        "2026-09-18",
-        "2026-09-19",
-      ].map((label, i) => ({
-        label,
-        revenue: i === 6 ? revenue : 0,
-        bookings: i === 6 ? scoped.length : 0,
-      })),
+      trend,
     };
     return ok(stats);
   }

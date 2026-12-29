@@ -1,5 +1,7 @@
 # Modul — Konten & tema
 
+Kartu kesiapan website di sidebar owner hanya muncul saat konten belum lengkap dan dapat ditutup; pilihan tersimpan di perangkat. Badge navigasi konten tetap tersedia.
+
 Editor konten landing per section + tema tenant. Owner.
 
 ## Route

@@ -48,7 +48,7 @@ export function SegmentedControl<T extends string>({
               "inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition-all",
               size === "sm" ? "h-7 px-3 text-[12px]" : "h-8 px-3.5 text-[13px]",
               active
-                ? "bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary"
+                ? "bg-accent text-on-accent"
                 : "text-inkSecondary dark:text-darkSecondary hover:text-inkPrimary dark:hover:text-white",
             )}
           >

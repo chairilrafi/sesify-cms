@@ -50,8 +50,19 @@ function resolve(mode: ThemeMode): ResolvedTheme {
   return mode === "system" ? systemTheme() : mode;
 }
 
-function apply(resolved: ResolvedTheme): void {
+let transitionTimer: ReturnType<typeof setTimeout> | undefined;
+
+function apply(resolved: ResolvedTheme, animate = false): void {
   const root = document.documentElement;
+  if (
+    animate &&
+    root.dataset.theme !== resolved &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    clearTimeout(transitionTimer);
+    root.classList.add("theme-transitioning");
+    transitionTimer = setTimeout(() => root.classList.remove("theme-transitioning"), 250);
+  }
   root.classList.toggle("dark", resolved === "dark");
   root.setAttribute("data-theme", resolved);
   root.style.colorScheme = resolved;
@@ -67,11 +78,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = React.useState<ThemeMode>(readStoredMode);
   const [resolved, setResolved] = React.useState<ResolvedTheme>(() => resolve(readStoredMode()));
   const [accent, setAccentState] = React.useState<AccentTheme>(readStoredAccent);
+  const initialized = React.useRef(false);
 
   React.useEffect(() => {
     const next = resolve(mode);
     setResolved(next);
-    apply(next);
+    apply(next, initialized.current);
+    initialized.current = true;
     if (mode === "system") localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, mode);
   }, [mode]);
@@ -88,7 +101,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const onChange = () => {
       const next = mq.matches ? "dark" : "light";
       setResolved(next);
-      apply(next);
+      apply(next, true);
     };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);

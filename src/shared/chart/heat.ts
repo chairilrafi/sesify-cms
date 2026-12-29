@@ -1,23 +1,16 @@
 /**
  * Skala warna okupansi bersama (heatmap & timeline kalender).
  *
- * Alpha eksplisit teal (15 118 110 = tealAccent gelap) — bukan `color-mix()`, agar
- * nilainya deterministik di semua browser dan intensitasnya benar-benar
- * menyandi kepadatan (prinsip Calibration).
- *
- * Batas alpha 0.83 bukan angka asal: dengan teks `var(--fg)` di atas sel,
- * alpha di atas 0.83 membuat kontras mode terang jatuh di bawah 4.5:1
- * (terukur 0.83 → 4.52:1, 1.0 → 3.82:1). Skala 0.06–0.83 lolos WCAG AA di
- * kedua tema untuk semua tingkat kepadatan.
+ * Intensitas mengikuti kepadatan; warna mengikuti token grafik sesuai accent.
  */
 const HEAT_ALPHA_MIN = 0.06;
 const HEAT_ALPHA_MAX = 0.83;
 
 export function heatColor(pct: number): string {
-  if (pct <= 0) return "var(--color-subtle)";
+  if (pct <= 0) return "var(--control-bg)";
   const clamped = Math.min(1, pct);
   const alpha = HEAT_ALPHA_MIN + clamped * (HEAT_ALPHA_MAX - HEAT_ALPHA_MIN);
-  return `rgb(46 196 190 / ${alpha.toFixed(3)})`;
+  return `color-mix(in srgb, var(--chart-1) ${(alpha * 100).toFixed(1)}%, transparent)`;
 }
 
 /** Label tingkat kepadatan untuk legend. */

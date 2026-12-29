@@ -273,9 +273,8 @@ export function DateCalendar({
                           !isSelected &&
                           !isInRange &&
                           isToday &&
-                          "ring-1 ring-inset ring-tealAccent",
-                        isInRange &&
-                          "bg-promoLight dark:bg-promoDark text-inkPrimary dark:text-darkInk",
+                          "ring-1 ring-inset ring-accent",
+                        isInRange && "bg-accent/20 text-inkPrimary dark:text-white",
                         isSelected &&
                           "bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary",
                       )}
@@ -289,7 +288,7 @@ export function DateCalendar({
                             count > 0
                               ? isSelected
                                 ? "bg-white dark:bg-inkPrimary"
-                                : "bg-tealAccent"
+                                : "bg-accent"
                               : "bg-transparent",
                           )}
                         />

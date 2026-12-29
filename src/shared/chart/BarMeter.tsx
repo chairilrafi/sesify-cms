@@ -17,7 +17,7 @@ export function BarMeter({
       ? "var(--color-sageInk)"
       : tone === "warn"
         ? "var(--color-limeAccent)"
-        : "var(--color-tealAccent)";
+        : "var(--chart-1)";
 
   return (
     <div className="flex flex-col gap-1">

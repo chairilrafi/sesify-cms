@@ -58,7 +58,7 @@ export function Pagination({
             <select
               value={rowsPerPage}
               onChange={(e) => onRowsPerPageChange(Number(e.target.value))}
-              className="h-7 cursor-pointer rounded-[10px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-1.5 text-[12px] font-medium text-inkPrimary dark:text-darkInk outline-none focus:border-tealAccent"
+              className="h-7 cursor-pointer rounded-[10px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-1.5 text-[12px] font-medium text-inkPrimary dark:text-darkInk outline-none focus:border-[var(--chart-1)]"
               aria-label="Jumlah baris per halaman"
             >
               {[10, 20, 50, 100].map((n) => (

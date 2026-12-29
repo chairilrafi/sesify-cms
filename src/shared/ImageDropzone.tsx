@@ -503,7 +503,7 @@ export function ImageListField({
                   type="button"
                   onClick={() => setSelectedId(item.id)}
                   aria-label={`Lihat & atur foto ${index + 1}`}
-                  className="block h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tealAccent"
+                  className="block h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                 >
                   <Preview url={item.url} alt={item.alt} />
                 </button>

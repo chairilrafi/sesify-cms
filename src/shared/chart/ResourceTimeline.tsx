@@ -50,8 +50,7 @@ const EDGE_TRIGGER = 480;
  * Kolom label resource `sticky left-0` sehingga nama lapangan tidak ikut
  * bergeser.
  *
- * Teks persen memakai `var(--fg)`: theme-aware, dan bersama batas alpha di
- * `heat.ts` selalu lolos kontras AA di kedua tema.
+ * Skala okupansi memakai token grafik bersama heatmap dashboard.
  */
 export function ResourceTimeline({
   rows,
@@ -198,8 +197,8 @@ export function ResourceTimeline({
                 className={clsx(
                   "flex flex-col items-center justify-center gap-0.5 border-b border-hairline dark:border-darkHairline py-2",
                   c.startsWeek && "border-l border-hairline dark:border-darkHairline",
+                  c.isToday && "bg-promoLight dark:bg-promoDark",
                 )}
-                style={c.isToday ? { background: "var(--color-promoLight)" } : undefined}
               >
                 <span
                   className={clsx(
@@ -213,7 +212,7 @@ export function ResourceTimeline({
                   className={clsx(
                     "font-tabular font-display text-[13px] font-semibold",
                     c.isToday
-                      ? "text-tealAccent"
+                      ? "text-[var(--chart-1)]"
                       : c.isWeekend
                         ? "text-inkSecondary dark:text-darkSecondary"
                         : "text-inkPrimary dark:text-darkInk",
@@ -246,8 +245,11 @@ export function ResourceTimeline({
                 ) : null}
                 <div style={grid}>
                   <div
-                    className={clsx(stickyLabel, "flex flex-col justify-center px-3")}
-                    style={{ height: ROW_H, borderBottom: "1px solid var(--color-subtle)" }}
+                    className={clsx(
+                      stickyLabel,
+                      "flex flex-col justify-center border-b border-hairline dark:border-darkHairline px-3",
+                    )}
+                    style={{ height: ROW_H }}
                   >
                     <span className="truncate text-[12px] font-medium text-inkPrimary dark:text-darkInk">
                       {r.label}
@@ -306,16 +308,16 @@ export function ResourceTimeline({
                             : `${r.label} ${c.weekday} ${c.day}: ${cell.booked}/${cell.total} terisi (${Math.round(pct * 100)}%)`
                         }
                         className={clsx(
-                          "relative flex items-center justify-center border-b border-r transition-[box-shadow] ease-soft",
-                          c.startsWeek && "border-l border-hairline dark:border-darkHairline",
+                          "relative m-[3px] flex items-center justify-center overflow-hidden rounded-[8px] transition-[box-shadow] ease-soft",
+                          noSlots &&
+                            !closed &&
+                            "border border-dashed border-hairline dark:border-darkHairline",
                           "focus-visible:z-10",
                           onSelect &&
-                            "cursor-pointer hover:z-10 hover:ring-1 hover:ring-inset hover:ring-tealAccent",
+                            "cursor-pointer hover:z-10 hover:ring-1 hover:ring-inset hover:ring-accent",
                         )}
                         style={{
-                          height: ROW_H,
-                          borderBottomColor: "var(--color-subtle)",
-                          borderRightColor: "var(--color-subtle)",
+                          height: ROW_H - 6,
                         }}
                       >
                         <span
@@ -323,7 +325,7 @@ export function ResourceTimeline({
                           style={{
                             background: noSlots
                               ? closed
-                                ? "repeating-linear-gradient(45deg, var(--color-subtle) 0 5px, transparent 5px 10px)"
+                                ? "repeating-linear-gradient(45deg, var(--control-bg) 0 5px, transparent 5px 10px)"
                                 : "transparent"
                               : heatColor(pct),
                           }}
@@ -331,12 +333,17 @@ export function ResourceTimeline({
                         />
                         {c.isToday ? (
                           <span
-                            className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-[rgb(29_78_216/0.45)]"
+                            className="pointer-events-none absolute inset-0 rounded-[8px] ring-1 ring-inset ring-accent/60"
                             aria-hidden="true"
                           />
                         ) : null}
                         {!noSlots ? (
-                          <span className="relative font-tabular text-[12px] font-semibold text-inkPrimary dark:text-darkInk">
+                          <span
+                            className={clsx(
+                              "relative font-tabular text-[12px] font-semibold text-inkPrimary",
+                              pct < 0.55 && "dark:text-darkInk",
+                            )}
+                          >
                             {Math.round(pct * 100)}%
                           </span>
                         ) : closed ? (
@@ -383,7 +390,7 @@ export function ResourceTimeline({
             className="h-3 w-5 rounded-[3px]"
             style={{
               background:
-                "repeating-linear-gradient(45deg, var(--color-subtle) 0 5px, transparent 5px 10px)",
+                "repeating-linear-gradient(45deg, var(--control-bg) 0 5px, transparent 5px 10px)",
             }}
           />
           <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">

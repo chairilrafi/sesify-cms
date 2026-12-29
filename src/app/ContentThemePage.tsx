@@ -1575,7 +1575,7 @@ function ThemeCard({
                         ? `Tersedia di paket ${item.plans.map(planLabel).join(", ")}`
                         : undefined
                     }
-                    className="relative w-full rounded-[10px] text-left outline-none focus-visible:ring-[3px] focus-visible:ring-tealAccent/30 disabled:cursor-not-allowed"
+                    className="relative w-full rounded-[10px] text-left outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30 disabled:cursor-not-allowed"
                   >
                     <div className={clsx(locked && "opacity-45 grayscale")}>
                       <TemplateThumb

@@ -13,7 +13,7 @@ export function Input({
         clsx(
           "w-full rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-2.5 text-[13px] text-inkPrimary dark:text-darkInk outline-none transition-[border-color,box-shadow] ease-soft",
           "placeholder:text-inkMuted dark:placeholder:text-darkSecondary",
-          "focus:border-tealAccent focus:ring-[3px] focus:ring-tealAccent/30",
+          "focus:border-[var(--chart-1)] focus:ring-[3px] focus:ring-accent/30",
           className,
         ),
       )}
@@ -29,7 +29,7 @@ export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
         clsx(
           "w-full min-h-[56px] rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-2.5 text-[13px] text-inkPrimary dark:text-darkInk outline-none transition-[border-color,box-shadow] ease-soft resize-y",
           "placeholder:text-inkMuted dark:placeholder:text-darkSecondary",
-          "focus:border-tealAccent focus:ring-[3px] focus:ring-tealAccent/30",
+          "focus:border-[var(--chart-1)] focus:ring-[3px] focus:ring-accent/30",
           className,
         ),
       )}
@@ -64,7 +64,7 @@ export function Select({
         clsx(
           "cursor-pointer rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-2.5 text-[13px] text-inkPrimary dark:text-darkInk outline-none transition-[border-color,box-shadow] ease-soft",
           "appearance-none bg-[url('data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%236b7280%22 stroke-width=%221.5%22 stroke-linecap=%22round%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E')] bg-[length:12px] bg-[right_12px] bg-no-repeat pr-9",
-          "focus:border-tealAccent focus:ring-[3px] focus:ring-tealAccent/30",
+          "focus:border-[var(--chart-1)] focus:ring-[3px] focus:ring-accent/30",
           className,
         ),
       )}
@@ -150,7 +150,7 @@ function FieldTooltip({ text, label }: { text: string; label: string }) {
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="flex h-4 w-4 items-center justify-center rounded-full border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle font-sans text-[10px] font-semibold leading-none text-inkSecondary dark:text-darkSecondary transition-colors hover:text-inkPrimary dark:hover:text-darkInk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tealAccent/40"
+        className="flex h-4 w-4 items-center justify-center rounded-full border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle font-sans text-[10px] font-semibold leading-none text-inkSecondary dark:text-darkSecondary transition-colors hover:text-inkPrimary dark:hover:text-darkInk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
       >
         ?
       </button>

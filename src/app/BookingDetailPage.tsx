@@ -188,7 +188,7 @@ function CopyButton({
       onClick={() => void handleCopy()}
       aria-label={copied ? `${label} disalin` : `Salin ${label}`}
       title={copied ? "Disalin" : `Salin ${label}`}
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-inkSecondary dark:text-darkSecondary transition-colors ease-soft hover:bg-subtle dark:hover:bg-darkSubtle hover:text-inkPrimary dark:hover:text-darkInk focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tealAccent/30"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-inkSecondary dark:text-darkSecondary transition-colors ease-soft hover:bg-subtle dark:hover:bg-darkSubtle hover:text-inkPrimary dark:hover:text-darkInk focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30"
     >
       {copied ? (
         <IconCheck size={13} className="text-[var(--status-ok-fg)]" />
@@ -455,7 +455,7 @@ function BookingDetailView({ kind }: { kind: BookingKind }) {
           <button
             type="button"
             onClick={() => navigate({ to: listPath })}
-            className="inline-flex w-fit items-center gap-1.5 text-xs text-inkSecondary dark:text-darkSecondary transition-colors ease-soft hover:text-inkPrimary dark:hover:text-darkInk focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tealAccent/30"
+            className="inline-flex w-fit items-center gap-1.5 text-xs text-inkSecondary dark:text-darkSecondary transition-colors ease-soft hover:text-inkPrimary dark:hover:text-darkInk focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30"
           >
             <IconArrowLeft size={14} />
             Semua booking

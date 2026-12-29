@@ -4,7 +4,7 @@ export function Sparkline({
   data,
   width = 80,
   height = 30,
-  stroke = "var(--color-tealAccent)",
+  stroke = "var(--chart-1)",
   fill = true,
   className,
 }: {
