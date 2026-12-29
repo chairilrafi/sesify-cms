@@ -9,6 +9,9 @@ import { IconTrendDown, IconTrendUp } from "@/shared/icons";
 export function StatCard({
   label,
   value,
+  pill,
+  pillTone = "neutral",
+  sparkColor = "var(--chart-1)",
   unit,
   delta,
   hint,
@@ -21,6 +24,9 @@ export function StatCard({
 }: {
   label: string;
   value: React.ReactNode;
+  pill?: string;
+  pillTone?: "sage" | "lime" | "info" | "neutral";
+  sparkColor?: string;
   unit?: string;
   delta?: { value: number; label?: string };
   hint?: string;
@@ -35,6 +41,36 @@ export function StatCard({
   spark?: number[];
   tone?: "default" | "primary";
 }) {
+  if (pill !== undefined) {
+    const tones = {
+      sage: "bg-sageCard dark:bg-sageDark text-sageInk dark:text-sageInkDark",
+      lime: "bg-limeAccent text-inkPrimary",
+      info: "bg-promoLight dark:bg-promoDark text-indigo-600 dark:text-periwinkle",
+      neutral: "bg-subtle dark:bg-darkSubtle text-inkSecondary dark:text-darkSecondary",
+    };
+    return (
+      <div className="bg-surface dark:bg-darkCard rounded-[22px] p-5 border border-hairline dark:border-darkHairline shadow-card dark:shadow-cardDark hover:-translate-y-0.5 transition-all">
+        <div className="flex items-center justify-between">
+          <span className="truncate text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
+            {label}
+          </span>
+          <span
+            className={`shrink-0 text-[10.5px] font-bold px-2 py-0.5 rounded-full tabular-nums ${tones[pillTone]}`}
+          >
+            {pill}
+          </span>
+        </div>
+        <div className="mt-3 flex items-end justify-between gap-2">
+          <div className="min-w-0 truncate text-[22px] font-bold tracking-[-0.025em] tabular-nums text-inkPrimary dark:text-darkInk">
+            {value}
+          </div>
+          {spark && spark.length > 1 ? (
+            <Sparkline data={spark} width={64} height={32} stroke={sparkColor} />
+          ) : null}
+        </div>
+      </div>
+    );
+  }
   const up = (delta?.value ?? 0) >= 0;
   const pct =
     typeof progress === "number" && Number.isFinite(progress)

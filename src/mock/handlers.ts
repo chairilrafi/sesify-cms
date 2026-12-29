@@ -1,5 +1,6 @@
 import type { AxiosRequestConfig } from "axios";
 import { isColor, logoError } from "@/features/registration/model";
+import { consoleOverview, consoleRecent } from "@/mock/console-overview";
 import {
   type Addon,
   addons,
@@ -1463,6 +1464,17 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
       })),
     };
     return ok(stats);
+  }
+
+  if (path === "/api/console/v1/stats/overview" && m === "GET") {
+    if (role !== "superadmin") return fail(403, "Akses ditolak.");
+    const days = params.get("days") ?? "7";
+    if (days !== "7" && days !== "30" && days !== "90") return fail(400, "Periode tidak valid.");
+    return ok(consoleOverview(tenants, bookings, Number(days) as 7 | 30 | 90, Date.now()));
+  }
+  if (path === "/api/console/v1/stats/overview/recent" && m === "GET") {
+    if (role !== "superadmin") return fail(403, "Akses ditolak.");
+    return ok({ items: consoleRecent(tenants, bookings) });
   }
 
   /* ---------------- console: overview stats ---------------- */

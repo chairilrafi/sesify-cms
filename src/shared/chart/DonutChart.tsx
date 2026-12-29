@@ -28,7 +28,7 @@ export function DonutChart({
   let offset = 0;
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-4">
       <svg width={size} height={size} role="img" aria-label="Grafik donat" className="shrink-0">
         <g transform={`rotate(-90 ${cx} ${cy})`}>
           <circle
@@ -36,7 +36,7 @@ export function DonutChart({
             cy={cy}
             r={radius}
             fill="none"
-            stroke="var(--color-hairline)"
+            stroke="var(--hairline-c)"
             strokeWidth={thickness}
           />
           {slices.map((s, i) => {
@@ -68,19 +68,13 @@ export function DonutChart({
               textAnchor="middle"
               fontSize={19}
               fontWeight={600}
-              fill="var(--color-inkPrimary)"
+              fill="var(--fg)"
               className="font-display"
             >
               {centerValue}
             </text>
             {centerLabel ? (
-              <text
-                x={cx}
-                y={cy + 14}
-                textAnchor="middle"
-                fontSize={9}
-                fill="var(--color-inkSecondary)"
-              >
+              <text x={cx} y={cy + 14} textAnchor="middle" fontSize={9} fill="var(--muted-fg)">
                 {centerLabel}
               </text>
             ) : null}

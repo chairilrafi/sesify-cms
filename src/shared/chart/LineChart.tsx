@@ -59,7 +59,7 @@ export function LineChart({
     provided ?? `var(--color-chart-${Math.min(i + 1, 4)})`;
 
   return (
-    <div ref={wrapRef} className="w-full">
+    <div ref={wrapRef} className="relative w-full">
       <svg
         width={width}
         height={height}
@@ -84,13 +84,13 @@ export function LineChart({
                   y2={y(t)}
                   stroke="var(--color-hairline)"
                   strokeWidth={1}
-                  strokeDasharray="2 3"
+                  strokeDasharray="3 4"
                 />
                 <text
                   x={padL - 6}
                   y={y(t) + 3}
                   textAnchor="end"
-                  fontSize={9}
+                  fontSize={11}
                   fill="var(--color-inkSecondary)"
                 >
                   {formatValue(t)}
@@ -118,11 +118,24 @@ export function LineChart({
                 d={base}
                 fill="none"
                 stroke={color}
-                strokeWidth={si === 0 ? 2 : 1.5}
-                strokeDasharray={s.dashed ? "3 3" : undefined}
+                strokeWidth={si === 0 ? 2.6 : 2.2}
+                strokeDasharray={s.dashed ? "6 5" : undefined}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
+              {!s.dashed && s.data.length <= 14
+                ? s.data.map((p, i) => (
+                    <circle
+                      key={`${s.name}-dot-${i}`}
+                      cx={x(i)}
+                      cy={y(p.value)}
+                      r={si === 0 ? 3.5 : 3}
+                      fill={color}
+                      stroke="var(--color-surface)"
+                      strokeWidth={1.5}
+                    />
+                  ))
+                : null}
             </g>
           );
         })}
@@ -185,24 +198,16 @@ export function LineChart({
           : null}
       </svg>
 
-      <div className="mt-1 flex items-center justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          {series.map((s, si) => (
-            <span
-              key={s.name}
-              className="inline-flex items-center gap-1.5 text-[10px] text-inkSecondary dark:text-darkSecondary"
-            >
-              <span className="h-0.5 w-2.5 rounded" style={{ background: colorFor(si, s.color) }} />
-              {s.name}
-            </span>
-          ))}
+      {hover !== null && labels.length > 0 ? (
+        <div
+          className="pointer-events-none absolute top-1 -translate-x-1/2 whitespace-nowrap rounded-[10px] bg-inkPrimary px-2.5 py-1 text-[11px] font-bold tabular-nums text-white shadow-popover dark:bg-limeAccent dark:text-inkPrimary"
+          style={{
+            left: Math.min(Math.max(x(hover), 64), Math.max(width - 64, 64)),
+          }}
+        >
+          {labels[hover]} · {formatValue(series[0]?.data[hover]?.value ?? 0)}
         </div>
-        {hover !== null ? (
-          <span className="text-[12px] font-medium font-tabular text-inkPrimary dark:text-darkInk">
-            {labels[hover]} · {formatValue(series[0]?.data[hover]?.value ?? 0)}
-          </span>
-        ) : null}
-      </div>
+      ) : null}
     </div>
   );
 }

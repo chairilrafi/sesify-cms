@@ -5,7 +5,7 @@ import { formatCompact, niceTicks, scaleLinear } from "@/shared/chart/geometry";
 export function BarChart({
   data,
   height = 180,
-  color = "var(--color-tealAccent)",
+  color = "var(--chart-1)",
   formatValue = formatCompact,
   horizontal = false,
 }: {
@@ -41,7 +41,7 @@ export function BarChart({
       <div ref={wrapRef} className="w-full">
         <svg width={width} height={chartH} role="img" aria-label="Grafik batang">
           {data.map((d, i) => {
-            const w = Math.max(2, (d.value / top) * trackW);
+            const w = d.value > 0 ? Math.max(2, (d.value / top) * trackW) : 0;
             const y = i * rowH + 5;
             return (
               <g key={d.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
@@ -50,18 +50,11 @@ export function BarChart({
                   y={y + 12}
                   textAnchor="end"
                   fontSize={10}
-                  fill="var(--color-inkSecondary)"
+                  fill="var(--muted-fg)"
                 >
                   {d.label}
                 </text>
-                <rect
-                  x={labelW}
-                  y={y}
-                  width={trackW}
-                  height={14}
-                  rx={4}
-                  fill="var(--color-hairline)"
-                />
+                <rect x={labelW} y={y} width={trackW} height={14} rx={4} fill="var(--hairline-c)" />
                 <rect
                   x={labelW}
                   y={y}
@@ -75,7 +68,7 @@ export function BarChart({
                   x={labelW + w + 6}
                   y={y + 11}
                   fontSize={9.5}
-                  fill="var(--color-inkSecondary)"
+                  fill="var(--muted-fg)"
                   className="font-tabular"
                 >
                   {formatValue(d.value)}

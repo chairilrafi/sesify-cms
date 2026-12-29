@@ -87,9 +87,9 @@
   --status-neutral-bg: var(--color-subtle);
   --status-neutral-fg: var(--color-inkSecondary);
 
-  --chart-1: var(--color-tealAccent);
-  --chart-2: var(--color-limeAccent);
-  --chart-3: var(--color-periwinkle);
+  --chart-1: color-mix(in srgb, var(--accent) 55%, var(--color-inkPrimary));
+  --chart-2: var(--color-periwinkle);
+  --chart-3: var(--color-inkSecondary);
   --chart-4: var(--color-inkPrimary);
   --chart-grid: #e8ecef;
   --chart-axis: var(--color-inkSecondary);
@@ -204,10 +204,10 @@
   --status-neutral-bg: var(--color-darkSubtle);
   --status-neutral-fg: var(--color-darkSecondary);
 
-  --chart-1: var(--color-tealAccent);
-  --chart-2: var(--color-limeAccent);
-  --chart-3: var(--color-periwinkle);
-  --chart-4: var(--color-softMint);
+  --chart-1: var(--accent);
+  --chart-2: var(--color-periwinkle);
+  --chart-3: var(--color-darkSecondary);
+  --chart-4: var(--color-darkInk);
   --chart-grid: var(--color-darkHairline);
   --chart-axis: var(--color-darkSecondary);
 
