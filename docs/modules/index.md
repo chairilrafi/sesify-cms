@@ -39,6 +39,7 @@ untuk halaman ramping.
 | Member (CRM) | `/customers` | owner | — |
 | Outbound Webhook | `/webhooks` | owner | — |
 | Analitik Okupansi & Coach | `/analytics`, `/staff/analytics` | owner, staff | — |
+| Email Template (console) | `/console/email-templates` | superadmin | — |
 | Staff operasional | `/staff/today`, `/staff/checkin`, `/staff/calendar` | staff | [module-staff.md](./module-staff.md) |
 
 ## Konvensi

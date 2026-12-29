@@ -61,6 +61,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         { to: "/console/subscriptions", label: "Langganan", icon: <IconCard /> },
         { to: "/console/posts", label: "Blog", icon: <IconBook /> },
         { to: "/console/banners", label: "Banner", icon: <IconImage /> },
+        { to: "/console/email-templates", label: "Email Template", icon: <IconBook /> },
         { to: "/console/bookings", label: "Booking", icon: <IconTicket /> },
         { to: "/console/payouts", label: "Payout", icon: <IconWallet /> },
         { to: "/console/domains", label: "Domain", icon: <IconGlobe /> },
