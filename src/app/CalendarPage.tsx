@@ -40,6 +40,10 @@ interface Slot {
   end_at: string;
   cap_total: number;
   cap_booked: number;
+  min_participants?: number;
+  cutoff_hours?: number;
+  min_action?: "warn" | "auto_cancel" | string;
+  min_checked_at?: string | null;
   status: "open" | "closed" | string;
 }
 
@@ -260,6 +264,49 @@ export default function CalendarPage() {
       invalidateCalendar();
     },
     onError: () => toast({ title: "Gagal menetapkan instruktur", tone: "danger" }),
+    onSettled: () => setBusySlotId(null),
+  });
+
+  const updateMinAction = useMutation({
+    mutationFn: async ({ slotId, minAction }: { slotId: string; minAction: string }) => {
+      setBusySlotId(slotId);
+      await api.put(`/api/tenant/v1/slots/${slotId}`, { min_action: minAction });
+    },
+    onSuccess: () => {
+      toast({ title: "Aksi minimum peserta diperbarui", tone: "ok" });
+      invalidateCalendar();
+    },
+    onError: () => toast({ title: "Gagal memperbarui aksi minimum", tone: "danger" }),
+    onSettled: () => setBusySlotId(null),
+  });
+
+  const checkMin = useMutation({
+    mutationFn: async (slotId: string) => {
+      setBusySlotId(slotId);
+      const res = await api.post(`/api/tenant/v1/slots/${slotId}/check-minimum`, {});
+      return res.data as {
+        checked: number;
+        warned: number;
+        auto_cancelled: number;
+        credits_refunded: number;
+      };
+    },
+    onSuccess: (d) => {
+      if (d?.auto_cancelled > 0) {
+        toast({
+          title: "Slot dibatalkan otomatis (kurang minimum)",
+          description:
+            d.credits_refunded > 0 ? `${d.credits_refunded} kredit dikembalikan.` : undefined,
+          tone: "warn",
+        });
+      } else if (d?.warned > 0) {
+        toast({ title: "Peringatan: peserta masih di bawah minimum", tone: "warn" });
+      } else {
+        toast({ title: "Minimum peserta aman / belum jatuh cut-off", tone: "ok" });
+      }
+      invalidateCalendar();
+    },
+    onError: () => toast({ title: "Gagal mengecek minimum peserta", tone: "danger" }),
     onSettled: () => setBusySlotId(null),
   });
 
@@ -840,7 +887,43 @@ export default function CalendarPage() {
                               {instructorMap.get(s.instructor_id) ?? s.instructor_name ?? "Coach"}
                             </Badge>
                           ) : null}
+                          {(s.min_participants ?? 0) > 0 &&
+                          s.cap_booked < (s.min_participants ?? 0) &&
+                          s.status === "open" ? (
+                            <Badge tone="warn" dot={false}>
+                              Kurang Min ({s.cap_booked}/{s.min_participants})
+                            </Badge>
+                          ) : null}
                         </div>
+
+                        {canEdit && (s.min_participants ?? 0) > 0 && s.status === "open" ? (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-3.5">
+                            <div className="min-w-[130px] flex-1">
+                              <FilterDropdown
+                                fullWidth
+                                hideEmptyOption
+                                ariaLabel="Aksi jika kurang minimum"
+                                placeholder="Aksi minimum"
+                                value={s.min_action ?? "warn"}
+                                onChange={(val) =>
+                                  updateMinAction.mutate({ slotId: s.id, minAction: val })
+                                }
+                                options={[
+                                  { value: "warn", label: "Peringatan saja" },
+                                  { value: "auto_cancel", label: "Auto-cancel" },
+                                ]}
+                              />
+                            </div>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() => checkMin.mutate(s.id)}
+                            >
+                              Cek Min
+                            </Button>
+                          </div>
+                        ) : null}
 
                         {canEdit && (instructorsQ.data ?? []).length > 0 ? (
                           <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-3.5">

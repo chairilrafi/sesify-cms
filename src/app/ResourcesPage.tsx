@@ -6,14 +6,12 @@ import { formatIDR } from "@/lib/format";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { DataTable, type RowAction } from "@/shared/DataTable";
 import { ConfirmDialog } from "@/shared/Dialog";
-import { FilterDropdown, type FilterDropdownOption } from "@/shared/FilterDropdown";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import type { FilterDropdownOption } from "@/shared/FilterDropdown";
 import {
   IconBuilding,
-  IconCheck,
   IconClock,
-  IconClose,
   IconEdit,
   IconLayers,
   IconPlus,
@@ -21,17 +19,14 @@ import {
   IconTag,
   IconTrash,
   IconUsers,
-  IconWallet,
 } from "@/shared/icons";
-import { ListToolbar } from "@/shared/ListToolbar";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
-import { SearchInput } from "@/shared/SearchInput";
 import { StatCard } from "@/shared/StatCard";
-import { EmptyState, ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
-import { Table, Td, Tr } from "@/shared/Table";
+import { StatSkeleton } from "@/shared/States";
 import { Thumbnail } from "@/shared/Thumbnail";
 import { useToast } from "@/shared/Toast";
-import { type ViewMode, ViewToggle } from "@/shared/ViewToggle";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 interface Resource {
   id: string;
@@ -77,9 +72,6 @@ function resourceBadgeText(name: string): string {
   return name.slice(0, 2).toUpperCase();
 }
 
-const GRID_ACTION_SURFACE =
-  "bg-surface/85 dark:bg-darkCard/85 text-inkPrimary dark:text-darkInk shadow-[0_1px_2px_rgb(0_0_0/0.2)] backdrop-blur hover:bg-surface dark:hover:bg-darkCard";
-
 async function fetchResources(): Promise<Resource[]> {
   const res = await api.get("/api/tenant/v1/resources");
   return (res.data?.items ?? res.data ?? []) as Resource[];
@@ -115,29 +107,6 @@ export default function ResourcesPage() {
   const avgPrice =
     items.length > 0
       ? Math.round(items.reduce((sum, r) => sum + (r.price ?? 0), 0) / items.length)
-      : 0;
-
-  // 5 mini bar distribusi harga nyata (sorted naik, dinormalisasi ke max).
-  const priceBars = React.useMemo(() => {
-    if (items.length === 0) return [20, 20, 20, 20, 20];
-    const sorted = [...items].map((r) => r.price ?? 0).sort((a, b) => a - b);
-    const max = sorted[sorted.length - 1] || 1;
-    const picked = Array.from({ length: 5 }, (_, i) => {
-      const idx = Math.round((i / 4) * (sorted.length - 1));
-      return Math.max(20, Math.round((sorted[idx] / max) * 100));
-    });
-    return picked;
-  }, [items]);
-
-  const dotCap = 12;
-  const totalDotsFilled = Math.min(dotCap, items.length);
-  const activeDotsFilled =
-    items.length > 0
-      ? Math.round((activeCount / items.length) * Math.min(dotCap, items.length))
-      : 0;
-  const inactiveDotsFilled =
-    items.length > 0
-      ? Math.round((inactiveCount / items.length) * Math.min(dotCap, items.length))
       : 0;
 
   const filtered = React.useMemo(() => {
@@ -185,32 +154,24 @@ export default function ResourcesPage() {
     onError: () => toast({ title: "Gagal menghapus resource", tone: "danger" }),
   });
 
-  const actionsFor = (r: Resource, overlay: boolean) => {
-    const surface = overlay ? GRID_ACTION_SURFACE : undefined;
-    return (
-      <div className="flex items-center gap-1">
-        <ActionIconButton
-          label="Ubah"
-          icon={<IconEdit size={14} />}
-          onClick={() => openEdit(r)}
-          className={surface}
-        />
-        <ActionIconButton
-          label="Hapus"
-          tone="danger"
-          icon={<IconTrash size={14} />}
-          onClick={() => setPendingDelete(r)}
-          className={surface}
-        />
-      </div>
-    );
-  };
+  const actionsFor = (r: Resource): RowAction[] => [
+    {
+      label: "Ubah",
+      icon: <IconEdit size={14} />,
+      onClick: () => openEdit(r),
+    },
+    {
+      label: "Hapus",
+      tone: "danger",
+      icon: <IconTrash size={14} />,
+      onClick: () => setPendingDelete(r),
+    },
+  ];
 
   const showEmpty = !query.isLoading && !query.isError && items.length === 0;
-  const showNoMatch = !showEmpty && !query.isLoading && !query.isError && filtered.length === 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Resources"
         description="Lapangan, dokter, ruangan, atau kelas yang bisa dipesan lintas cabang."
@@ -223,258 +184,214 @@ export default function ResourcesPage() {
 
       {/* KPI SSOT SESIFY */}
       {query.isLoading ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <StatSkeleton key={i} />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard
-            label="Total resource"
-            value={items.length}
-            icon={<IconLayers size={14} />}
-            hint={`${sites.length} cabang`}
-            dots={{ filled: totalDotsFilled, total: dotCap, color: "var(--color-limeAccent)" }}
-          />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Total resource" value={items.length} pill={`${sites.length} cabang`} />
           <StatCard
             label="Aktif"
             value={activeCount}
-            unit={items.length > 0 ? `dari ${items.length}` : undefined}
-            icon={<IconCheck size={14} />}
-            hint={items.length > 0 ? `${activePct}% dari total` : "siap dipesan"}
-            dots={{ filled: activeDotsFilled, total: dotCap, color: "var(--status-ok-fg)" }}
-            tone="primary"
+            pill={items.length > 0 ? `${activePct}%` : undefined}
+            pillTone="sage"
           />
-          <StatCard
-            label="Rata-rata harga"
-            value={formatIDR(avgPrice)}
-            icon={<IconWallet size={14} />}
-            hint="per sesi"
-            bars={priceBars}
-          />
-          <StatCard
-            label="Nonaktif"
-            value={inactiveCount}
-            icon={<IconClose size={14} />}
-            hint="tidak tayang publik"
-            dots={{
-              filled: inactiveDotsFilled,
-              total: dotCap,
-              color: "var(--status-neutral-fg)",
-            }}
-          />
+          <StatCard label="Rata-rata harga" value={formatIDR(avgPrice)} pill="per sesi" />
+          <StatCard label="Nonaktif" value={inactiveCount} />
         </div>
       )}
 
       {/* Satu container Card — toolbar + grid/list */}
       <Card>
         <Card.Body className="p-0">
-          <div className="border-b border-hairline dark:border-darkHairline px-3.5 py-3">
-            <ListToolbar
-              filters={
-                <>
-                  <FilterDropdown
-                    ariaLabel="Filter cabang"
-                    placeholder="Semua cabang"
-                    icon={<IconBuilding size={13} />}
-                    value={siteFilter}
-                    onChange={setSiteFilter}
-                    options={sites.map((s) => ({ value: s.id, label: s.name }))}
-                  />
-                  <FilterDropdown
-                    ariaLabel="Filter tipe"
-                    placeholder="Semua tipe"
-                    icon={<IconSliders size={13} />}
-                    value={typeFilter}
-                    onChange={setTypeFilter}
-                    options={TYPE_OPTIONS}
-                  />
-                  <FilterDropdown
-                    ariaLabel="Filter status"
-                    placeholder="Semua status"
-                    icon={<IconTag size={13} />}
-                    value={statusFilter}
-                    onChange={setStatusFilter}
-                    options={STATUS_OPTIONS}
-                  />
-                  {hasFilters ? (
-                    <Button size="xs" variant="ghost" onClick={resetFilters}>
-                      Reset
-                    </Button>
-                  ) : null}
-                </>
-              }
-              search={
-                <SearchInput
-                  value={search}
-                  onChange={setSearch}
-                  placeholder="Cari nama atau cabang…"
-                  ariaLabel="Cari resource"
-                  className="w-full"
-                />
-              }
-              actions={<ViewToggle value={view} onChange={setView} />}
-            />
-          </div>
-
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <div className="p-3.5">
-              <LoadingState rows={4} />
-            </div>
-          ) : showEmpty ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconSliders size={16} />}
-              title="Belum ada resource"
-              hint="Contoh: Lapangan 1, kapasitas 4, 60 menit, Rp250.000."
-              action={
-                <Button size="sm" leadingIcon={<IconPlus size={14} />} onClick={openCreate}>
-                  Tambah resource
-                </Button>
-              }
-            />
-          ) : showNoMatch ? (
-            <EmptyState
-              className="m-3.5"
-              title="Tidak ada resource cocok"
-              hint="Ubah kata kunci atau filter yang dipilih."
-              action={
-                <Button size="sm" variant="ghost" onClick={resetFilters}>
-                  Reset filter
-                </Button>
-              }
-            />
-          ) : view === "grid" ? (
-            <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((r) => {
+          <DataTable<Resource>
+            columns={[
+              {
+                key: "name",
+                header: "Nama",
+                cell: (r) => (
+                  <div className="flex items-center gap-2.5">
+                    <Thumbnail
+                      seed={`${r.name}-${r.site_id}`}
+                      label={resourceBadgeText(r.name)}
+                      size="sm"
+                    />
+                    <span className="truncate font-medium text-inkPrimary dark:text-darkInk">
+                      {r.name}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                key: "site",
+                header: "Cabang",
+                cell: (r) => (
+                  <span className="text-inkSecondary dark:text-darkSecondary">
+                    {siteName.get(r.site_id) ?? "—"}
+                  </span>
+                ),
+              },
+              {
+                key: "type",
+                header: "Tipe",
+                cell: (r) => (
+                  <Badge tone="neutral" dot={false}>
+                    {TYPE_LABEL[r.type] ?? r.type}
+                  </Badge>
+                ),
+              },
+              {
+                key: "capacity",
+                header: "Kapasitas",
+                align: "right",
+                cell: (r) => (
+                  <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
+                    {r.capacity}
+                  </span>
+                ),
+              },
+              {
+                key: "duration",
+                header: "Durasi",
+                align: "right",
+                cell: (r) => (
+                  <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
+                    {r.duration_min} mnt
+                  </span>
+                ),
+              },
+              {
+                key: "price",
+                header: "Harga",
+                align: "right",
+                className: "pr-6",
+                cell: (r) => (
+                  <span className="font-medium font-tabular text-inkPrimary dark:text-darkInk">
+                    {formatIDR(r.price)}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                className: "pl-6",
+                cell: (r) =>
+                  r.is_active === false ? <Badge>Nonaktif</Badge> : <Badge tone="ok">Aktif</Badge>,
+              },
+            ]}
+            rows={filtered}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: "Cari nama atau cabang…",
+              ariaLabel: "Cari resource",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter cabang",
+                placeholder: "Semua cabang",
+                icon: <IconBuilding size={13} />,
+                value: siteFilter,
+                onChange: setSiteFilter,
+                options: sites.map((s) => ({ value: s.id, label: s.name })),
+              },
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter tipe",
+                placeholder: "Semua tipe",
+                icon: <IconSliders size={13} />,
+                value: typeFilter,
+                onChange: setTypeFilter,
+                options: TYPE_OPTIONS,
+              },
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter status",
+                placeholder: "Semua status",
+                icon: <IconTag size={13} />,
+                value: statusFilter,
+                onChange: setStatusFilter,
+                options: STATUS_OPTIONS,
+              },
+            ]}
+            onReset={hasFilters ? resetFilters : undefined}
+            view={{ value: view, onChange: setView }}
+            grid={{
+              render: (r) => {
                 const isActive = r.is_active !== false;
                 return (
-                  <article
-                    key={r.id}
-                    className="group relative flex cursor-pointer flex-col justify-between gap-4 rounded-[24px] border border-hairline dark:border-darkHairline bg-surface dark:bg-darkCard p-4 transition-[border-color,box-shadow] duration-[var(--dur-fast)] ease-soft hover:border-tealAccent/50"
-                    style={{ boxShadow: "var(--shadow-card)" }}
-                  >
-                    {/* Header: thumb kecil + nama + cabang/tipe + status */}
-                    <div className="flex items-start justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(r)}
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none after:absolute after:inset-0 after:rounded-[24px] focus-visible:text-tealAccent focus-visible:after:ring-[3px] focus-visible:after:ring-tealAccent/30"
-                      >
-                        <Thumbnail
-                          seed={`${r.name}-${r.site_id}`}
-                          label={resourceBadgeText(r.name)}
-                          size="sm"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-display text-[14px] font-semibold tracking-[-0.015em] text-inkPrimary dark:text-darkInk transition-colors ease-soft group-hover:text-tealAccent">
-                            {r.name}
-                          </span>
-                          <span className="mt-0.5 block truncate text-xs text-inkSecondary dark:text-darkSecondary">
-                            {TYPE_LABEL[r.type] ?? r.type} · {siteName.get(r.site_id) ?? "—"}
-                          </span>
-                        </span>
-                      </button>
-
-                      <span
-                        className={
-                          isActive
-                            ? "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--status-ok-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--status-ok-fg)]"
-                            : "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--status-danger-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--status-danger-fg)]"
-                        }
-                      >
-                        <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-                        {isActive ? "Aktif" : "Nonaktif"}
-                      </span>
-                    </div>
-
-                    {/* Specs strip */}
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-inkSecondary dark:text-darkSecondary">
-                      <span className="inline-flex items-center gap-1.5 font-tabular">
-                        <IconClock size={13} className="shrink-0" />
-                        {r.duration_min} menit
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 font-tabular">
-                        <IconUsers size={13} className="shrink-0" />
-                        Kapasitas {r.capacity}
-                      </span>
-                    </div>
-
-                    {/* Footer: harga menonjol + aksi */}
-                    <div className="flex items-end justify-between gap-3 border-t border-hairline dark:border-darkHairline pt-3">
-                      <p className="font-display text-lg font-bold leading-none tracking-[-0.025em] font-tabular text-inkPrimary dark:text-darkInk">
-                        {formatIDR(r.price)}
-                        <span className="ml-1 font-body text-[12px] font-normal tracking-normal text-inkSecondary dark:text-darkSecondary">
-                          / sesi
-                        </span>
-                      </p>
-                      <div className="relative z-10">{actionsFor(r, false)}</div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <Table
-              head={["Nama", "Cabang", "Tipe", "Kapasitas", "Durasi", "Harga", "Status", "Aksi"]}
-              align={["left", "left", "left", "right", "right", "right", "left", "right"]}
-            >
-              {filtered.map((r) => (
-                <Tr key={r.id} onClick={() => openEdit(r)}>
-                  <Td>
-                    <div className="flex items-center gap-2.5">
+                  <ListCard
+                    onClick={() => openEdit(r)}
+                    cover={
                       <Thumbnail
                         seed={`${r.name}-${r.site_id}`}
                         label={resourceBadgeText(r.name)}
                         size="sm"
                       />
-                      <span className="truncate font-medium text-inkPrimary dark:text-darkInk">
-                        {r.name}
-                      </span>
-                    </div>
-                  </Td>
-                  <Td>
-                    <span className="text-inkSecondary dark:text-darkSecondary">
-                      {siteName.get(r.site_id) ?? "—"}
-                    </span>
-                  </Td>
-                  <Td>
-                    <Badge tone="neutral" dot={false}>
-                      {TYPE_LABEL[r.type] ?? r.type}
-                    </Badge>
-                  </Td>
-                  <Td align="right">
-                    <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
-                      {r.capacity}
-                    </span>
-                  </Td>
-                  <Td align="right">
-                    <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
-                      {r.duration_min} mnt
-                    </span>
-                  </Td>
-                  <Td align="right">
-                    <span className="font-medium font-tabular text-inkPrimary dark:text-darkInk">
-                      {formatIDR(r.price)}
-                    </span>
-                  </Td>
-                  <Td>
-                    {r.is_active === false ? (
-                      <Badge>Nonaktif</Badge>
-                    ) : (
-                      <Badge tone="ok">Aktif</Badge>
-                    )}
-                  </Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">{actionsFor(r, false)}</HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-            </Table>
-          )}
+                    }
+                    title={r.name}
+                    subtitle={`${TYPE_LABEL[r.type] ?? r.type} · ${siteName.get(r.site_id) ?? "—"}`}
+                    description={
+                      <>
+                        <span className="inline-flex items-center gap-1.5">
+                          <IconClock size={13} className="shrink-0" />
+                          {r.duration_min} menit
+                        </span>
+                        <span className="ml-4 inline-flex items-center gap-1.5">
+                          <IconUsers size={13} className="shrink-0" />
+                          Kapasitas {r.capacity}
+                        </span>
+                        <span className="mt-2 block text-[14px] font-bold text-inkPrimary dark:text-darkInk">
+                          {formatIDR(r.price)}
+                          <span className="ml-1 text-[12px] font-normal text-inkSecondary dark:text-darkSecondary">
+                            / sesi
+                          </span>
+                        </span>
+                      </>
+                    }
+                    badge={
+                      isActive ? (
+                        <Badge tone="ok">Aktif</Badge>
+                      ) : (
+                        <Badge tone="danger">Nonaktif</Badge>
+                      )
+                    }
+                    actions={actionsFor(r)}
+                  />
+                );
+              },
+            }}
+            actions={actionsFor}
+            onRowClick={(r) => openEdit(r)}
+            empty={
+              showEmpty
+                ? {
+                    icon: <IconLayers size={16} />,
+                    title: "Belum ada resource",
+                    hint: "Tambahkan lapangan, dokter, ruangan, atau kelas.",
+                    action: (
+                      <Button size="sm" leadingIcon={<IconPlus size={14} />} onClick={openCreate}>
+                        Tambah resource
+                      </Button>
+                    ),
+                  }
+                : {
+                    title: "Tidak ada resource cocok",
+                    hint: "Ubah kata kunci atau filter yang dipilih.",
+                    action: (
+                      <Button size="sm" variant="ghost" onClick={resetFilters}>
+                        Reset filter
+                      </Button>
+                    ),
+                  }
+            }
+          />
         </Card.Body>
       </Card>
 

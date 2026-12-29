@@ -19,6 +19,8 @@ export interface ResourceItem {
   capacity: number;
   duration_min: number;
   price: number;
+  default_min_participants?: number;
+  min_cutoff_hours?: number;
   is_active?: boolean;
 }
 
@@ -37,6 +39,8 @@ const emptyForm = {
   capacity: "1",
   duration_min: "60",
   price: "150000",
+  default_min_participants: "0",
+  min_cutoff_hours: "2",
   is_active: true,
 };
 
@@ -77,6 +81,8 @@ export function ResourceSidePanel({
         capacity: String(target.capacity),
         duration_min: String(target.duration_min),
         price: String(target.price),
+        default_min_participants: String(target.default_min_participants ?? 0),
+        min_cutoff_hours: String(target.min_cutoff_hours ?? 2),
         is_active: target.is_active !== false,
       });
     } else {
@@ -103,6 +109,8 @@ export function ResourceSidePanel({
         capacity: Number(form.capacity),
         duration_min: Number(form.duration_min),
         price: Number(form.price),
+        default_min_participants: Math.max(0, Number(form.default_min_participants) || 0),
+        min_cutoff_hours: Math.max(0, Number(form.min_cutoff_hours) || 0),
         ...(target ? { is_active: form.is_active } : {}),
       };
       if (target) await api.put(`/api/tenant/v1/resources/${target.id}`, payload);
@@ -270,6 +278,29 @@ export function ResourceSidePanel({
               placeholder="Mat 1, Mat 2, Mat 3"
             />
           </Field>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Min. peserta default" hint="0 = nonaktif">
+              <Input
+                type="number"
+                min={0}
+                value={form.default_min_participants}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, default_min_participants: e.target.value }))
+                }
+                className="font-tabular"
+              />
+            </Field>
+            <Field label="Cut-off (jam)" hint="Sebelum kelas mulai">
+              <Input
+                type="number"
+                min={0}
+                value={form.min_cutoff_hours}
+                onChange={(e) => setForm((f) => ({ ...f, min_cutoff_hours: e.target.value }))}
+                className="font-tabular"
+              />
+            </Field>
+          </div>
 
           {isEdit ? (
             <fieldset className="flex flex-col gap-2">

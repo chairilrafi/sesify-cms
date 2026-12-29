@@ -1,300 +1,309 @@
-import {
-  type ColumnDef,
-  flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
-  type PaginationState,
-  type RowData,
-  type SortingState,
-  useReactTable,
-} from "@tanstack/react-table";
+import { clsx } from "clsx";
 import * as React from "react";
-import { cn } from "@/lib/cn";
-import { Pagination, type PaginationProps } from "@/shared/Pagination";
-import { EmptyState } from "@/shared/States";
+import { twMerge } from "tailwind-merge";
+import { Button } from "@/shared/Button";
+import { FilterDropdown } from "@/shared/FilterDropdown";
+import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import { Pagination } from "@/shared/Pagination";
+import { SearchInput } from "@/shared/SearchInput";
+import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
+import { type ViewMode, ViewToggle } from "@/shared/ViewToggle";
 
-/** Meta kolom: kontrol perataan header & sel (default left). */
-declare module "@tanstack/react-table" {
-  interface ColumnMeta<TData extends RowData, TValue> {
-    align?: "left" | "center" | "right";
-  }
+export interface DataColumn<T> {
+  key: string;
+  header: React.ReactNode;
+  cell: (row: T) => React.ReactNode;
+  align?: "left" | "center" | "right";
+  className?: string;
+}
+
+export interface RowAction {
+  label: string;
+  icon: React.ReactNode;
+  onClick?: () => void;
+  /** Tautan eksternal (membuka tab baru) — pengganti onClick. */
+  href?: string;
+  tone?: "default" | "danger";
+  disabled?: boolean;
+  hidden?: boolean;
+}
+
+export interface DataTableFilter {
+  kind: "pills" | "dropdown";
+  ariaLabel: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string; dotColor?: string }[];
+  placeholder?: string;
+  icon?: React.ReactNode;
 }
 
 export interface DataTableProps<T extends object> {
-  columns: ColumnDef<T, unknown>[];
-  data: T[];
-  isLoading?: boolean;
-  /** Filter global: controlled bila disediakan, else internal. */
-  globalFilter?: string;
-  onGlobalFilterChange?: (v: string) => void;
-  /** Pagination server-driven; bila diisi, pagination internal di-nonaktifkan. */
-  pagination?: PaginationProps;
-  /** Slot aksi baris — dirender sebagai kolom terakhir. */
-  rowActions?: (row: T) => React.ReactNode;
-  /** Klik baris (navigasi detail). Sel aksi otomatis di-stop dari event ini. */
-  onRowClick?: (row: T) => void;
-  emptyIcon?: React.ReactNode;
-  emptyTitle?: string;
-  emptyDescription?: string;
-  /** Id unik baris; default `id` bila ada, else index. */
+  columns: DataColumn<T>[];
+  rows: T[];
   getRowId?: (row: T) => string;
+  isLoading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
+  search?: {
+    value: string;
+    onChange: (value: string) => void;
+    placeholder?: string;
+    ariaLabel?: string;
+  };
+  filters?: DataTableFilter[];
+  onReset?: () => void;
+  /** Kolom aksi cepat terakhir (ghost icon, muncul saat hover). */
+  actions?: (row: T) => RowAction[];
+  onRowClick?: (row: T) => void;
+  pagination?: {
+    page: number;
+    pageSize: number;
+    total: number;
+    onPageChange: (page: number) => void;
+    onPageSizeChange?: (size: number) => void;
+    info?: string;
+  };
+  empty?: {
+    icon?: React.ReactNode;
+    title: string;
+    hint?: string;
+    action?: React.ReactNode;
+  };
+  /** Tampilan kartu untuk view grid. */
+  grid?: {
+    render: (row: T) => React.ReactNode;
+    className?: string;
+  };
+  view?: { value: ViewMode; onChange: (value: ViewMode) => void };
   className?: string;
 }
 
 /**
- * Tabel generik (SSoT) berbasis TanStack Table. Semua halaman list memakai
- * komponen ini — cukup beri `columns` + `data`, tidak perlu menyusun table
- * atau pagination sendiri.
+ * Tabel generik SSOT (gaya kova): toolbar (search + pill/dropdown filter +
+ * view toggle) → tabel/grid → pagination, dengan state loading/error/empty
+ * dan kolom "Aksi" ghost yang muncul saat hover. Halaman cukup kirim columns,
+ * rows, filter/search callback, dan aksi baris.
  */
 export function DataTable<T extends object>({
   columns,
-  data,
-  isLoading,
-  globalFilter,
-  onGlobalFilterChange,
-  pagination,
-  rowActions,
-  onRowClick,
-  emptyIcon,
-  emptyTitle = "Belum ada data",
-  emptyDescription,
+  rows,
   getRowId,
+  isLoading,
+  error,
+  onRetry,
+  search,
+  filters,
+  onReset,
+  actions,
+  onRowClick,
+  pagination,
+  empty,
+  grid,
+  view,
   className,
 }: DataTableProps<T>) {
-  const [sorting, setSorting] = React.useState<SortingState>([]);
-  const [internalGlobalFilter, setInternalGlobalFilter] = React.useState("");
-  const [internalPagination, setInternalPagination] = React.useState<PaginationState>({
-    pageIndex: 0,
-    pageSize: 10,
-  });
+  const hasToolbar = Boolean(search || filters?.length || onReset || view);
 
-  const filterValue = globalFilter ?? internalGlobalFilter;
-  const onFilterChange = onGlobalFilterChange ?? setInternalGlobalFilter;
+  const total = pagination?.total ?? rows.length;
+  const page = pagination?.page ?? 1;
+  const pageSize = pagination?.pageSize ?? (rows.length || 1);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
 
-  const serverPaginated = Boolean(pagination);
-  const tableData = React.useMemo(() => (isLoading ? [] : data), [isLoading, data]);
-
-  const displayColumns = React.useMemo(() => {
-    if (!rowActions) return columns;
-    return [
-      ...columns,
-      {
-        id: "__actions",
-        header: () => null,
-        cell: ({ row }) => rowActions(row.original),
-      } as ColumnDef<T, unknown>,
-    ];
-  }, [columns, rowActions]);
-
-  const table = useReactTable({
-    data: tableData,
-    columns: displayColumns,
-    state: {
-      sorting,
-      globalFilter: filterValue,
-      pagination: serverPaginated ? undefined : internalPagination,
-    },
-    onSortingChange: setSorting,
-    onGlobalFilterChange: onFilterChange,
-    onPaginationChange: setInternalPagination,
-    globalFilterFn: "includesString",
-    getRowId: getRowId
-      ? (row) => getRowId(row)
-      : (row) => String((row as { id?: unknown }).id ?? ""),
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    manualPagination: serverPaginated,
-    autoResetPageIndex: false,
-  });
-
-  if (isLoading) {
-    return <TableSkeleton columnCount={displayColumns.length} />;
-  }
-
-  if (table.getRowModel().rows.length === 0) {
-    return (
-      <EmptyState className="m-4" icon={emptyIcon} title={emptyTitle} hint={emptyDescription} />
-    );
-  }
+  const showGrid = view?.value === "grid" && Boolean(grid);
 
   return (
-    <div className={className}>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] border-collapse text-left text-[13px]">
-          <thead>
-            {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id} className="border-b border-hairline dark:border-darkHairline">
-                {hg.headers.map((header) => {
-                  const canSort = header.column.getCanSort();
-                  const sorted = header.column.getIsSorted();
-                  const align = header.column.columnDef.meta?.align;
-                  return (
-                    <th
-                      key={header.id}
-                      scope="col"
-                      aria-sort={
-                        sorted === "asc"
-                          ? "ascending"
-                          : sorted === "desc"
-                            ? "descending"
-                            : undefined
-                      }
-                      className={cn(
-                        "whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-inkSecondary dark:text-darkSecondary",
-                        align === "right" && "text-right",
-                        align === "center" && "text-center",
-                        sorted && "text-inkPrimary dark:text-limeAccent",
-                      )}
-                    >
-                      {header.isPlaceholder ? null : canSort ? (
-                        <button
-                          type="button"
-                          onClick={header.column.getToggleSortingHandler()}
-                          className={cn(
-                            "inline-flex items-center gap-1 transition-colors ease-soft hover:text-inkPrimary dark:hover:text-white",
-                            align === "right" && "flex-row-reverse",
-                          )}
-                        >
-                          {flexRender(header.column.columnDef.header, header.getContext())}
-                          <SortIcon state={sorted} />
-                        </button>
-                      ) : (
-                        flexRender(header.column.columnDef.header, header.getContext())
-                      )}
-                    </th>
-                  );
-                })}
-              </tr>
-            ))}
-          </thead>
-          <tbody className="divide-y divide-hairline dark:divide-darkHairline">
-            {table.getRowModel().rows.map((row) => {
-              const clickable = Boolean(onRowClick);
-              return (
-                <tr
-                  key={row.id}
-                  data-clickable={clickable || undefined}
-                  tabIndex={clickable ? 0 : undefined}
-                  onClick={
-                    onRowClick
-                      ? (e) => {
-                          // Abaikan klik pada sel aksi (tombol per baris).
-                          if ((e.target as HTMLElement).closest("[data-row-action]")) return;
-                          onRowClick(row.original);
-                        }
-                      : undefined
-                  }
-                  onKeyDown={
-                    onRowClick
-                      ? (e) => {
-                          if (e.key !== "Enter" && e.key !== " ") return;
-                          if ((e.target as HTMLElement).closest("[data-row-action]")) return;
-                          e.preventDefault();
-                          onRowClick(row.original);
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    "group transition-colors ease-soft hover:bg-subtle/70 dark:hover:bg-darkSubtle/60",
-                    clickable &&
-                      "cursor-pointer focus-visible:relative focus-visible:z-10 focus-visible:bg-subtle/70 dark:focus-visible:bg-darkSubtle/60",
-                  )}
-                >
-                  {row.getVisibleCells().map((cell) => {
-                    const align = cell.column.columnDef.meta?.align;
+    <div className={twMerge(clsx("space-y-4", className))}>
+      {hasToolbar ? (
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            {search ? (
+              <SearchInput
+                value={search.value}
+                onChange={search.onChange}
+                placeholder={search.placeholder}
+                ariaLabel={search.ariaLabel}
+                className="w-full sm:w-72"
+              />
+            ) : null}
+            {filters
+              ?.filter((f) => f.kind === "dropdown")
+              .map((f) => (
+                <FilterDropdown
+                  key={f.ariaLabel}
+                  ariaLabel={f.ariaLabel}
+                  placeholder={f.placeholder ?? "Semua"}
+                  icon={f.icon}
+                  value={f.value}
+                  onChange={f.onChange}
+                  options={f.options.filter((o) => o.value)}
+                />
+              ))}
+            {onReset ? (
+              <Button size="xs" variant="ghost" onClick={onReset}>
+                Reset
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {filters
+              ?.filter((f) => f.kind === "pills")
+              .map((f) => (
+                <div key={f.ariaLabel} className="flex flex-wrap items-center gap-1.5">
+                  {f.options.map((o) => {
+                    const active = f.value === o.value;
                     return (
-                      <td
-                        key={cell.id}
-                        className={cn(
-                          "px-4 py-3 text-inkPrimary dark:text-darkInk",
-                          align === "right" && "text-right tabular-nums",
-                          align === "center" && "text-center",
+                      <button
+                        key={o.value || "__all"}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => f.onChange(o.value)}
+                        className={clsx(
+                          "rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all",
+                          active
+                            ? "bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary"
+                            : "bg-subtle dark:bg-darkSubtle text-inkSecondary dark:text-darkSecondary hover:text-inkPrimary dark:hover:text-white",
                         )}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
+                        {o.label}
+                      </button>
                     );
                   })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {serverPaginated && pagination ? (
-        <Pagination {...pagination} />
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline dark:border-darkHairline px-4 py-3">
-          <span className="tabular-nums text-[11.5px] text-inkSecondary dark:text-darkSecondary">
-            {table.getRowModel().rows.length} baris
-          </span>
-          <Pagination
-            page={internalPagination.pageIndex + 1}
-            totalPages={Math.max(1, table.getPageCount())}
-            onPageChange={(p) => setInternalPagination((s) => ({ ...s, pageIndex: p - 1 }))}
-          />
+                </div>
+              ))}
+            {view && grid ? <ViewToggle value={view.value} onChange={view.onChange} /> : null}
+          </div>
         </div>
-      )}
-    </div>
-  );
-}
+      ) : null}
 
-function TableSkeleton({ columnCount }: { columnCount: number }) {
-  const cols = Math.max(1, columnCount);
-  return (
-    <div className="p-4" aria-busy="true" aria-live="polite">
-      {[0, 1, 2, 3, 4].map((r) => (
+      {error ? (
+        <ErrorState onRetry={onRetry} />
+      ) : isLoading ? (
+        <LoadingState rows={5} />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon={empty?.icon}
+          title={empty?.title ?? "Belum ada data"}
+          hint={empty?.hint}
+          action={empty?.action}
+        />
+      ) : showGrid && grid ? (
         <div
-          key={r}
-          className="flex gap-4 border-t border-hairline dark:border-darkHairline py-3 first:border-t-0 first:pt-0"
-          style={{ animationDelay: `${r * 80}ms` }}
+          className={twMerge(
+            clsx("grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3", grid.className),
+          )}
         >
-          {Array.from({ length: cols }).map((_, c) => (
-            <div
-              key={c}
-              className="h-3.5 flex-1 rounded-full shimmer-bg"
-              style={{ animationDelay: `${r * 80}ms` }}
-            />
+          {rows.map((row) => (
+            <React.Fragment key={getRowId?.(row) ?? String((row as { id?: unknown }).id ?? "")}>
+              {grid.render(row)}
+            </React.Fragment>
           ))}
         </div>
-      ))}
-    </div>
-  );
-}
-
-function SortIcon({ state }: { state: false | "asc" | "desc" }) {
-  const active = state === "asc" || state === "desc";
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={cn(
-        "shrink-0 opacity-40",
-        active && "opacity-100 text-inkPrimary dark:text-limeAccent",
-      )}
-      aria-hidden
-    >
-      {state === "asc" ? (
-        <path d="m18 15-6-6-6 6" />
-      ) : state === "desc" ? (
-        <path d="m6 9 6 6 6-6" />
       ) : (
         <>
-          <path d="m8 9 4-4 4 4" />
-          <path d="m16 15-4 4-4-4" />
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-hairline dark:border-darkHairline">
+                  {columns.map((col) => (
+                    <th
+                      key={col.key}
+                      scope="col"
+                      className={twMerge(
+                        clsx(
+                          "whitespace-nowrap px-3 pb-3 first:pl-0 text-[11px] font-semibold uppercase tracking-wider text-inkSecondary dark:text-darkSecondary",
+                          !actions && "last:pr-0",
+                          col.align === "right" && "text-right",
+                          col.align === "center" && "text-center",
+                          col.className,
+                        ),
+                      )}
+                    >
+                      {col.header}
+                    </th>
+                  ))}
+                  {actions ? (
+                    <th
+                      scope="col"
+                      className="whitespace-nowrap pb-3 pl-3 text-right text-[11px] font-semibold uppercase tracking-wider text-inkSecondary dark:text-darkSecondary"
+                    >
+                      Aksi
+                    </th>
+                  ) : null}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hairline dark:divide-darkHairline">
+                {rows.map((row) => {
+                  const id = getRowId?.(row) ?? String((row as { id?: unknown }).id ?? "");
+                  const rowActions = actions?.(row).filter((a) => !a.hidden) ?? [];
+                  const clickable = Boolean(onRowClick);
+                  return (
+                    <tr
+                      key={id}
+                      onClick={clickable ? () => onRowClick?.(row) : undefined}
+                      className={clsx(
+                        "group transition-colors ease-soft hover:bg-subtle/70 dark:hover:bg-darkSubtle/60",
+                        clickable &&
+                          "cursor-pointer focus-visible:relative focus-visible:z-10 focus-visible:bg-subtle/70 dark:focus-visible:bg-darkSubtle/60",
+                      )}
+                    >
+                      {columns.map((col) => (
+                        <td
+                          key={col.key}
+                          className={twMerge(
+                            clsx(
+                              "px-3 py-3.5 first:pl-0 text-inkPrimary dark:text-darkInk",
+                              !actions && "last:pr-0",
+                              col.align === "right" && "text-right tabular-nums",
+                              col.align === "center" && "text-center",
+                              col.className,
+                            ),
+                          )}
+                        >
+                          {col.cell(row)}
+                        </td>
+                      ))}
+                      {actions ? (
+                        <td className="py-3.5 pl-3 text-right">
+                          <div data-row-action>
+                            <HoverActions className="justify-end">
+                              {rowActions.map((a) => (
+                                <ActionIconButton
+                                  key={a.label}
+                                  label={a.label}
+                                  icon={a.icon}
+                                  tone={a.tone}
+                                  disabled={a.disabled}
+                                  href={a.href}
+                                  onClick={a.onClick}
+                                />
+                              ))}
+                            </HoverActions>
+                          </div>
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {pagination ? (
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              onPageChange={pagination.onPageChange}
+              rowsPerPage={pagination.onPageSizeChange ? pageSize : undefined}
+              onRowsPerPageChange={pagination.onPageSizeChange}
+              info={pagination.info ?? `${from} – ${to} dari ${total}`}
+            />
+          ) : null}
         </>
       )}
-    </svg>
+    </div>
   );
 }
