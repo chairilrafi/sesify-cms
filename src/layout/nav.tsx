@@ -17,6 +17,7 @@ import {
   IconOverview,
   IconPackage,
   IconPalette,
+  IconPrinter,
   IconScan,
   IconSettings,
   IconShield,
@@ -159,6 +160,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         { to: "/promos", label: "Promo", icon: <IconTag /> },
         { to: "/packages", label: "Paket", icon: <IconPackage /> },
         { to: "/payment", label: "Pembayaran", icon: <IconCard /> },
+        { to: "/invoices", label: "Invoice", icon: <IconPrinter /> },
       ],
     },
     {

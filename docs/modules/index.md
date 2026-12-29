@@ -23,6 +23,7 @@ untuk halaman ramping.
 | Domain | `/domains`, `/console/domains` | owner/superadmin | [module-domain.md](./module-domain.md) |
 | Users | `/users`, `/console/users` | owner/superadmin | [module-users.md](./module-users.md) |
 | Payment | `/payment`, `/console/payouts` | owner/superadmin | [module-payment.md](./module-payment.md) |
+| Invoice & Pajak | `/invoices`, `/payment` | owner | [module-invoice.md](./module-invoice.md) |
 | Promo | `/promos` | owner | [module-promo.md](./module-promo.md) |
 | Membership | `/packages` | owner | [module-membership.md](./module-membership.md) |
 | Stats | `/overview`, `/console/overview` | owner/superadmin | [module-stats.md](./module-stats.md) |

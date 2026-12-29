@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import {
+  fetchTaxInvoiceSettings,
+  type ServiceFeeType,
+  updateTaxInvoiceSettings,
+} from "@/features/invoices/service";
+import {
   createInstruction,
   deleteInstruction,
   fetchInstructions,
@@ -15,6 +20,7 @@ import {
   updateInstruction,
   updatePaymentSettings,
 } from "@/features/payment/service";
+import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatIDR } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
@@ -306,7 +312,269 @@ function SettingsTab() {
           </div>
         </Card.Body>
       </Card>
+
+      <TaxInvoiceSettingsCard />
     </div>
+  );
+}
+
+const INVOICE_PREFIX_RE = /^[A-Z0-9]{2,8}$/;
+
+function TaxInvoiceSettingsCard() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { user, isReadOnly } = useAuth();
+  const canEdit = user?.role === "owner" && !isReadOnly;
+
+  const query = useQuery({
+    queryKey: ["tax-invoice-settings"],
+    queryFn: fetchTaxInvoiceSettings,
+  });
+
+  const [taxEnabled, setTaxEnabled] = React.useState(false);
+  const [taxLabel, setTaxLabel] = React.useState("PPN");
+  const [taxRate, setTaxRate] = React.useState("11");
+  const [taxInclusive, setTaxInclusive] = React.useState(false);
+  const [serviceFeeEnabled, setServiceFeeEnabled] = React.useState(false);
+  const [serviceFeeType, setServiceFeeType] = React.useState<ServiceFeeType>("fixed");
+  const [serviceFeeValue, setServiceFeeValue] = React.useState("0");
+  const [invoicePrefix, setInvoicePrefix] = React.useState("INV");
+  const [formError, setFormError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!query.data) return;
+    setTaxEnabled(Boolean(query.data.tax_enabled));
+    setTaxLabel(query.data.tax_label ?? "PPN");
+    setTaxRate(String(query.data.tax_rate ?? 0));
+    setTaxInclusive(Boolean(query.data.tax_inclusive));
+    setServiceFeeEnabled(Boolean(query.data.service_fee_enabled));
+    setServiceFeeType(query.data.service_fee_type === "percent" ? "percent" : "fixed");
+    setServiceFeeValue(String(query.data.service_fee_value ?? 0));
+    setInvoicePrefix(query.data.invoice_prefix ?? "INV");
+  }, [query.data]);
+
+  const save = useMutation({
+    mutationFn: () => {
+      const label = taxLabel.trim();
+      const rate = Number(taxRate);
+      const feeVal = Number(serviceFeeValue);
+      const prefix = invoicePrefix.trim().toUpperCase();
+
+      if (label.length > 32) {
+        throw new Error("Label pajak maksimal 32 karakter.");
+      }
+      if (Number.isNaN(rate) || rate < 0 || rate > 100) {
+        throw new Error("Tarif pajak harus antara 0 hingga 100%.");
+      }
+      if (Number.isNaN(feeVal) || feeVal < 0) {
+        throw new Error("Nilai service fee tidak boleh negatif.");
+      }
+      if (serviceFeeType === "percent" && feeVal > 100) {
+        throw new Error("Persentase service fee maksimal 100%.");
+      }
+      if (!INVOICE_PREFIX_RE.test(prefix)) {
+        throw new Error("Prefix invoice harus 2–8 karakter huruf kapital atau angka.");
+      }
+
+      return updateTaxInvoiceSettings({
+        tax_enabled: taxEnabled,
+        tax_label: label || "PPN",
+        tax_rate: rate,
+        tax_inclusive: taxInclusive,
+        service_fee_enabled: serviceFeeEnabled,
+        service_fee_type: serviceFeeType,
+        service_fee_value: feeVal,
+        invoice_prefix: prefix,
+      });
+    },
+    onSuccess: (updated) => {
+      setFormError(null);
+      setInvoicePrefix(updated.invoice_prefix);
+      toast({ title: "Pengaturan pajak & invoice disimpan", tone: "ok" });
+      void qc.invalidateQueries({ queryKey: ["tax-invoice-settings"] });
+    },
+    onError: (err) => {
+      const apiMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      const msg = apiMsg || (err instanceof Error ? err.message : "Gagal menyimpan pengaturan.");
+      setFormError(msg);
+      toast({ title: "Gagal menyimpan pajak & invoice", description: msg, tone: "danger" });
+    },
+  });
+
+  if (query.isError) return null;
+
+  return (
+    <Card>
+      <Card.Header title="Pajak, Service Fee & Invoice" meta={canEdit ? undefined : "Hanya baca"} />
+      <Card.Body className="flex flex-col gap-4">
+        {query.isLoading ? (
+          <LoadingState rows={3} />
+        ) : (
+          <>
+            <div className="rounded-[14px] border border-hairline dark:border-darkHairline bg-canvas/50 dark:bg-darkCanvas/50 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
+                    Pajak (PPN / PB1)
+                  </p>
+                  <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+                    Terapkan pajak otomatis ke booking baru dan tampilkan di invoice.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={taxEnabled ? "primary" : "secondary"}
+                  disabled={!canEdit}
+                  onClick={() => setTaxEnabled((v) => !v)}
+                >
+                  {taxEnabled ? "Aktif" : "Nonaktif"}
+                </Button>
+              </div>
+              {taxEnabled ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <Field label="Label pajak" hint="Maks. 32 karakter, mis. PPN atau PB1.">
+                    <Input
+                      value={taxLabel}
+                      maxLength={32}
+                      disabled={!canEdit}
+                      onChange={(e) => setTaxLabel(e.target.value)}
+                      placeholder="PPN"
+                    />
+                  </Field>
+                  <Field label="Tarif (%)" hint="Rentang 0 – 100%.">
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      disabled={!canEdit}
+                      value={taxRate}
+                      onChange={(e) => setTaxRate(e.target.value)}
+                      className="font-tabular"
+                    />
+                  </Field>
+                  <Field label="Skema perhitungan">
+                    <FilterDropdown
+                      fullWidth
+                      hideEmptyOption
+                      ariaLabel="Skema perhitungan pajak"
+                      placeholder="Pilih skema"
+                      value={taxInclusive ? "inclusive" : "exclusive"}
+                      onChange={(v) => {
+                        if (!canEdit) return;
+                        setTaxInclusive(v === "inclusive");
+                      }}
+                      options={[
+                        { value: "exclusive", label: "Eksklusif (+ pajak)" },
+                        { value: "inclusive", label: "Inklusif (termasuk)" },
+                      ]}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="rounded-[14px] border border-hairline dark:border-darkHairline bg-canvas/50 dark:bg-darkCanvas/50 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
+                    Service Fee
+                  </p>
+                  <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+                    Biaya layanan tambahan pada setiap booking baru.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={serviceFeeEnabled ? "primary" : "secondary"}
+                  disabled={!canEdit}
+                  onClick={() => setServiceFeeEnabled((v) => !v)}
+                >
+                  {serviceFeeEnabled ? "Aktif" : "Nonaktif"}
+                </Button>
+              </div>
+              {serviceFeeEnabled ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Tipe service fee">
+                    <FilterDropdown
+                      fullWidth
+                      hideEmptyOption
+                      ariaLabel="Pilih tipe service fee"
+                      placeholder="Pilih tipe"
+                      value={serviceFeeType}
+                      onChange={(v) => {
+                        if (!canEdit) return;
+                        setServiceFeeType(v as ServiceFeeType);
+                      }}
+                      options={[
+                        { value: "fixed", label: "Nominal tetap (Rp)" },
+                        { value: "percent", label: "Persentase (%)" },
+                      ]}
+                    />
+                  </Field>
+                  <Field
+                    label={serviceFeeType === "percent" ? "Nilai (%)" : "Nominal (Rp)"}
+                    hint={serviceFeeType === "percent" ? "Maksimal 100%." : "Minimal Rp0."}
+                  >
+                    <Input
+                      type="number"
+                      min={0}
+                      max={serviceFeeType === "percent" ? 100 : undefined}
+                      step={serviceFeeType === "percent" ? "0.01" : "100"}
+                      disabled={!canEdit}
+                      value={serviceFeeValue}
+                      onChange={(e) => setServiceFeeValue(e.target.value)}
+                      className="font-tabular"
+                    />
+                  </Field>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field
+                label="Prefix nomor invoice"
+                hint="2–8 karakter huruf kapital/angka (mis. PDL)."
+              >
+                <Input
+                  value={invoicePrefix}
+                  maxLength={8}
+                  disabled={!canEdit}
+                  onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase())}
+                  placeholder="PDL"
+                  className="font-mono uppercase"
+                />
+              </Field>
+              <div className="flex flex-col justify-center rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-2.5 text-[12px]">
+                <span className="text-inkSecondary dark:text-darkSecondary">Contoh format</span>
+                <span className="mt-0.5 font-mono font-semibold text-inkPrimary dark:text-darkInk">
+                  {invoicePrefix.trim().toUpperCase() || "INV"}/202612/0001
+                </span>
+              </div>
+            </div>
+
+            {formError ? (
+              <p className="text-[12.5px] text-[var(--status-danger-fg)]">{formError}</p>
+            ) : null}
+
+            {canEdit ? (
+              <div className="flex gap-2">
+                <Button onClick={() => save.mutate()} disabled={save.isPending}>
+                  {save.isPending ? "Menyimpan…" : "Simpan Pajak & Invoice"}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+                Hanya owner yang dapat mengubah pengaturan pajak, service fee, dan prefix invoice.
+              </p>
+            )}
+          </>
+        )}
+      </Card.Body>
+    </Card>
   );
 }
 

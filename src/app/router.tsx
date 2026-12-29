@@ -38,6 +38,7 @@ import FacilitiesPage from "@/app/FacilitiesPage";
 import ForgotPasswordPage from "@/app/ForgotPasswordPage";
 import InstructorMasterPage from "@/app/InstructorMasterPage";
 import InstructorsPage from "@/app/InstructorsPage";
+import InvoicesPage from "@/app/InvoicesPage";
 import LoginPage from "@/app/LoginPage";
 import OnboardingPage from "@/app/OnboardingPage";
 import OpenMatchesPage from "@/app/OpenMatchesPage";
@@ -274,6 +275,7 @@ const eventsRoute = tenantLeaf("/events", EventsPage);
 const eventNewRoute = tenantLeaf("/events/new", EventFormPage);
 const eventEditRoute = tenantLeaf("/events/$id/edit", EventFormPage);
 const paymentRoute = tenantLeaf("/payment", PaymentPage);
+const invoicesRoute = tenantLeaf("/invoices", InvoicesPage);
 const promosRoute = tenantLeaf("/promos", PromosPage);
 const customersRoute = tenantLeaf("/customers", CustomersPage);
 const packagesRoute = tenantLeaf("/packages", PackagesPage);
@@ -347,6 +349,7 @@ const routeTree = rootRoute.addChildren([
       eventNewRoute,
       eventEditRoute,
       paymentRoute,
+      invoicesRoute,
       promosRoute,
       customersRoute,
       packagesRoute,

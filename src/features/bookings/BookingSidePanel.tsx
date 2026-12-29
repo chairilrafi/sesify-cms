@@ -10,6 +10,12 @@ import {
   checkinById,
 } from "@/features/bookings/service";
 import type { Booking } from "@/features/bookings/types";
+import { InvoicePreviewDialog } from "@/features/invoices/InvoicePreviewDialog";
+import {
+  fetchInvoiceByBookingId,
+  fetchInvoiceHtml,
+  type Invoice,
+} from "@/features/invoices/service";
 import {
   approveProof,
   fetchProofs,
@@ -23,7 +29,7 @@ import { Button } from "@/shared/Button";
 import { Dialog } from "@/shared/Dialog";
 import { FilterDropdown } from "@/shared/FilterDropdown";
 import { Field, Input, Textarea } from "@/shared/Input";
-import { IconCalendar, IconCheck, IconClose, IconExternal } from "@/shared/icons";
+import { IconCalendar, IconCheck, IconClose, IconExternal, IconPrinter } from "@/shared/icons";
 import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
 
@@ -88,6 +94,33 @@ export function BookingSidePanel({
   const [rejectNote, setRejectNote] = React.useState("");
   const [lightboxUrl, setLightboxUrl] = React.useState<string | null>(null);
   const [imgFailed, setImgFailed] = React.useState(false);
+  const [invoiceOpen, setInvoiceOpen] = React.useState(false);
+  const [invoiceLoading, setInvoiceLoading] = React.useState(false);
+  const [invoiceError, setInvoiceError] = React.useState<string | null>(null);
+  const [invoiceDoc, setInvoiceDoc] = React.useState<{ invoice: Invoice; html: string } | null>(
+    null,
+  );
+
+  const openBookingInvoice = async (bookingId: string) => {
+    setInvoiceOpen(true);
+    setInvoiceLoading(true);
+    setInvoiceError(null);
+    setInvoiceDoc(null);
+    try {
+      const inv = await fetchInvoiceByBookingId(bookingId);
+      if (!inv) {
+        setInvoiceOpen(false);
+        toast({ title: "Invoice untuk booking ini belum tersedia", tone: "warn" });
+        return;
+      }
+      const html = await fetchInvoiceHtml(inv.id);
+      setInvoiceDoc({ invoice: inv, html });
+    } catch {
+      setInvoiceError("Gagal memuat invoice. Silakan coba lagi.");
+    } finally {
+      setInvoiceLoading(false);
+    }
+  };
 
   const proofsQ = useQuery({
     queryKey: ["payment-proofs", "all"],
@@ -207,6 +240,7 @@ export function BookingSidePanel({
   );
 
   const canCheckin = kind === "tenant" && b.status === "paid";
+  const canViewInvoice = kind === "tenant" && (b.status === "paid" || b.status === "checked_in");
   const hasUnpaidBalance =
     kind === "tenant" &&
     (b.remaining_amount ?? 0) > 0 &&
@@ -220,8 +254,17 @@ export function BookingSidePanel({
       title={b.customer_name ?? "Pelanggan"}
       description={`${b.id.slice(0, 8)} · ${b.site_name ?? b.tenant_name ?? "Booking"}`}
       footer={
-        canCheckin || (kind === "tenant" && b.status !== "cancelled") ? (
+        canCheckin || canViewInvoice || (kind === "tenant" && b.status !== "cancelled") ? (
           <>
+            {canViewInvoice ? (
+              <Button
+                variant="secondary"
+                leadingIcon={<IconPrinter size={14} />}
+                onClick={() => void openBookingInvoice(b.id)}
+              >
+                Lihat Invoice
+              </Button>
+            ) : null}
             {kind === "tenant" && b.status !== "cancelled" ? (
               <Button
                 variant="secondary"
@@ -556,6 +599,19 @@ export function BookingSidePanel({
           />
         </div>
       ) : null}
+
+      <InvoicePreviewDialog
+        open={invoiceOpen}
+        title={invoiceDoc ? `Invoice ${invoiceDoc.invoice.invoice_number}` : "Pratinjau Invoice"}
+        html={invoiceDoc?.html ?? null}
+        loading={invoiceLoading}
+        error={invoiceError}
+        onClose={() => {
+          setInvoiceOpen(false);
+          setInvoiceDoc(null);
+          setInvoiceError(null);
+        }}
+      />
     </SidePanel>
   );
 }
