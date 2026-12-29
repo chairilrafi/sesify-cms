@@ -37,6 +37,7 @@ untuk halaman ramping.
 | Poster QR Booking | `/share-qr` | owner | — |
 | Event & Turnamen | `/events`, `/events/new`, `/events/$id/edit` | owner | — |
 | Member (CRM) | `/customers` | owner | — |
+| Outbound Webhook | `/webhooks` | owner | — |
 | Staff operasional | `/staff/today`, `/staff/checkin`, `/staff/calendar` | staff | [module-staff.md](./module-staff.md) |
 
 ## Konvensi

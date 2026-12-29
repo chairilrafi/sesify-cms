@@ -1,0 +1,649 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import * as React from "react";
+import { apiErrorMessage } from "@/features/content/service";
+import { api } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
+import { Badge } from "@/shared/Badge";
+import { Button } from "@/shared/Button";
+import { Card } from "@/shared/Card";
+import { LineChart } from "@/shared/chart/LineChart";
+import { DataTable, type RowAction } from "@/shared/DataTable";
+import { ConfirmDialog, Dialog } from "@/shared/Dialog";
+import { Field, Input } from "@/shared/Input";
+import { IconCheck, IconClock, IconEdit, IconPlus, IconShield, IconTrash } from "@/shared/icons";
+import { PageHeader } from "@/shared/PageHeader";
+import { SegmentedControl } from "@/shared/SegmentedControl";
+import { SidePanel } from "@/shared/SidePanel";
+import { StatCard } from "@/shared/StatCard";
+import { EmptyState, ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
+import { useToast } from "@/shared/Toast";
+
+interface WebhookEndpoint {
+  id: string;
+  url: string;
+  secret?: string;
+  events: string[];
+  is_active: boolean;
+  created_at: string;
+}
+
+interface WebhookDelivery {
+  id: string;
+  endpoint_id: string;
+  event_type: string;
+  request_headers: Record<string, unknown>;
+  payload: Record<string, unknown>;
+  response_status?: number | null;
+  response_headers: Record<string, unknown>;
+  response_body: string;
+  latency_ms: number;
+  status: "pending" | "success" | "failed";
+  attempts: number;
+  last_error: string;
+  created_at: string;
+}
+
+interface MetricsResponse {
+  range: "24h" | "7d";
+  summary: {
+    total: number;
+    success: number;
+    failed: number;
+    success_rate: number;
+    avg_latency_ms: number;
+    p95_latency_ms: number;
+  };
+  series: {
+    bucket: string;
+    total: number;
+    success: number;
+    failed: number;
+    avg_latency_ms: number;
+  }[];
+}
+
+const ALL_EVENTS = [
+  { key: "booking.paid", label: "Booking dibayar / disetujui" },
+  { key: "booking.cancelled", label: "Booking dibatalkan" },
+  { key: "event.registered", label: "Peserta event mendaftar" },
+  { key: "openmatch.joined", label: "Pemain gabung open match" },
+];
+
+function bucketLabel(iso: string, range: "24h" | "7d"): string {
+  const d = new Date(iso);
+  if (range === "7d") {
+    return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+  }
+  return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+}
+
+export default function WebhooksPage() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+
+  const [range, setRange] = React.useState<"24h" | "7d">("24h");
+  const [panelOpen, setPanelOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState<WebhookEndpoint | null>(null);
+  const [url, setUrl] = React.useState("");
+  const [events, setEvents] = React.useState<string[]>(["booking.paid"]);
+  const [isActive, setIsActive] = React.useState(true);
+  const [secretModal, setSecretModal] = React.useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<WebhookEndpoint | null>(null);
+  const [logsEndpoint, setLogsEndpoint] = React.useState<WebhookEndpoint | null>(null);
+  const [inspectDelivery, setInspectDelivery] = React.useState<WebhookDelivery | null>(null);
+
+  const metricsQ = useQuery({
+    queryKey: ["webhook-metrics", range],
+    queryFn: async () => {
+      const res = await api.get(`/api/tenant/v1/webhooks/metrics?range=${range}`);
+      return res.data as MetricsResponse;
+    },
+  });
+
+  const endpointsQ = useQuery({
+    queryKey: ["webhooks"],
+    queryFn: async () => {
+      const res = await api.get("/api/tenant/v1/webhooks");
+      const data = res.data as { items?: WebhookEndpoint[] } | WebhookEndpoint[] | null;
+      return Array.isArray(data) ? data : (data?.items ?? []);
+    },
+  });
+
+  const deliveriesQ = useQuery({
+    queryKey: ["webhook-deliveries", logsEndpoint?.id],
+    queryFn: async () => {
+      if (!logsEndpoint) return [];
+      const res = await api.get(`/api/tenant/v1/webhooks/${logsEndpoint.id}/deliveries`);
+      const data = res.data as { items?: WebhookDelivery[] } | WebhookDelivery[] | null;
+      return Array.isArray(data) ? data : (data?.items ?? []);
+    },
+    enabled: Boolean(logsEndpoint),
+  });
+
+  const openCreate = () => {
+    setEditing(null);
+    setUrl("");
+    setEvents(["booking.paid"]);
+    setIsActive(true);
+    setPanelOpen(true);
+  };
+
+  const openEdit = (ep: WebhookEndpoint) => {
+    setEditing(ep);
+    setUrl(ep.url);
+    setEvents(ep.events);
+    setIsActive(ep.is_active);
+    setPanelOpen(true);
+  };
+
+  const toggleEvent = (key: string) => {
+    setEvents((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (editing) {
+        const res = await api.put(`/api/tenant/v1/webhooks/${editing.id}`, {
+          url: url.trim(),
+          events,
+          is_active: isActive,
+        });
+        return res.data as WebhookEndpoint;
+      }
+      const res = await api.post("/api/tenant/v1/webhooks", {
+        url: url.trim(),
+        events,
+      });
+      return res.data as WebhookEndpoint;
+    },
+    onSuccess: (ep) => {
+      toast({ title: editing ? "Webhook diperbarui" : "Webhook dibuat", tone: "ok" });
+      setPanelOpen(false);
+      if (!editing && ep?.secret) {
+        setSecretModal(ep.secret);
+      }
+      void qc.invalidateQueries({ queryKey: ["webhooks"] });
+    },
+    onError: (err) =>
+      toast({
+        title: "Gagal menyimpan webhook",
+        description: apiErrorMessage(err, "Pastikan URL https valid dan bukan IP internal."),
+        tone: "danger",
+      }),
+  });
+
+  const rotate = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.post(`/api/tenant/v1/webhooks/${id}/rotate-secret`, {});
+      return res.data as WebhookEndpoint;
+    },
+    onSuccess: (ep) => {
+      if (ep?.secret) setSecretModal(ep.secret);
+      toast({ title: "Secret dirotasi", tone: "ok" });
+    },
+    onError: () => toast({ title: "Gagal merotasi secret", tone: "danger" }),
+  });
+
+  const ping = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.post(`/api/tenant/v1/webhooks/${id}/test`, {});
+      return res.data as WebhookDelivery;
+    },
+    onSuccess: (d) => {
+      toast({
+        title: d.status === "success" ? "Tes ping berhasil" : "Tes ping gagal",
+        description: `${d.response_status ? `HTTP ${d.response_status} · ` : ""}${d.latency_ms} ms${d.last_error ? ` · ${d.last_error}` : ""}`,
+        tone: d.status === "success" ? "ok" : "warn",
+      });
+      void qc.invalidateQueries({ queryKey: ["webhook-metrics"] });
+      void qc.invalidateQueries({ queryKey: ["webhook-deliveries"] });
+    },
+    onError: (err) =>
+      toast({
+        title: "Tes ping gagal",
+        description: apiErrorMessage(err, "Cek batas rate limit (10/menit)."),
+        tone: "danger",
+      }),
+  });
+
+  const retry = useMutation({
+    mutationFn: async (deliveryId: string) => {
+      const res = await api.post(`/api/tenant/v1/webhooks/deliveries/${deliveryId}/retry`, {});
+      return res.data as WebhookDelivery;
+    },
+    onSuccess: (d) => {
+      toast({
+        title: d.status === "success" ? "Retry berhasil" : "Retry gagal",
+        description: `${d.latency_ms} ms${d.last_error ? ` · ${d.last_error}` : ""}`,
+        tone: d.status === "success" ? "ok" : "warn",
+      });
+      void qc.invalidateQueries({ queryKey: ["webhook-deliveries"] });
+      void qc.invalidateQueries({ queryKey: ["webhook-metrics"] });
+    },
+    onError: (err) =>
+      toast({
+        title: "Retry gagal",
+        description: apiErrorMessage(err, "Cek rate limit (20/menit)."),
+        tone: "danger",
+      }),
+  });
+
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/api/tenant/v1/webhooks/${id}`);
+    },
+    onSuccess: () => {
+      toast({ title: "Webhook dihapus", tone: "ok" });
+      setDeleteTarget(null);
+      void qc.invalidateQueries({ queryKey: ["webhooks"] });
+      void qc.invalidateQueries({ queryKey: ["webhook-metrics"] });
+    },
+    onError: () => toast({ title: "Gagal menghapus webhook", tone: "danger" }),
+  });
+
+  const endpoints = endpointsQ.data ?? [];
+  const metrics = metricsQ.data;
+  const series = metrics?.series ?? [];
+  const volumeSeries = [
+    {
+      name: "Success",
+      color: "var(--status-ok-fg)",
+      data: series.map((pt) => ({ label: bucketLabel(pt.bucket, range), value: pt.success })),
+    },
+    {
+      name: "Failed",
+      color: "var(--status-danger-fg)",
+      dashed: true,
+      data: series.map((pt) => ({ label: bucketLabel(pt.bucket, range), value: pt.failed })),
+    },
+  ];
+  const latencySeries = [
+    {
+      name: "Avg Latency (ms)",
+      color: "var(--color-tealAccent)",
+      data: series.map((pt) => ({
+        label: bucketLabel(pt.bucket, range),
+        value: pt.avg_latency_ms,
+      })),
+    },
+  ];
+
+  const actionsFor = (ep: WebhookEndpoint): RowAction[] => [
+    {
+      label: "Tes Ping",
+      icon: <IconClock size={14} />,
+      onClick: () => ping.mutate(ep.id),
+    },
+    {
+      label: "Rotate Secret",
+      icon: <IconShield size={14} />,
+      onClick: () => rotate.mutate(ep.id),
+    },
+    {
+      label: "Ubah",
+      icon: <IconEdit size={14} />,
+      onClick: () => openEdit(ep),
+    },
+    {
+      label: "Hapus",
+      tone: "danger",
+      icon: <IconTrash size={14} />,
+      onClick: () => setDeleteTarget(ep),
+    },
+  ];
+
+  return (
+    <div className="animate-page space-y-6">
+      <PageHeader
+        title="Webhook"
+        description="Kirim event real-time ke n8n, Zapier, bot WA, atau pintu pintar dengan HMAC-SHA256 & rate limit."
+        actions={
+          <div className="flex items-center gap-2">
+            <SegmentedControl<"24h" | "7d">
+              ariaLabel="Rentang waktu metrik webhook"
+              value={range}
+              onChange={setRange}
+              options={[
+                { value: "24h", label: "24 Jam" },
+                { value: "7d", label: "7 Hari" },
+              ]}
+            />
+            <Button size="sm" leadingIcon={<IconPlus size={14} />} onClick={openCreate}>
+              Tambah Webhook
+            </Button>
+          </div>
+        }
+      />
+
+      {metricsQ.isLoading || !metrics ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <StatSkeleton key={i} />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Total Request" value={metrics.summary.total} />
+          <StatCard
+            label="Success Rate"
+            value={`${metrics.summary.success_rate.toFixed(1)}%`}
+            pill={`${metrics.summary.success} ok`}
+            pillTone="sage"
+          />
+          <StatCard label="Failed" value={metrics.summary.failed} />
+          <StatCard
+            label="Avg Latency"
+            value={`${metrics.summary.avg_latency_ms} ms`}
+            pill={`p95 ${metrics.summary.p95_latency_ms} ms`}
+          />
+        </div>
+      )}
+
+      {series.length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card>
+            <Card.Header title="Volume Request" meta="Success vs Failed" />
+            <Card.Body>
+              <LineChart series={volumeSeries} height={190} />
+            </Card.Body>
+          </Card>
+          <Card>
+            <Card.Header title="Latency Pengiriman" meta="Rata-rata milidetik (ms)" />
+            <Card.Body>
+              <LineChart
+                series={latencySeries}
+                height={190}
+                formatValue={(v) => `${Math.round(v)} ms`}
+              />
+            </Card.Body>
+          </Card>
+        </div>
+      ) : null}
+
+      <Card>
+        <Card.Header title="Endpoint Webhook" meta="Rate limit: 60 req/mnt per endpoint" />
+        <Card.Body className="p-0">
+          {endpointsQ.isLoading ? (
+            <div className="p-4">
+              <LoadingState rows={3} />
+            </div>
+          ) : endpointsQ.isError ? (
+            <ErrorState onRetry={() => void endpointsQ.refetch()} />
+          ) : endpoints.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                title="Belum ada webhook endpoint"
+                hint="Tambahkan endpoint https:// untuk mulai menerima event Sesify."
+              />
+            </div>
+          ) : (
+            <DataTable<WebhookEndpoint>
+              getRowId={(ep) => ep.id}
+              rows={endpoints}
+              actions={actionsFor}
+              onRowClick={setLogsEndpoint}
+              columns={[
+                {
+                  key: "url",
+                  header: "Endpoint URL",
+                  cell: (ep) => (
+                    <span className="font-mono text-xs text-inkPrimary dark:text-darkInk">
+                      {ep.url}
+                    </span>
+                  ),
+                },
+                {
+                  key: "events",
+                  header: "Events",
+                  cell: (ep) => (
+                    <div className="flex flex-wrap gap-1">
+                      {ep.events.map((ev) => (
+                        <Badge key={ev} tone="neutral" dot={false}>
+                          {ev}
+                        </Badge>
+                      ))}
+                    </div>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  cell: (ep) =>
+                    ep.is_active ? (
+                      <Badge tone="ok">Aktif</Badge>
+                    ) : (
+                      <Badge tone="neutral">Nonaktif</Badge>
+                    ),
+                },
+              ]}
+            />
+          )}
+        </Card.Body>
+      </Card>
+
+      {/* SidePanel Create / Edit */}
+      <SidePanel
+        open={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        title={editing ? "Ubah Webhook" : "Tambah Webhook"}
+        description="Gunakan URL https:// publik (IP privat & metadata diblokir otomatis)."
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setPanelOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              size="sm"
+              disabled={save.isPending || !url.trim() || events.length === 0}
+              onClick={() => save.mutate()}
+            >
+              {save.isPending ? "Menyimpan…" : "Simpan"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <Field label="Target URL" required>
+            <Input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://n8n.domainanda.com/webhook/sesify"
+              className="font-mono text-xs"
+            />
+          </Field>
+          <div className="space-y-2">
+            <p className="text-[13px] font-medium text-inkPrimary dark:text-darkInk">Pilih Event</p>
+            <div className="space-y-1.5">
+              {ALL_EVENTS.map((ev) => {
+                const checked = events.includes(ev.key);
+                return (
+                  <button
+                    key={ev.key}
+                    type="button"
+                    aria-pressed={checked}
+                    onClick={() => toggleEvent(ev.key)}
+                    className="flex w-full items-center justify-between rounded-[12px] border border-hairline px-3 py-2 text-left text-xs transition hover:bg-subtle/60 dark:border-darkHairline dark:hover:bg-darkSubtle/50"
+                  >
+                    <span>
+                      <span className="font-mono font-semibold">{ev.key}</span>
+                      <span className="ml-2 text-inkSecondary dark:text-darkSecondary">
+                        {ev.label}
+                      </span>
+                    </span>
+                    {checked ? (
+                      <IconCheck size={14} className="text-[var(--status-ok-fg)]" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {editing ? (
+            <div className="flex items-center justify-between rounded-[12px] border border-hairline px-3 py-2.5 dark:border-darkHairline">
+              <span className="text-xs font-medium">Status Endpoint</span>
+              <Button
+                type="button"
+                size="xs"
+                variant={isActive ? "primary" : "secondary"}
+                onClick={() => setIsActive((v) => !v)}
+              >
+                {isActive ? "Aktif" : "Nonaktif"}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </SidePanel>
+
+      {/* SidePanel Log Pengiriman */}
+      <SidePanel
+        open={logsEndpoint !== null}
+        onClose={() => setLogsEndpoint(null)}
+        width="w-full sm:w-[540px]"
+        title="Log Pengiriman Webhook"
+        description={logsEndpoint?.url}
+      >
+        {deliveriesQ.isLoading ? (
+          <LoadingState rows={4} />
+        ) : (deliveriesQ.data ?? []).length === 0 ? (
+          <p className="py-6 text-center text-xs text-inkSecondary dark:text-darkSecondary">
+            Belum ada pengiriman untuk endpoint ini.
+          </p>
+        ) : (
+          <ul className="divide-y divide-hairline dark:divide-darkHairline">
+            {(deliveriesQ.data ?? []).map((d) => (
+              <li key={d.id} className="space-y-2 py-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      tone={
+                        d.status === "success" ? "ok" : d.status === "failed" ? "danger" : "warn"
+                      }
+                    >
+                      {d.status}
+                    </Badge>
+                    <span className="font-mono font-semibold">{d.event_type}</span>
+                    {d.response_status ? (
+                      <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
+                        HTTP {d.response_status}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
+                    {d.latency_ms} ms
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-inkSecondary dark:text-darkSecondary">
+                    {formatDateTime(d.created_at)} · percobaan {d.attempts}
+                    {d.last_error ? ` · ${d.last_error}` : ""}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button size="xs" variant="ghost" onClick={() => setInspectDelivery(d)}>
+                      Inspect
+                    </Button>
+                    {d.status === "failed" ? (
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        disabled={retry.isPending}
+                        onClick={() => retry.mutate(d.id)}
+                      >
+                        Retry
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SidePanel>
+
+      {/* Dialog Secret sekali tampil */}
+      <Dialog
+        open={secretModal !== null}
+        onClose={() => setSecretModal(null)}
+        title="Simpan Signing Secret Ini"
+        description="Secret ini hanya ditampilkan sekali. Gunakan untuk memverifikasi header X-Sesify-Signature (HMAC-SHA256)."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                if (secretModal) void navigator.clipboard.writeText(secretModal);
+                toast({ title: "Secret disalin", tone: "ok" });
+              }}
+            >
+              Salin
+            </Button>
+            <Button size="sm" onClick={() => setSecretModal(null)}>
+              Sudah Disimpan
+            </Button>
+          </div>
+        }
+      >
+        <div className="rounded-[12px] bg-subtle p-3 font-mono text-xs break-all dark:bg-darkSubtle">
+          {secretModal}
+        </div>
+      </Dialog>
+
+      {/* Dialog Inspector Request / Response */}
+      <Dialog
+        open={inspectDelivery !== null}
+        onClose={() => setInspectDelivery(null)}
+        title={`Inspect: ${inspectDelivery?.event_type ?? ""}`}
+        description={
+          inspectDelivery
+            ? `${inspectDelivery.response_status ? `HTTP ${inspectDelivery.response_status} · ` : ""}${inspectDelivery.latency_ms} ms`
+            : undefined
+        }
+        footer={
+          <div className="flex justify-end">
+            <Button size="sm" variant="secondary" onClick={() => setInspectDelivery(null)}>
+              Tutup
+            </Button>
+          </div>
+        }
+      >
+        {inspectDelivery ? (
+          <div className="max-h-[65vh] space-y-3 overflow-y-auto text-[11.5px]">
+            <div>
+              <p className="mb-1 font-semibold">Request Headers</p>
+              <pre className="overflow-x-auto rounded-[10px] bg-subtle p-2.5 font-mono dark:bg-darkSubtle">
+                {JSON.stringify(inspectDelivery.request_headers, null, 2)}
+              </pre>
+            </div>
+            <div>
+              <p className="mb-1 font-semibold">Request Payload</p>
+              <pre className="overflow-x-auto rounded-[10px] bg-subtle p-2.5 font-mono dark:bg-darkSubtle">
+                {JSON.stringify(inspectDelivery.payload, null, 2)}
+              </pre>
+            </div>
+            <div>
+              <p className="mb-1 font-semibold">Response Body (max 1 KB)</p>
+              <pre className="overflow-x-auto rounded-[10px] bg-subtle p-2.5 font-mono dark:bg-darkSubtle">
+                {inspectDelivery.response_body || inspectDelivery.last_error || "(kosong)"}
+              </pre>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Hapus webhook?"
+        description={
+          deleteTarget
+            ? `Endpoint ${deleteTarget.url} dan seluruh log-nya akan dihapus.`
+            : undefined
+        }
+        confirmLabel="Hapus"
+        destructive
+        busy={remove.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
+      />
+    </div>
+  );
+}
