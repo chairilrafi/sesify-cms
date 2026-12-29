@@ -28,6 +28,13 @@ untuk halaman ramping.
 | Stats | `/overview`, `/console/overview` | owner/superadmin | [module-stats.md](./module-stats.md) |
 | Settings | `/settings`, `/console/settings` | owner/superadmin | [module-settings.md](./module-settings.md) |
 | Audit | `/console/audit` | superadmin | [module-audit.md](./module-audit.md) |
+| Master Paket & Harga | `/console/plans` | superadmin | [module-plan.md](./module-plan.md) |
+| Langganan & Billing | `/billing`, `/console/subscriptions` | owner/superadmin | [module-subscription.md](./module-subscription.md) |
+| Master Instruktur | `/instructors/master` | owner | — |
+| Blog & Artikel | `/posts`, `/console/posts` | owner/superadmin | — |
+| Banner & Announcement | `/banners`, `/console/banners` | owner/superadmin | — |
+| Moderasi Ulasan | `/reviews` | owner | — |
+| Poster QR Booking | `/share-qr` | owner | — |
 | Staff operasional | `/staff/today`, `/staff/checkin`, `/staff/calendar` | staff | [module-staff.md](./module-staff.md) |
 
 ## Konvensi
@@ -43,6 +50,7 @@ untuk halaman ramping.
 
 ## Changelog
 
+- 2026-12-29: indeks dilengkapi halaman baru (`plan`, `subscription`, `/instructors/master`, `/posts` + `/console/posts`, `/banners` + `/console/banners`, `/reviews`, `/share-qr`).
 - 2026-12-27: modul `template` (`/console/templates`); katalog template tenant + lock plan di `/content`; `plan` tenant di `/console/tenants`.
 - 2026-12-27: index dilengkapi — halaman `/facilities` & `/instructors` (editor section `fasilitas`/`instruktur`).
 - 2026-12-26: style disamakan persis ke SSOT kova-admin: token kova (`@theme`), dark class `.dark`, accent switcher kova, sidebar 260/76 + topbar 64 + Command Palette, auth split kova, overlay (dialog/sidepanel/toast) & primitif shared/chart kova. Route & logika halaman tetap.
