@@ -47,6 +47,7 @@ import PackagesPage from "@/app/PackagesPage";
 import PaymentPage from "@/app/PaymentPage";
 import { ConsolePostFormPage, TenantPostFormPage } from "@/app/PostFormPage";
 import { ConsolePostsPage, TenantPostsPage } from "@/app/PostsPage";
+import PricingRulesPage from "@/app/PricingRulesPage";
 import PromosPage from "@/app/PromosPage";
 import RegisterPage from "@/app/RegisterPage";
 import ResetPasswordPage from "@/app/ResetPasswordPage";
@@ -174,6 +175,12 @@ const accountSecurityRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/account/security",
   component: AccountSecurityPage,
+});
+const pricingRulesRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/pricing-rules",
+  beforeLoad: () => requireRole(["owner", "staff"]),
+  component: PricingRulesPage,
 });
 
 const consoleRoute = createRoute({
@@ -304,6 +311,7 @@ const routeTree = rootRoute.addChildren([
   protectedRoute.addChildren([
     indexRoute,
     accountSecurityRoute,
+    pricingRulesRoute,
     consoleRoute.addChildren([
       consoleOverviewRoute,
       consoleTenantsRoute,

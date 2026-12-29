@@ -157,6 +157,7 @@ export const NAV: Record<Role, NavGroup[]> = {
       label: "Penjualan",
       items: [
         { to: "/customers", label: "Member (CRM)", icon: <IconUsers /> },
+        { to: "/pricing-rules", label: "Harga Dinamis", icon: <IconTrendUp /> },
         { to: "/promos", label: "Promo", icon: <IconTag /> },
         { to: "/packages", label: "Paket", icon: <IconPackage /> },
         { to: "/payment", label: "Pembayaran", icon: <IconCard /> },
@@ -179,6 +180,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         { to: "/staff/today", label: "Home", icon: <IconOverview /> },
         { to: "/staff/analytics", label: "Analitik", icon: <IconTrendUp /> },
         { to: "/staff/calendar", label: "Kalender", icon: <IconCalendar /> },
+        { to: "/pricing-rules", label: "Harga Dinamis", icon: <IconTrendUp /> },
         { to: "/staff/checkin", label: "Check-in", icon: <IconScan /> },
       ],
     },

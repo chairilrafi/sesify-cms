@@ -24,6 +24,7 @@ untuk halaman ramping.
 | Users | `/users`, `/console/users` | owner/superadmin | [module-users.md](./module-users.md) |
 | Payment | `/payment`, `/console/payouts` | owner/superadmin | [module-payment.md](./module-payment.md) |
 | Invoice & Pajak | `/invoices`, `/payment` | owner | [module-invoice.md](./module-invoice.md) |
+| Harga Dinamis & Peak-Hour | `/pricing-rules` | owner / staff | [module-pricing.md](./module-pricing.md) |
 | Promo | `/promos` | owner | [module-promo.md](./module-promo.md) |
 | Membership | `/packages` | owner | [module-membership.md](./module-membership.md) |
 | Stats | `/overview`, `/console/overview` | owner/superadmin | [module-stats.md](./module-stats.md) |
@@ -56,6 +57,7 @@ untuk halaman ramping.
 
 ## Changelog
 
+- 2026-12-29: modul `pricing` (`/pricing-rules`, Kaneo #176) untuk aturan harga dinamis, peak-hour, tanggal spesial, dan simulator cek harga.
 - 2026-12-29: indeks dilengkapi halaman baru (`plan`, `subscription`, `/instructors/master`, `/posts` + `/console/posts`, `/banners` + `/console/banners`, `/reviews`, `/share-qr`).
 - 2026-12-27: modul `template` (`/console/templates`); katalog template tenant + lock plan di `/content`; `plan` tenant di `/console/tenants`.
 - 2026-12-27: index dilengkapi — halaman `/facilities` & `/instructors` (editor section `fasilitas`/`instruktur`).
