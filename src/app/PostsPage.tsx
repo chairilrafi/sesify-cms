@@ -1,18 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { apiErrorMessage } from "@/features/content/service";
 import { api } from "@/lib/api";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { FilterDropdown } from "@/shared/FilterDropdown";
-import { ImageField } from "@/shared/ImageDropzone";
-import { Field, Input, Textarea } from "@/shared/Input";
-import { IconBook, IconEdit, IconPlus, IconTrash } from "@/shared/icons";
+import { DataTable, type RowAction } from "@/shared/DataTable";
+import { ConfirmDialog } from "@/shared/Dialog";
+import type { FilterDropdownOption } from "@/shared/FilterDropdown";
+import { IconBook, IconEdit, IconPlus, IconTag, IconTrash } from "@/shared/icons";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
-import { SidePanel } from "@/shared/SidePanel";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
+import { StatCard } from "@/shared/StatCard";
+import { StatSkeleton } from "@/shared/States";
+import { Thumbnail } from "@/shared/Thumbnail";
 import { useToast } from "@/shared/Toast";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 export interface PostRecord {
   id: string;
@@ -26,41 +30,58 @@ export interface PostRecord {
   created_at: string;
 }
 
-interface PostForm {
-  slug: string;
-  title: string;
-  excerpt: string;
-  content_md: string;
-  cover_url: string;
-  status: "draft" | "published";
-}
+type StatusFilter = "" | "published" | "draft";
 
-const EMPTY_FORM: PostForm = {
-  slug: "",
-  title: "",
-  excerpt: "",
-  content_md: "",
-  cover_url: "",
-  status: "draft",
-};
+const STATUS_OPTIONS: FilterDropdownOption[] = [
+  { value: "published", label: "Tayang", dotColor: "var(--status-ok-fg)" },
+  { value: "draft", label: "Draft", dotColor: "var(--status-neutral-fg)" },
+];
 
-function slugify(s: string): string {
-  return s
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+const statusBadge = (status: PostRecord["status"]) =>
+  status === "published" ? <Badge tone="ok">Tayang</Badge> : <Badge tone="neutral">Draft</Badge>;
+
+function PostCover({ post, size = "card" }: { post: PostRecord; size?: "card" | "sm" }) {
+  const [failed, setFailed] = React.useState(false);
+
+  if (post.cover_url && !failed) {
+    return (
+      <img
+        src={post.cover_url}
+        alt={post.title}
+        onError={() => setFailed(true)}
+        className={
+          size === "sm"
+            ? "h-8 w-11 shrink-0 rounded-[6px] border border-hairline dark:border-darkHairline object-cover"
+            : "h-full w-full object-cover transition-transform duration-300 ease-soft group-hover:scale-[1.03]"
+        }
+      />
+    );
+  }
+
+  return size === "sm" ? (
+    <Thumbnail seed={post.title} size="sm" />
+  ) : (
+    <Thumbnail
+      seed={post.title}
+      className="transition-transform duration-300 ease-soft group-hover:scale-[1.03]"
+    />
+  );
 }
 
 function PostsView({ scope }: { scope: "tenant" | "console" }) {
   const basePath = scope === "console" ? "/api/console/v1/posts" : "/api/tenant/v1/posts";
+  const newPath = scope === "console" ? "/console/posts/new" : "/posts/new";
+  const editPath = scope === "console" ? "/console/posts/$id/edit" : "/posts/$id/edit";
   const queryKey = ["posts", scope];
+
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const { toast } = useToast();
 
-  const [panelOpen, setPanelOpen] = React.useState(false);
-  const [editing, setEditing] = React.useState<PostRecord | null>(null);
-  const [form, setForm] = React.useState<PostForm>(EMPTY_FORM);
+  const [view, setView] = React.useState<ViewMode>("grid");
+  const [q, setQ] = React.useState("");
+  const [filter, setFilter] = React.useState<StatusFilter>("");
+  const [pendingDelete, setPendingDelete] = React.useState<PostRecord | null>(null);
 
   const query = useQuery({
     queryKey,
@@ -71,50 +92,11 @@ function PostsView({ scope }: { scope: "tenant" | "console" }) {
     },
   });
 
-  function openCreate() {
-    setEditing(null);
-    setForm(EMPTY_FORM);
-    setPanelOpen(true);
-  }
-
-  function openEdit(item: PostRecord) {
-    setEditing(item);
-    setForm({
-      slug: item.slug,
-      title: item.title,
-      excerpt: item.excerpt,
-      content_md: item.content_md,
-      cover_url: item.cover_url,
-      status: item.status,
-    });
-    setPanelOpen(true);
-  }
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const payload = { ...form, slug: form.slug.trim() || slugify(form.title) };
-      if (editing) return api.put(`${basePath}/${editing.id}`, payload);
-      return api.post(basePath, payload);
-    },
-    onSuccess: () => {
-      toast({ title: editing ? "Artikel diperbarui" : "Artikel ditambahkan" });
-      setPanelOpen(false);
-      void qc.invalidateQueries({ queryKey });
-    },
-    onError: (err) => {
-      toast({
-        title: "Gagal menyimpan artikel",
-        description: apiErrorMessage(err, "Periksa judul dan slug artikel."),
-        tone: "danger",
-      });
-    },
-  });
-
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`${basePath}/${id}`),
     onSuccess: () => {
-      toast({ title: "Artikel dihapus" });
-      setPanelOpen(false);
+      toast({ title: "Artikel dihapus", tone: "ok" });
+      setPendingDelete(null);
       void qc.invalidateQueries({ queryKey });
     },
     onError: (err) => {
@@ -127,9 +109,47 @@ function PostsView({ scope }: { scope: "tenant" | "console" }) {
   });
 
   const items = query.data ?? [];
+  const publishedCount = items.filter((p) => p.status === "published").length;
+  const draftCount = items.length - publishedCount;
+  const publishedPct = items.length > 0 ? Math.round((publishedCount / items.length) * 100) : 0;
+
+  const filtered = React.useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return items.filter((p) => {
+      if (filter && p.status !== filter) return false;
+      if (!needle) return true;
+      return [p.title, p.slug, p.excerpt].some((v) => (v ?? "").toLowerCase().includes(needle));
+    });
+  }, [items, q, filter]);
+
+  const hasFilters = Boolean(filter) || Boolean(q.trim());
+  const resetFilters = () => {
+    setQ("");
+    setFilter("");
+  };
+
+  const openEdit = (p: PostRecord) => {
+    void navigate({ to: editPath, params: { id: p.id } });
+  };
+
+  const actionsFor = (p: PostRecord): RowAction[] => [
+    {
+      label: "Ubah",
+      icon: <IconEdit size={14} />,
+      onClick: () => openEdit(p),
+    },
+    {
+      label: "Hapus",
+      tone: "danger",
+      icon: <IconTrash size={14} />,
+      onClick: () => setPendingDelete(p),
+    },
+  ];
+
+  const showEmpty = !query.isLoading && !query.isError && items.length === 0;
 
   return (
-    <div className="space-y-6">
+    <div className="animate-page space-y-6">
       <PageHeader
         title={scope === "console" ? "Blog Sesify" : "Blog & Artikel"}
         description={
@@ -138,157 +158,156 @@ function PostsView({ scope }: { scope: "tenant" | "console" }) {
             : "Tulis tips, promo, atau berita yang tampil di website direct booking."
         }
         actions={
-          <Button type="button" onClick={openCreate}>
-            <IconPlus className="h-4 w-4" />
+          <Button
+            size="sm"
+            leadingIcon={<IconPlus size={14} />}
+            onClick={() => void navigate({ to: newPath })}
+          >
             Tulis Artikel
           </Button>
         }
       />
 
       {query.isLoading ? (
-        <LoadingState rows={4} />
-      ) : query.isError ? (
-        <ErrorState
-          title="Gagal memuat artikel"
-          hint={apiErrorMessage(query.error, "Coba muat ulang.")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={<IconBook />}
-          title="Belum ada artikel"
-          hint="Mulai buat artikel pertama untuk menarik trafik organik."
-          action={
-            <Button type="button" onClick={openCreate}>
-              Tulis Artikel
-            </Button>
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => (
-            <Card key={item.id} className="flex flex-col justify-between gap-4 p-4">
-              <div className="space-y-3">
-                {item.cover_url && (
-                  <img
-                    src={item.cover_url}
-                    alt={item.title}
-                    className="h-36 w-full rounded-xl object-cover"
-                  />
-                )}
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-bold text-ink">{item.title}</h3>
-                  <Badge tone={item.status === "published" ? "ok" : "neutral"}>
-                    {item.status === "published" ? "Tayang" : "Draft"}
-                  </Badge>
-                </div>
-                <p className="text-xs font-mono text-ink-muted">/{item.slug}</p>
-                {item.excerpt && <p className="text-xs text-ink-muted">{item.excerpt}</p>}
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                onClick={() => openEdit(item)}
-              >
-                <IconEdit className="h-4 w-4" />
-                Edit Artikel
-              </Button>
-            </Card>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <StatSkeleton key={i} />
           ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard label="Total artikel" value={items.length} />
+          <StatCard
+            label="Tayang"
+            value={publishedCount}
+            pill={items.length > 0 ? `${publishedPct}%` : undefined}
+            pillTone="sage"
+          />
+          <StatCard label="Draft" value={draftCount} />
         </div>
       )}
 
-      <SidePanel
-        open={panelOpen}
-        onClose={() => setPanelOpen(false)}
-        title={editing ? "Edit Artikel" : "Tulis Artikel"}
-        footer={
-          <div className="flex w-full items-center justify-between gap-2">
-            <div>
-              {editing && (
-                <Button
-                  type="button"
-                  variant="danger"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate(editing.id)}
-                >
-                  <IconTrash className="h-4 w-4" />
-                  Hapus
-                </Button>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={() => setPanelOpen(false)}>
-                Batal
-              </Button>
-              <Button
-                type="button"
-                disabled={save.isPending || !form.title.trim()}
-                onClick={() => save.mutate()}
-              >
-                {save.isPending ? "Menyimpan…" : "Simpan"}
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <ImageField
-            label="Cover artikel"
-            hint="PNG/JPG/WebP maks 8 MB"
-            value={form.cover_url}
-            alt={form.title || "Cover artikel"}
-            folder="blog"
-            onChange={(cover_url) => setForm((f) => ({ ...f, cover_url }))}
+      <Card>
+        <Card.Body className="p-0">
+          <DataTable<PostRecord>
+            getRowId={(p) => p.id}
+            columns={[
+              {
+                key: "title",
+                header: "Artikel",
+                cell: (p) => (
+                  <div className="flex items-center gap-2.5">
+                    <PostCover post={p} size="sm" />
+                    <span className="truncate font-medium text-inkPrimary dark:text-darkInk">
+                      {p.title}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                key: "slug",
+                header: "Slug",
+                cell: (p) => <span className="font-mono text-xs">/{p.slug}</span>,
+              },
+              {
+                key: "excerpt",
+                header: "Ringkasan",
+                cell: (p) => (
+                  <span className="line-clamp-1 max-w-[280px] text-inkSecondary dark:text-darkSecondary">
+                    {p.excerpt || "—"}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (p) => statusBadge(p.status),
+              },
+            ]}
+            rows={filtered}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: q,
+              onChange: setQ,
+              placeholder: "Cari judul, slug, atau ringkasan…",
+              ariaLabel: "Cari artikel",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter status artikel",
+                placeholder: "Semua status",
+                icon: <IconTag size={13} />,
+                value: filter,
+                onChange: (v) => setFilter(v as StatusFilter),
+                options: STATUS_OPTIONS,
+              },
+            ]}
+            onReset={hasFilters ? resetFilters : undefined}
+            view={{ value: view, onChange: setView }}
+            grid={{
+              render: (p) => (
+                <ListCard
+                  onClick={() => openEdit(p)}
+                  media={<PostCover post={p} />}
+                  badge={statusBadge(p.status)}
+                  title={p.title}
+                  subtitle={p.excerpt || "Belum ada ringkasan artikel."}
+                  description={
+                    <span className="inline-flex rounded-[6px] bg-subtle dark:bg-darkSubtle px-1.5 py-0.5 font-mono text-[12px] text-inkSecondary dark:text-darkSecondary">
+                      /{p.slug}
+                    </span>
+                  }
+                  actions={actionsFor(p)}
+                />
+              ),
+            }}
+            actions={actionsFor}
+            onRowClick={openEdit}
+            empty={
+              showEmpty
+                ? {
+                    icon: <IconBook size={16} />,
+                    title: "Belum ada artikel",
+                    hint: "Mulai buat artikel pertama untuk menarik trafik organik.",
+                    action: (
+                      <Button
+                        size="sm"
+                        leadingIcon={<IconPlus size={14} />}
+                        onClick={() => void navigate({ to: newPath })}
+                      >
+                        Tulis Artikel
+                      </Button>
+                    ),
+                  }
+                : {
+                    title: "Tidak ada artikel cocok",
+                    hint: "Ubah kata kunci atau filter status.",
+                    action: (
+                      <Button size="sm" variant="ghost" onClick={resetFilters}>
+                        Reset filter
+                      </Button>
+                    ),
+                  }
+            }
           />
-          <Field label="Judul">
-            <Input
-              value={form.title}
-              placeholder="5 Tips Bermain Padel untuk Pemula"
-              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Slug URL" hint="Otomatis dari judul bila kosong.">
-              <Input
-                value={form.slug}
-                placeholder="tips-padel-pemula"
-                onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
-              />
-            </Field>
-            <Field label="Status">
-              <FilterDropdown
-                fullWidth
-                hideEmptyOption
-                value={form.status}
-                onChange={(value) =>
-                  setForm((f) => ({ ...f, status: value as "draft" | "published" }))
-                }
-                placeholder="Pilih status"
-                options={[
-                  { value: "draft", label: "Draft" },
-                  { value: "published", label: "Tayang" },
-                ]}
-              />
-            </Field>
-          </div>
-          <Field label="Ringkasan (excerpt)">
-            <Textarea
-              rows={2}
-              value={form.excerpt}
-              onChange={(e) => setForm((f) => ({ ...f, excerpt: e.target.value }))}
-            />
-          </Field>
-          <Field label="Isi artikel (Markdown)">
-            <Textarea
-              rows={8}
-              value={form.content_md}
-              onChange={(e) => setForm((f) => ({ ...f, content_md: e.target.value }))}
-            />
-          </Field>
-        </div>
-      </SidePanel>
+        </Card.Body>
+      </Card>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Hapus artikel?"
+        description={
+          pendingDelete ? `Artikel "${pendingDelete.title}" akan dihapus permanen.` : undefined
+        }
+        confirmLabel="Hapus"
+        destructive
+        busy={remove.isPending}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => pendingDelete && remove.mutate(pendingDelete.id)}
+      />
     </div>
   );
 }

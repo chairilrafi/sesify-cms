@@ -15,6 +15,7 @@ export interface ResourceItem {
   site_id: string;
   type: string;
   name: string;
+  spots?: string[];
   capacity: number;
   duration_min: number;
   price: number;
@@ -32,6 +33,7 @@ const emptyForm = {
   site_id: "",
   type: "court",
   name: "",
+  spots: "",
   capacity: "1",
   duration_min: "60",
   price: "150000",
@@ -71,6 +73,7 @@ export function ResourceSidePanel({
         site_id: target.site_id,
         type: target.type,
         name: target.name,
+        spots: (target.spots ?? []).join(", "),
         capacity: String(target.capacity),
         duration_min: String(target.duration_min),
         price: String(target.price),
@@ -88,10 +91,15 @@ export function ResourceSidePanel({
 
   const save = useMutation({
     mutationFn: async () => {
+      const spots = form.spots
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
       const payload = {
         site_id: form.site_id,
         type: form.type,
         name: form.name.trim(),
+        spots,
         capacity: Number(form.capacity),
         duration_min: Number(form.duration_min),
         price: Number(form.price),
@@ -250,6 +258,17 @@ export function ResourceSidePanel({
                 / sesi
               </span>
             </div>
+          </Field>
+
+          <Field
+            label="Spot / Posisi (opsional)"
+            hint="Pisahkan dengan koma, mis. Mat 1, Mat 2, Mat 3. Kosongkan jika tidak pakai pilih posisi."
+          >
+            <Input
+              value={form.spots}
+              onChange={(e) => setForm((f) => ({ ...f, spots: e.target.value }))}
+              placeholder="Mat 1, Mat 2, Mat 3"
+            />
           </Field>
 
           {isEdit ? (

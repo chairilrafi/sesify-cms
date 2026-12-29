@@ -3,11 +3,12 @@ import * as React from "react";
 import { fetchSites } from "@/features/site/service";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import type { TimelineCell, TimelineCol, TimelineRow } from "@/shared/chart";
 import { heatColor, ResourceTimeline } from "@/shared/chart";
-import { ConfirmDialog } from "@/shared/Dialog";
+import { ConfirmDialog, Dialog } from "@/shared/Dialog";
 import { FilterDropdown } from "@/shared/FilterDropdown";
 import { ActionIconButton } from "@/shared/HoverActions";
 import { Field, Input } from "@/shared/Input";
@@ -31,11 +32,22 @@ interface Slot {
   site_id?: string;
   resource_id: string;
   resource_name?: string | null;
+  instructor_id?: string | null;
+  instructor_name?: string;
+  substitute_instructor_id?: string | null;
+  substitute_reason?: string;
   start_at: string;
   end_at: string;
   cap_total: number;
   cap_booked: number;
   status: "open" | "closed" | string;
+}
+
+interface InstructorOption {
+  id: string;
+  name: string;
+  specialty?: string;
+  is_active?: boolean;
 }
 
 interface Resource {
@@ -159,6 +171,9 @@ export default function CalendarPage() {
   const [startHour, setStartHour] = React.useState("8");
   const [endHour, setEndHour] = React.useState("22");
   const [pendingDelete, setPendingDelete] = React.useState<Slot | null>(null);
+  const [subTarget, setSubTarget] = React.useState<Slot | null>(null);
+  const [subInstructorId, setSubInstructorId] = React.useState("");
+  const [subReason, setSubReason] = React.useState("");
   const [busySlotId, setBusySlotId] = React.useState<string | null>(null);
 
   const today = React.useMemo(() => new Date(), []);
@@ -219,6 +234,56 @@ export default function CalendarPage() {
       const res = await api.get("/api/tenant/v1/resources");
       return (res.data?.items ?? res.data ?? []) as Resource[];
     },
+  });
+
+  const instructorsQ = useQuery({
+    queryKey: ["calendar-instructors"],
+    queryFn: async () => {
+      const res = await api.get("/api/tenant/v1/instructors");
+      return (res.data?.items ?? res.data ?? []) as InstructorOption[];
+    },
+    enabled: canEdit,
+  });
+
+  const instructorMap = React.useMemo(
+    () => new Map((instructorsQ.data ?? []).map((i) => [i.id, i.name])),
+    [instructorsQ.data],
+  );
+
+  const assignInstructor = useMutation({
+    mutationFn: async ({ slotId, instructorId }: { slotId: string; instructorId: string }) => {
+      setBusySlotId(slotId);
+      await api.put(`/api/tenant/v1/slots/${slotId}`, { instructor_id: instructorId });
+    },
+    onSuccess: () => {
+      toast({ title: "Instruktur slot diperbarui", tone: "ok" });
+      invalidateCalendar();
+    },
+    onError: () => toast({ title: "Gagal menetapkan instruktur", tone: "danger" }),
+    onSettled: () => setBusySlotId(null),
+  });
+
+  const assignSubstitute = useMutation({
+    mutationFn: async () => {
+      if (!subTarget) return;
+      await api.post(`/api/tenant/v1/instructors/slots/${subTarget.id}/substitute`, {
+        substitute_instructor_id: subInstructorId,
+        reason: subReason.trim(),
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Instruktur pengganti ditetapkan", tone: "ok" });
+      setSubTarget(null);
+      setSubInstructorId("");
+      setSubReason("");
+      invalidateCalendar();
+    },
+    onError: () =>
+      toast({
+        title: "Gagal menetapkan pengganti",
+        description: "Cek kemungkinan bentrok jadwal atau pilih coach lain.",
+        tone: "danger",
+      }),
   });
 
   const generate = useMutation({
@@ -473,7 +538,7 @@ export default function CalendarPage() {
   const showGenerateForm = canEdit && detail !== null && (detailSlots.length === 0 || showGen);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Kalender"
         description="Pantau okupansi tiap resource lintas cabang dan kelola slot langsung per jam."
@@ -766,7 +831,47 @@ export default function CalendarPage() {
                               />
                             </span>
                           ) : null}
+                          {s.substitute_instructor_id ? (
+                            <Badge tone="warn" dot={false}>
+                              Sub: {instructorMap.get(s.substitute_instructor_id) ?? "Pengganti"}
+                            </Badge>
+                          ) : s.instructor_id ? (
+                            <Badge tone="neutral" dot={false}>
+                              {instructorMap.get(s.instructor_id) ?? s.instructor_name ?? "Coach"}
+                            </Badge>
+                          ) : null}
                         </div>
+
+                        {canEdit && (instructorsQ.data ?? []).length > 0 ? (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-3.5">
+                            <div className="min-w-[140px] flex-1">
+                              <FilterDropdown
+                                fullWidth
+                                ariaLabel="Pilih instruktur slot"
+                                placeholder="Tanpa instruktur"
+                                value={s.instructor_id ?? ""}
+                                onChange={(val) =>
+                                  assignInstructor.mutate({ slotId: s.id, instructorId: val })
+                                }
+                                options={(instructorsQ.data ?? [])
+                                  .filter((i) => i.is_active !== false)
+                                  .map((i) => ({ value: i.id, label: i.name }))}
+                              />
+                            </div>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() => {
+                                setSubTarget(s);
+                                setSubInstructorId(s.substitute_instructor_id ?? "");
+                                setSubReason(s.substitute_reason ?? "");
+                              }}
+                            >
+                              Ganti
+                            </Button>
+                          </div>
+                        ) : null}
                       </div>
 
                       {canEdit ? (
@@ -816,6 +921,54 @@ export default function CalendarPage() {
         onClose={() => setPendingDelete(null)}
         onConfirm={() => pendingDelete && removeSlot.mutate(pendingDelete.id)}
       />
+
+      <Dialog
+        open={subTarget !== null}
+        onClose={() => setSubTarget(null)}
+        title="Ganti instruktur (substitute)"
+        description={
+          subTarget
+            ? `Slot ${timeLabel(subTarget.start_at)}–${timeLabel(subTarget.end_at)}`
+            : undefined
+        }
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setSubTarget(null)}>
+              Batal
+            </Button>
+            <Button
+              size="sm"
+              disabled={assignSubstitute.isPending || !subInstructorId}
+              onClick={() => assignSubstitute.mutate()}
+            >
+              {assignSubstitute.isPending ? "Menyimpan…" : "Simpan pengganti"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Field label="Instruktur pengganti" required>
+            <FilterDropdown
+              fullWidth
+              hideEmptyOption
+              ariaLabel="Pilih instruktur pengganti"
+              placeholder="Pilih coach pengganti…"
+              value={subInstructorId}
+              onChange={setSubInstructorId}
+              options={(instructorsQ.data ?? [])
+                .filter((i) => i.is_active !== false && i.id !== subTarget?.instructor_id)
+                .map((i) => ({ value: i.id, label: i.name }))}
+            />
+          </Field>
+          <Field label="Alasan (opsional)">
+            <Input
+              value={subReason}
+              onChange={(e) => setSubReason(e.target.value)}
+              placeholder="Mis. Coach berhalangan / sakit"
+            />
+          </Field>
+        </div>
+      </Dialog>
     </div>
   );
 }
