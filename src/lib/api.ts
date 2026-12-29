@@ -1,7 +1,8 @@
 import type { AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
 import { getAuthSnapshot } from "@/lib/auth-snapshot";
-import { USE_MOCK } from "@/mock/adapter";
+
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
 
 export const API_URL =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3110";
