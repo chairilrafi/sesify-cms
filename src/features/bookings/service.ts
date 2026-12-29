@@ -42,26 +42,37 @@ export async function fetchBookings(params: {
 }): Promise<BookingListResult> {
   const { kind, page, pageSize, status, search, siteId, from, to } = params;
   const qs = new URLSearchParams({
+    page: String(page),
     limit: String(pageSize),
-    offset: String((page - 1) * pageSize),
   });
   if (status && status !== "semua") qs.set("status", status);
   if (search?.trim()) qs.set("q", search.trim());
-  if (kind === "tenant") {
-    if (siteId) qs.set("site_id", siteId);
-    if (from) qs.set("from", from);
-    if (to) qs.set("to", to);
-  }
+  if (kind === "tenant" && siteId) qs.set("site_id", siteId);
+  if (from) qs.set("from", from);
+  if (to) qs.set("to", to);
 
   const res = await api.get(`${basePath(kind)}?${qs.toString()}`);
   const data = res.data as Booking[] | { items?: Booking[]; total?: number } | null;
+  const meta = (res as unknown as { meta?: { total?: number } }).meta;
   const items = Array.isArray(data) ? data : (data?.items ?? []);
-  const total = Array.isArray(data) ? items.length : (data?.total ?? items.length);
+  const total =
+    typeof meta?.total === "number"
+      ? meta.total
+      : Array.isArray(data)
+        ? items.length
+        : (data?.total ?? items.length);
   return { items, total };
 }
 
-export async function fetchBookingStats(kind: BookingKind): Promise<BookingStats> {
-  const res = await api.get(`${basePath(kind)}/stats`);
+export async function fetchBookingStats(
+  kind: BookingKind,
+  range?: { from?: string; to?: string },
+): Promise<BookingStats> {
+  const qs = new URLSearchParams();
+  if (range?.from) qs.set("from", range.from);
+  if (range?.to) qs.set("to", range.to);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const res = await api.get(`${basePath(kind)}/stats${suffix}`);
   return res.data as BookingStats;
 }
 

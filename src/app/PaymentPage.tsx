@@ -1,20 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import {
-  approveProof,
   createInstruction,
   deleteInstruction,
   fetchInstructions,
   fetchLedger,
   fetchPaymentSettings,
-  fetchProofs,
   fetchTenantPayouts,
   type PaymentInstruction,
   type PaymentInstructionInput,
   type PaymentMode,
-  type PaymentProof,
   type Payout,
-  rejectProof,
   requestPayout,
   updateInstruction,
   updatePaymentSettings,
@@ -23,24 +19,14 @@ import { formatDateTime, formatIDR } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { ConfirmDialog, Dialog } from "@/shared/Dialog";
-import { ActionIconButton, HoverActions } from "@/shared/HoverActions";
+import { DataTable } from "@/shared/DataTable";
+import { ConfirmDialog } from "@/shared/Dialog";
+import { FilterDropdown } from "@/shared/FilterDropdown";
 import { Field, Input, Select, Textarea } from "@/shared/Input";
-import {
-  IconCard,
-  IconCheck,
-  IconClose,
-  IconEdit,
-  IconExternal,
-  IconEye,
-  IconPlus,
-  IconTrash,
-} from "@/shared/icons";
-import { ListToolbar } from "@/shared/ListToolbar";
+import { IconCard, IconCheck, IconEdit, IconPlus, IconTrash } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { SegmentedControl } from "@/shared/SegmentedControl";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
-import { Table, TableEmpty, Td, Tr } from "@/shared/Table";
+import { SidePanel } from "@/shared/SidePanel";
+import { ErrorState, LoadingState } from "@/shared/States";
 import { Tabs } from "@/shared/Tabs";
 import { useToast } from "@/shared/Toast";
 
@@ -56,22 +42,10 @@ const METHOD_LABEL: Record<string, string> = {
   ewallet: "E-wallet",
 };
 
-const PROOF_TONE: Record<PaymentProof["status"], BadgeTone> = {
-  pending: "warn",
-  approved: "ok",
-  rejected: "danger",
-};
-
-const PROOF_LABEL: Record<PaymentProof["status"], string> = {
-  pending: "Menunggu",
-  approved: "Disetujui",
-  rejected: "Ditolak",
-};
-
 export default function PaymentPage() {
   const [tab, setTab] = React.useState("settings");
   return (
-    <div className="flex flex-col gap-4">
+    <div className="animate-page space-y-6">
       <PageHeader
         title="Pembayaran"
         description="Mode pembayaran, instruksi manual, verifikasi bukti, dan ledger tenant."
@@ -82,7 +56,6 @@ export default function PaymentPage() {
         items={[
           { value: "settings", label: "Mode & Pengaturan", content: <SettingsTab /> },
           { value: "instructions", label: "Instruksi Bayar", content: <InstructionsTab /> },
-          { value: "proofs", label: "Bukti Bayar", content: <ProofsTab /> },
           { value: "ledger", label: "Ledger", content: <LedgerTab /> },
           { value: "payouts", label: "Penarikan", content: <PayoutsTab /> },
         ]}
@@ -101,26 +74,39 @@ function SettingsTab() {
   const [mode, setMode] = React.useState<PaymentMode>("manual");
   const [merchantRef, setMerchantRef] = React.useState("");
   const [fee, setFee] = React.useState("0");
+  const [dpEnabled, setDpEnabled] = React.useState(false);
+  const [dpType, setDpType] = React.useState<"percent" | "fixed">("percent");
+  const [dpValue, setDpValue] = React.useState("50");
 
   React.useEffect(() => {
     if (!query.data) return;
     setMode(query.data.tenant_mode);
     setMerchantRef(query.data.merchant_ref ?? "");
     setFee(String(query.data.platform_fee_percent));
+    setDpEnabled(Boolean(query.data.dp_enabled));
+    setDpType(query.data.dp_type === "fixed" ? "fixed" : "percent");
+    setDpValue(String(query.data.dp_value ?? 50));
   }, [query.data]);
 
   const save = useMutation({
-    mutationFn: () =>
-      updatePaymentSettings(
+    mutationFn: () => {
+      const dpPayload = {
+        dp_enabled: dpEnabled,
+        dp_type: dpType,
+        dp_value: Number(dpValue) || 0,
+      };
+      return updatePaymentSettings(
         mode === "manual"
-          ? { payment_mode: mode }
+          ? { payment_mode: mode, ...dpPayload }
           : {
               payment_mode: mode,
               // "" mengosongkan merchant_ref di server; null berarti tidak diubah.
               merchant_ref: merchantRef.trim(),
               platform_fee_percent: Number(fee) || 0,
+              ...dpPayload,
             },
-      ),
+      );
+    },
     onSuccess: () => {
       toast({ title: "Pengaturan disimpan" });
       void qc.invalidateQueries({ queryKey: ["payment-settings"] });
@@ -228,6 +214,62 @@ function SettingsTab() {
               </Field>
             </>
           ) : null}
+          <div className="rounded-[14px] border border-hairline dark:border-darkHairline bg-canvas/50 dark:bg-darkCanvas/50 p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
+                  Pembayaran DP (Down Payment)
+                </p>
+                <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+                  Izinkan tamu bayar DP di awal, sisa dilunasi di tempat saat check-in.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                variant={dpEnabled ? "primary" : "secondary"}
+                onClick={() => setDpEnabled((v) => !v)}
+              >
+                {dpEnabled ? "Aktif" : "Nonaktif"}
+              </Button>
+            </div>
+            {dpEnabled ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Tipe DP">
+                  <FilterDropdown
+                    fullWidth
+                    hideEmptyOption
+                    ariaLabel="Pilih tipe DP"
+                    placeholder="Pilih tipe"
+                    value={dpType}
+                    onChange={(v) => setDpType(v as "percent" | "fixed")}
+                    options={[
+                      { value: "percent", label: "Persentase (%)" },
+                      { value: "fixed", label: "Nominal tetap (Rp)" },
+                    ]}
+                  />
+                </Field>
+                <Field
+                  label={dpType === "percent" ? "Persentase DP (1–99%)" : "Nominal DP (Rp)"}
+                  hint={
+                    dpType === "percent"
+                      ? `Contoh Rp300.000 → DP ${formatIDR(Math.ceil((300000 * (Number(dpValue) || 0)) / 100))}`
+                      : `Contoh Rp300.000 → sisa ${formatIDR(Math.max(0, 300000 - (Number(dpValue) || 0)))}`
+                  }
+                >
+                  <Input
+                    type="number"
+                    min={dpType === "percent" ? 1 : 0}
+                    max={dpType === "percent" ? 99 : undefined}
+                    value={dpValue}
+                    onChange={(e) => setDpValue(e.target.value)}
+                    className="font-tabular"
+                  />
+                </Field>
+              </div>
+            ) : null}
+          </div>
+
           <div className="flex gap-2">
             <Button onClick={() => save.mutate()} disabled={save.isPending}>
               {save.isPending ? "Menyimpan…" : "Simpan"}
@@ -359,58 +401,57 @@ function InstructionsTab() {
           }
         />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={3} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconCard size={16} />}
-              title="Belum ada instruksi"
-              hint="Tambahkan QRIS atau rekening agar tamu tahu ke mana harus transfer."
-            />
-          ) : (
-            <Table
-              head={["Metode", "Label", "Rekening", "Aktif", "Urutan", "Aksi"]}
-              align={["left", "left", "left", "left", "left", "right"]}
-            >
-              {items.map((i) => (
-                <Tr key={i.id}>
-                  <Td>{METHOD_LABEL[i.method] ?? i.method}</Td>
-                  <Td>{i.label}</Td>
-                  <Td mono>{i.account_no ?? i.account_name ?? "—"}</Td>
-                  <Td>{i.is_active ? <Badge tone="ok">Aktif</Badge> : <Badge>Nonaktif</Badge>}</Td>
-                  <Td>{i.sort_order}</Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      <ActionIconButton
-                        label="Ubah"
-                        icon={<IconEdit size={14} />}
-                        onClick={() => openEdit(i)}
-                      />
-                      <ActionIconButton
-                        label="Hapus"
-                        tone="danger"
-                        icon={<IconTrash size={14} />}
-                        onClick={() => setPendingDelete(i)}
-                      />
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Belum ada instruksi.</TableEmpty> : null}
-            </Table>
-          )}
+          <DataTable
+            columns={[
+              { key: "method", header: "Metode", cell: (i) => METHOD_LABEL[i.method] ?? i.method },
+              { key: "label", header: "Label", cell: (i) => i.label },
+              {
+                key: "account",
+                header: "Rekening",
+                cell: (i) => (
+                  <span className="font-mono text-xs">{i.account_no ?? i.account_name ?? "—"}</span>
+                ),
+              },
+              {
+                key: "active",
+                header: "Aktif",
+                cell: (i) =>
+                  i.is_active ? <Badge tone="ok">Aktif</Badge> : <Badge>Nonaktif</Badge>,
+              },
+              { key: "order", header: "Urutan", cell: (i) => i.sort_order },
+            ]}
+            rows={items}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            actions={(i) => [
+              {
+                label: "Ubah",
+                icon: <IconEdit size={14} />,
+                onClick: () => openEdit(i),
+              },
+              {
+                label: "Hapus",
+                tone: "danger",
+                icon: <IconTrash size={14} />,
+                onClick: () => setPendingDelete(i),
+              },
+            ]}
+            empty={{
+              icon: <IconCard size={16} />,
+              title: "Belum ada instruksi",
+              hint: "Tambahkan QRIS atau rekening agar tamu tahu ke mana harus transfer.",
+            }}
+          />
         </Card.Body>
       </Card>
 
-      <Dialog
+      <SidePanel
         open={open}
         onClose={() => setOpen(false)}
+        width="w-full sm:w-[440px]"
         title={editing ? "Ubah instruksi" : "Instruksi baru"}
         description="Ditampilkan ke tamu saat memilih mode manual."
-        size="md"
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={save.isPending}>
@@ -466,7 +507,7 @@ function InstructionsTab() {
             </Field>
           </div>
         </div>
-      </Dialog>
+      </SidePanel>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -484,241 +525,15 @@ function InstructionsTab() {
   );
 }
 
-/* -------------------------------- Proofs --------------------------------- */
-
-type ProofFilter = "pending" | "approved" | "rejected" | "semua";
-
-function ProofsTab() {
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const [filter, setFilter] = React.useState<ProofFilter>("pending");
-  const query = useQuery({
-    queryKey: ["payment-proofs", filter],
-    queryFn: () => fetchProofs(filter),
-  });
-  const [reviewing, setReviewing] = React.useState<PaymentProof | null>(null);
-  const [rejecting, setRejecting] = React.useState<PaymentProof | null>(null);
-  const [rejectNote, setRejectNote] = React.useState("");
-
-  const invalidate = () => {
-    void qc.invalidateQueries({ queryKey: ["payment-proofs"] });
-    void qc.invalidateQueries({ queryKey: ["bookings"] });
-    void qc.invalidateQueries({ queryKey: ["console-bookings"] });
-  };
-
-  const approve = useMutation({
-    mutationFn: (id: string) => approveProof(id),
-    onSuccess: (data) => {
-      toast({
-        title: "Bukti disetujui",
-        description: data.qr_token ? `QR: ${data.qr_token}` : "Booking ditandai lunas.",
-      });
-      setReviewing(null);
-      invalidate();
-    },
-    onError: () => toast({ title: "Gagal menyetujui", tone: "danger" }),
-  });
-
-  const reject = useMutation({
-    mutationFn: (id: string) => rejectProof(id, rejectNote.trim() || "Bukti tidak valid."),
-    onSuccess: () => {
-      toast({ title: "Bukti ditolak", description: "Booking tetap menunggu." });
-      setRejecting(null);
-      setRejectNote("");
-      invalidate();
-    },
-    onError: () => toast({ title: "Gagal menolak", tone: "danger" }),
-  });
-
-  const items = query.data ?? [];
-
-  return (
-    <>
-      <ListToolbar
-        filters={
-          <SegmentedControl
-            ariaLabel="Filter status bukti"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "pending", label: "Menunggu" },
-              { value: "approved", label: "Disetujui" },
-              { value: "rejected", label: "Ditolak" },
-              { value: "semua", label: "Semua" },
-            ]}
-          />
-        }
-      />
-      <Card>
-        <Card.Header title="Bukti bayar" meta={`${items.length} bukti`} />
-        <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={4} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconCard size={16} />}
-              title="Tidak ada bukti"
-              hint="Bukti transfer dari tamu mode manual akan muncul di sini."
-            />
-          ) : (
-            <Table
-              head={["Booking", "Nominal", "Status", "Catatan tamu", "Diunggah", "Aksi"]}
-              align={["left", "left", "left", "left", "left", "right"]}
-            >
-              {items.map((p) => (
-                <Tr key={p.id}>
-                  <Td mono>{p.booking_id.slice(0, 8)}</Td>
-                  <Td>{formatIDR(p.amount)}</Td>
-                  <Td>
-                    <Badge tone={PROOF_TONE[p.status]}>{PROOF_LABEL[p.status]}</Badge>
-                  </Td>
-                  <Td>{p.guest_note ?? "—"}</Td>
-                  <Td>{formatDateTime(p.created_at)}</Td>
-                  <Td align="right">
-                    <HoverActions className="justify-end">
-                      <ActionIconButton
-                        label="Lihat bukti"
-                        icon={<IconEye size={14} />}
-                        onClick={() => setReviewing(p)}
-                      />
-                      {p.status === "pending" ? (
-                        <>
-                          <ActionIconButton
-                            label="Setujui bukti"
-                            icon={<IconCheck size={14} />}
-                            onClick={() => approve.mutate(p.id)}
-                            disabled={approve.isPending}
-                          />
-                          <ActionIconButton
-                            label="Tolak bukti"
-                            tone="danger"
-                            icon={<IconClose size={14} />}
-                            onClick={() => setRejecting(p)}
-                            disabled={reject.isPending}
-                          />
-                        </>
-                      ) : null}
-                    </HoverActions>
-                  </Td>
-                </Tr>
-              ))}
-              {items.length === 0 ? <TableEmpty>Tidak ada bukti.</TableEmpty> : null}
-            </Table>
-          )}
-        </Card.Body>
-      </Card>
-
-      <Dialog
-        open={reviewing !== null}
-        onClose={() => setReviewing(null)}
-        title="Bukti transfer"
-        description={reviewing ? `Booking ${reviewing.booking_id.slice(0, 8)}` : undefined}
-        size="md"
-        footer={
-          reviewing?.status === "pending" ? (
-            <>
-              <Button variant="ghost" onClick={() => setReviewing(null)}>
-                Tutup
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  setRejecting(reviewing);
-                  setReviewing(null);
-                }}
-              >
-                Tolak
-              </Button>
-              <Button onClick={() => approve.mutate(reviewing.id)} disabled={approve.isPending}>
-                {approve.isPending ? "Memproses…" : "Setujui & tandai lunas"}
-              </Button>
-            </>
-          ) : (
-            <Button variant="ghost" onClick={() => setReviewing(null)}>
-              Tutup
-            </Button>
-          )
-        }
-      >
-        {reviewing ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between text-[13px]">
-              <span className="text-inkSecondary dark:text-darkSecondary">Nominal</span>
-              <strong>{formatIDR(reviewing.amount)}</strong>
-            </div>
-            {reviewing.guest_note ? (
-              <p className="rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle p-3 text-xs text-inkSecondary dark:text-darkSecondary">
-                {reviewing.guest_note}
-              </p>
-            ) : null}
-            <a
-              href={reviewing.image_url}
-              target="_blank"
-              rel="noreferrer"
-              className="group relative block overflow-hidden rounded-[14px] border border-hairline dark:border-darkHairline"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={reviewing.image_url}
-                alt="Bukti transfer"
-                className="max-h-[420px] w-full object-contain"
-              />
-              <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[12px] text-white">
-                Buka <IconExternal size={11} />
-              </span>
-            </a>
-            {reviewing.review_note ? (
-              <p className="text-xs text-[var(--status-danger-fg)]">{reviewing.review_note}</p>
-            ) : null}
-          </div>
-        ) : null}
-      </Dialog>
-
-      <Dialog
-        open={rejecting !== null}
-        onClose={() => setRejecting(null)}
-        title="Tolak bukti"
-        description="Booking tetap berstatus menunggu dan tamu bisa unggah ulang."
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setRejecting(null)} disabled={reject.isPending}>
-              Batal
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => rejecting && reject.mutate(rejecting.id)}
-              disabled={reject.isPending}
-            >
-              {reject.isPending ? "Memproses…" : "Tolak"}
-            </Button>
-          </>
-        }
-      >
-        <Field label="Alasan">
-          <Textarea
-            value={rejectNote}
-            onChange={(e) => setRejectNote(e.target.value)}
-            placeholder="Nominal tidak sesuai."
-            autoFocus
-          />
-        </Field>
-      </Dialog>
-    </>
-  );
-}
-
-/* --------------------------------- Ledger -------------------------------- */
+/* -------------------------------- Ledger -------------------------------- */
 
 function LedgerTab() {
   const query = useQuery({ queryKey: ["payment-ledger"], queryFn: fetchLedger });
   const data = query.data;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <div className="animate-page space-y-6">
+      <div className="grid gap-4 sm:grid-cols-3">
         <BalanceCard label="Bruto" value={data?.balance.gross ?? 0} />
         <BalanceCard label="Fee platform" value={data?.balance.fee ?? 0} />
         <BalanceCard label="Netto" value={data?.balance.net ?? 0} highlight />
@@ -727,33 +542,35 @@ function LedgerTab() {
       <Card>
         <Card.Header title="Entri ledger" meta={`${data?.items.length ?? 0} entri`} />
         <Card.Body className="p-0">
-          {query.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void query.refetch()} />
-          ) : query.isLoading ? (
-            <LoadingState className="p-3.5" rows={3} />
-          ) : (data?.items.length ?? 0) === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconCard size={16} />}
-              title="Belum ada entri"
-              hint="Ledger terisi otomatis untuk booking mode managed yang lunas."
-            />
-          ) : (
-            <Table head={["Tanggal", "Tipe", "Bruto", "Fee", "Netto", "Ref"]}>
-              {data?.items.map((e) => (
-                <Tr key={e.id}>
-                  <Td>{formatDateTime(e.created_at)}</Td>
-                  <Td>
-                    <Badge tone={e.type === "payout" ? "info" : "neutral"}>{e.type}</Badge>
-                  </Td>
-                  <Td>{formatIDR(e.gross)}</Td>
-                  <Td>{formatIDR(e.fee)}</Td>
-                  <Td>{formatIDR(e.net)}</Td>
-                  <Td mono>{e.ref?.slice(0, 8) ?? "—"}</Td>
-                </Tr>
-              ))}
-            </Table>
-          )}
+          <DataTable
+            columns={[
+              { key: "date", header: "Tanggal", cell: (e) => formatDateTime(e.created_at) },
+              {
+                key: "type",
+                header: "Tipe",
+                cell: (e) => (
+                  <Badge tone={e.type === "payout" ? "info" : "neutral"}>{e.type}</Badge>
+                ),
+              },
+              { key: "gross", header: "Bruto", cell: (e) => formatIDR(e.gross) },
+              { key: "fee", header: "Fee", cell: (e) => formatIDR(e.fee) },
+              { key: "net", header: "Netto", cell: (e) => formatIDR(e.net) },
+              {
+                key: "ref",
+                header: "Ref",
+                cell: (e) => <span className="font-mono text-xs">{e.ref?.slice(0, 8) ?? "—"}</span>,
+              },
+            ]}
+            rows={data?.items ?? []}
+            isLoading={query.isLoading}
+            error={query.isError}
+            onRetry={() => void query.refetch()}
+            empty={{
+              icon: <IconCard size={16} />,
+              title: "Belum ada entri",
+              hint: "Ledger terisi otomatis untuk booking mode managed yang lunas.",
+            }}
+          />
         </Card.Body>
       </Card>
     </div>
@@ -770,8 +587,8 @@ function BalanceCard({
   highlight?: boolean;
 }) {
   return (
-    <Card>
-      <div className="p-3.5">
+    <Card className="relative p-5">
+      <div>
         <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
           {label}
         </span>
@@ -830,11 +647,11 @@ function PayoutsTab() {
   const items = payouts.data ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <div className="animate-page space-y-6">
+      <div className="grid gap-4 sm:grid-cols-3">
         <BalanceCard label="Saldo tersedia" value={net} highlight />
-        <Card>
-          <div className="flex h-full flex-col justify-between p-3.5">
+        <Card className="p-5">
+          <div className="flex h-full flex-col justify-between">
             <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
               Penarikan
             </span>
@@ -850,8 +667,8 @@ function PayoutsTab() {
             </div>
           </div>
         </Card>
-        <Card>
-          <div className="p-3.5">
+        <Card className="p-5">
+          <div>
             <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
               Total payout
             </span>
@@ -865,40 +682,44 @@ function PayoutsTab() {
       <Card>
         <Card.Header title="Riwayat penarikan" meta={`${items.length} permintaan`} />
         <Card.Body className="p-0">
-          {payouts.isError ? (
-            <ErrorState className="m-3.5" onRetry={() => void payouts.refetch()} />
-          ) : payouts.isLoading ? (
-            <LoadingState className="p-3.5" rows={3} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              className="m-3.5"
-              icon={<IconCard size={16} />}
-              title="Belum ada penarikan"
-              hint="Mode managed: saldo terkumpul lalu ditarik berkala. Ajukan setelah ada saldo."
-            />
-          ) : (
-            <Table head={["Tanggal", "Bruto", "Fee", "Netto", "Status", "Ref", "Catatan"]}>
-              {items.map((p) => (
-                <Tr key={p.id}>
-                  <Td>{formatDateTime(p.requested_at ?? p.created_at)}</Td>
-                  <Td>{formatIDR(p.gross)}</Td>
-                  <Td>{formatIDR(p.fee)}</Td>
-                  <Td>{formatIDR(p.net)}</Td>
-                  <Td>
-                    <Badge tone={PAYOUT_TONE[p.status]}>{PAYOUT_LABEL[p.status]}</Badge>
-                  </Td>
-                  <Td mono>{p.transfer_ref ?? "—"}</Td>
-                  <Td>{p.note ?? "—"}</Td>
-                </Tr>
-              ))}
-            </Table>
-          )}
+          <DataTable
+            columns={[
+              {
+                key: "date",
+                header: "Tanggal",
+                cell: (p) => formatDateTime(p.requested_at ?? p.created_at),
+              },
+              { key: "gross", header: "Bruto", cell: (p) => formatIDR(p.gross) },
+              { key: "fee", header: "Fee", cell: (p) => formatIDR(p.fee) },
+              { key: "net", header: "Netto", cell: (p) => formatIDR(p.net) },
+              {
+                key: "status",
+                header: "Status",
+                cell: (p) => <Badge tone={PAYOUT_TONE[p.status]}>{PAYOUT_LABEL[p.status]}</Badge>,
+              },
+              {
+                key: "ref",
+                header: "Ref",
+                cell: (p) => <span className="font-mono text-xs">{p.transfer_ref ?? "—"}</span>,
+              },
+              { key: "note", header: "Catatan", cell: (p) => p.note ?? "—" },
+            ]}
+            rows={items}
+            isLoading={payouts.isLoading}
+            error={payouts.isError}
+            onRetry={() => void payouts.refetch()}
+            empty={{
+              icon: <IconCard size={16} />,
+              title: "Belum ada penarikan",
+              hint: "Mode managed: saldo terkumpul lalu ditarik berkala. Ajukan setelah ada saldo.",
+            }}
+          />
         </Card.Body>
       </Card>
-
-      <Dialog
+      <SidePanel
         open={open}
         onClose={() => setOpen(false)}
+        width="w-full sm:w-[440px]"
         title="Ajukan penarikan"
         description={`Seluruh saldo tersedia (${formatIDR(net)}) akan masuk antrean payout.`}
         footer={
@@ -919,7 +740,7 @@ function PayoutsTab() {
             placeholder="Penarikan periode September."
           />
         </Field>
-      </Dialog>
+      </SidePanel>
     </div>
   );
 }

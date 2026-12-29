@@ -10,11 +10,20 @@ import {
   checkinById,
 } from "@/features/bookings/service";
 import type { Booking } from "@/features/bookings/types";
+import {
+  approveProof,
+  fetchProofs,
+  type PaymentProof,
+  rejectProof,
+} from "@/features/payment/service";
 import { api } from "@/lib/api";
 import { formatDateTime, formatIDR } from "@/lib/format";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
-import { IconCalendar } from "@/shared/icons";
+import { Dialog } from "@/shared/Dialog";
+import { FilterDropdown } from "@/shared/FilterDropdown";
+import { Field, Input, Textarea } from "@/shared/Input";
+import { IconCalendar, IconCheck, IconClose, IconExternal } from "@/shared/icons";
 import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
 
@@ -72,6 +81,100 @@ export function BookingSidePanel({
     staleTime: 60_000,
   });
 
+  const [settleOpen, setSettleOpen] = React.useState(false);
+  const [settleMethod, setSettleMethod] = React.useState("cash");
+  const [settleNote, setSettleNote] = React.useState("");
+  const [rejectOpen, setRejectOpen] = React.useState(false);
+  const [rejectNote, setRejectNote] = React.useState("");
+  const [lightboxUrl, setLightboxUrl] = React.useState<string | null>(null);
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  const proofsQ = useQuery({
+    queryKey: ["payment-proofs", "all"],
+    queryFn: () => fetchProofs("semua"),
+    enabled: open && kind === "tenant",
+    staleTime: 15_000,
+  });
+
+  const approveM = useMutation({
+    mutationFn: (proofId: string) => approveProof(proofId),
+    onSuccess: (res) => {
+      toast({
+        title: "Bukti bayar disetujui",
+        description: res.qr_token
+          ? `Kode check-in: ${res.qr_token}`
+          : "Status booking menjadi paid.",
+        tone: "ok",
+      });
+      void qc.invalidateQueries({ queryKey: ["payment-proofs"] });
+      void qc.invalidateQueries({ queryKey: [bookingsKey(kind)] });
+      void qc.invalidateQueries({ queryKey: [bookingStatsKey(kind)] });
+      onClose();
+    },
+    onError: () => toast({ title: "Gagal menyetujui bukti bayar", tone: "danger" }),
+  });
+
+  const rejectM = useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) => rejectProof(id, note),
+    onSuccess: () => {
+      toast({ title: "Bukti bayar ditolak", tone: "warn" });
+      setRejectOpen(false);
+      setRejectNote("");
+      void qc.invalidateQueries({ queryKey: ["payment-proofs"] });
+      void qc.invalidateQueries({ queryKey: [bookingsKey(kind)] });
+    },
+    onError: () => toast({ title: "Gagal menolak bukti bayar", tone: "danger" }),
+  });
+
+  const settle = useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/api/tenant/v1/bookings/${id}/settle-balance`, {
+        method: settleMethod,
+        note: settleNote.trim(),
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Sisa pembayaran dilunasi", tone: "ok" });
+      setSettleOpen(false);
+      setSettleNote("");
+      onClose();
+      void qc.invalidateQueries({ queryKey: [bookingsKey(kind)] });
+      void qc.invalidateQueries({ queryKey: [bookingStatsKey(kind)] });
+    },
+    onError: () => toast({ title: "Gagal mencatat pelunasan", tone: "danger" }),
+  });
+
+  const confirmManual = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.post(`/api/tenant/v1/bookings/${id}/confirm-manual`, {});
+      return res.data as { qr_token?: string };
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Booking dikonfirmasi lunas",
+        description: data?.qr_token ? `Kode check-in: ${data.qr_token}` : undefined,
+        tone: "ok",
+      });
+      void qc.invalidateQueries({ queryKey: [bookingsKey(kind)] });
+      void qc.invalidateQueries({ queryKey: [bookingStatsKey(kind)] });
+      onClose();
+    },
+    onError: () => toast({ title: "Gagal mengonfirmasi booking", tone: "danger" }),
+  });
+
+  const cancelPending = useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/api/tenant/v1/bookings/${id}/cancel`, {});
+    },
+    onSuccess: () => {
+      toast({ title: "Booking dibatalkan", tone: "warn" });
+      void qc.invalidateQueries({ queryKey: [bookingsKey(kind)] });
+      void qc.invalidateQueries({ queryKey: [bookingStatsKey(kind)] });
+      onClose();
+    },
+    onError: () => toast({ title: "Gagal membatalkan booking", tone: "danger" }),
+  });
+
   if (!b) return <SidePanel open={open} onClose={onClose} title="Detail booking" />;
 
   const matchingEvent = (() => {
@@ -89,7 +192,26 @@ export function BookingSidePanel({
     );
   })();
 
+  const proof: PaymentProof | null =
+    kind === "tenant" ? (proofsQ.data?.find((p) => p.booking_id === b.id) ?? null) : null;
+  const proofStatusBadge =
+    proof?.status === "approved" ? (
+      <Badge tone="ok">Disetujui</Badge>
+    ) : proof?.status === "rejected" ? (
+      <Badge tone="danger">Ditolak</Badge>
+    ) : proof ? (
+      <Badge tone="warn">Menunggu</Badge>
+    ) : null;
+  const isPdfProof = Boolean(
+    proof?.content_type?.includes("pdf") || proof?.image_url?.toLowerCase().endsWith(".pdf"),
+  );
+
   const canCheckin = kind === "tenant" && b.status === "paid";
+  const hasUnpaidBalance =
+    kind === "tenant" &&
+    (b.remaining_amount ?? 0) > 0 &&
+    !b.balance_paid_at &&
+    (b.status === "paid" || b.status === "checked_in");
 
   return (
     <SidePanel
@@ -128,6 +250,23 @@ export function BookingSidePanel({
         <BookingBadge status={b.status} />
       </div>
 
+      {(b.remaining_amount ?? 0) > 0 ? (
+        <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 px-4 py-3 flex items-center justify-between gap-2">
+          <div className="text-[12.5px]">
+            {b.balance_paid_at ? (
+              <Badge tone="ok">Lunas (DP + {b.balance_method || "tempat"})</Badge>
+            ) : (
+              <Badge tone="warn">DP · Sisa {formatIDR(b.remaining_amount ?? 0)}</Badge>
+            )}
+          </div>
+          {hasUnpaidBalance ? (
+            <Button size="xs" variant="secondary" onClick={() => setSettleOpen(true)}>
+              Lunasi Sisa
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="space-y-2">
         <Row label="Venue">{b.site_name ?? b.tenant_name ?? "—"}</Row>
         <Row label="Resource">{b.resource_name ?? "—"}</Row>
@@ -148,6 +287,132 @@ export function BookingSidePanel({
           <p className="pt-1 text-inkSecondary dark:text-darkSecondary">{b.notes}</p>
         ) : null}
       </div>
+
+      {kind === "tenant" && (b.payment_mode === "manual" || proof) ? (
+        <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
+              Bukti Pembayaran
+            </span>
+            {proofStatusBadge}
+          </div>
+
+          {proofsQ.isLoading ? (
+            <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+              Memuat bukti pembayaran…
+            </p>
+          ) : !proof ? (
+            <div className="space-y-2.5">
+              <p className="text-[12.5px] text-inkSecondary dark:text-darkSecondary">
+                Belum ada bukti bayar diunggah oleh tamu (mis. verifikasi langsung via WhatsApp).
+              </p>
+              {b.status === "pending" ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="xs"
+                    className="flex-1"
+                    leadingIcon={<IconCheck size={13} />}
+                    disabled={confirmManual.isPending || cancelPending.isPending}
+                    onClick={() => confirmManual.mutate(b.id)}
+                  >
+                    {confirmManual.isPending ? "Memproses…" : "Konfirmasi Lunas"}
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="danger"
+                    leadingIcon={<IconClose size={13} />}
+                    disabled={confirmManual.isPending || cancelPending.isPending}
+                    onClick={() => cancelPending.mutate(b.id)}
+                  >
+                    Batalkan
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {!isPdfProof && !imgFailed ? (
+                <button
+                  type="button"
+                  onClick={() => setLightboxUrl(proof.image_url)}
+                  className="group relative block w-full overflow-hidden rounded-[12px] border border-hairline dark:border-darkHairline"
+                >
+                  <img
+                    src={proof.image_url}
+                    alt="Bukti pembayaran tamu"
+                    onError={() => setImgFailed(true)}
+                    className="h-40 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                  />
+                  <span className="absolute bottom-2 right-2 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">
+                    Perbesar
+                  </span>
+                </button>
+              ) : (
+                <a
+                  href={proof.image_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium underline underline-offset-2 text-tealAccent"
+                >
+                  <IconExternal size={13} />
+                  Buka lampiran di tab baru
+                </a>
+              )}
+
+              <div className="space-y-1 text-[12.5px]">
+                <div className="flex justify-between gap-2">
+                  <span className="text-inkSecondary dark:text-darkSecondary">Nominal bukti</span>
+                  <span className="font-semibold tabular-nums">{formatIDR(proof.amount)}</span>
+                </div>
+                {(b.dp_amount ?? 0) > 0 && b.payment_option === "dp" ? (
+                  <div className="flex justify-between gap-2 text-[12px]">
+                    <span className="text-inkSecondary dark:text-darkSecondary">Tagihan DP</span>
+                    <span className="tabular-nums">{formatIDR(b.dp_amount ?? 0)}</span>
+                  </div>
+                ) : null}
+                <div className="flex justify-between gap-2 text-[12px]">
+                  <span className="text-inkSecondary dark:text-darkSecondary">Diunggah</span>
+                  <span className="tabular-nums">{formatDateTime(proof.created_at)}</span>
+                </div>
+                {proof.guest_note ? (
+                  <p className="pt-1 text-[12px] text-inkSecondary dark:text-darkSecondary">
+                    Catatan tamu: “{proof.guest_note}”
+                  </p>
+                ) : null}
+                {proof.review_note ? (
+                  <p className="pt-1 text-[12px] text-[var(--status-danger-fg)]">
+                    Catatan review: {proof.review_note}
+                  </p>
+                ) : null}
+              </div>
+
+              {proof.status === "pending" ? (
+                <div className="flex items-center gap-2 pt-1">
+                  <Button
+                    size="xs"
+                    className="flex-1"
+                    leadingIcon={<IconCheck size={13} />}
+                    disabled={approveM.isPending || rejectM.isPending}
+                    onClick={() => approveM.mutate(proof.id)}
+                  >
+                    {approveM.isPending ? "Menyetujui…" : "Setujui"}
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="danger"
+                    className="flex-1"
+                    leadingIcon={<IconClose size={13} />}
+                    disabled={approveM.isPending || rejectM.isPending}
+                    onClick={() => setRejectOpen(true)}
+                  >
+                    Tolak
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </div>
+      ) : null}
 
       {matchingEvent ? (
         <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-2.5">
@@ -194,6 +459,101 @@ export function BookingSidePanel({
         <div className="rounded-[16px] border border-hairline dark:border-darkHairline px-4 py-3 text-[12px]">
           <span className="text-inkSecondary dark:text-darkSecondary">Kode check-in</span>
           <span className="ml-2 font-mono font-semibold">{b.qr_token}</span>
+        </div>
+      ) : null}
+
+      <Dialog
+        open={settleOpen}
+        onClose={() => setSettleOpen(false)}
+        title="Lunasi sisa DP di tempat"
+        description={`Sisa pembayaran: ${formatIDR(b.remaining_amount ?? 0)}`}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setSettleOpen(false)}>
+              Batal
+            </Button>
+            <Button size="sm" disabled={settle.isPending} onClick={() => settle.mutate(b.id)}>
+              {settle.isPending ? "Menyimpan…" : "Konfirmasi Lunas"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <Field label="Metode pelunasan">
+            <FilterDropdown
+              fullWidth
+              hideEmptyOption
+              ariaLabel="Metode pelunasan"
+              placeholder="Pilih metode"
+              value={settleMethod}
+              onChange={setSettleMethod}
+              options={[
+                { value: "cash", label: "Tunai (Cash)" },
+                { value: "qris", label: "QRIS" },
+                { value: "transfer", label: "Transfer Bank" },
+              ]}
+            />
+          </Field>
+          <Field label="Catatan (opsional)">
+            <Input
+              value={settleNote}
+              onChange={(e) => setSettleNote(e.target.value)}
+              placeholder="Mis. Diterima kasir Shift Sore"
+            />
+          </Field>
+        </div>
+      </Dialog>
+      <Dialog
+        open={rejectOpen}
+        onClose={() => setRejectOpen(false)}
+        title="Tolak bukti pembayaran"
+        description="Berikan alasan agar tamu dapat mengirim ulang bukti yang benar."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setRejectOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={rejectM.isPending || !proof}
+              onClick={() => proof && rejectM.mutate({ id: proof.id, note: rejectNote.trim() })}
+            >
+              {rejectM.isPending ? "Menolak…" : "Konfirmasi Tolak"}
+            </Button>
+          </div>
+        }
+      >
+        <Field label="Alasan penolakan">
+          <Textarea
+            rows={3}
+            value={rejectNote}
+            onChange={(e) => setRejectNote(e.target.value)}
+            placeholder="Mis. Nominal transfer belum sesuai atau gambar buram."
+          />
+        </Field>
+      </Dialog>
+
+      {lightboxUrl ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau bukti pembayaran"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxUrl(null)}
+            className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
+            aria-label="Tutup pratinjau"
+          >
+            <IconClose size={18} />
+          </button>
+          <img
+            src={lightboxUrl}
+            alt="Pratinjau penuh bukti pembayaran"
+            className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
+          />
         </div>
       ) : null}
     </SidePanel>

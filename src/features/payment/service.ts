@@ -10,6 +10,9 @@ export interface PaymentSettings {
   effective_mode: PaymentMode;
   merchant_ref: string | null;
   platform_fee_percent: number;
+  dp_enabled?: boolean;
+  dp_type?: "percent" | "fixed";
+  dp_value?: number;
 }
 
 export interface PaymentInstructionInput {
@@ -36,6 +39,7 @@ export interface PaymentProof {
   booking_id: string;
   instruction_id: string | null;
   image_url: string;
+  content_type?: string | null;
   amount: number;
   status: "pending" | "approved" | "rejected";
   guest_note: string | null;
@@ -102,6 +106,9 @@ export async function updatePaymentSettings(input: {
   payment_mode?: PaymentMode;
   merchant_ref?: string | null;
   platform_fee_percent?: number;
+  dp_enabled?: boolean;
+  dp_type?: "percent" | "fixed";
+  dp_value?: number;
 }): Promise<PaymentSettings> {
   const res = await api.put("/api/tenant/v1/payment/settings", input);
   return res.data as PaymentSettings;

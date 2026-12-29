@@ -13,8 +13,8 @@ const tone: Record<BookingStatus, BadgeTone> = {
 };
 
 export const STATUS_LABELS: Record<BookingStatus, string> = {
-  held: "Hold",
-  pending: "Menunggu bayar",
+  held: "Menunggu bayar",
+  pending: "Pending Approval",
   paid: "Lunas",
   cancelled: "Dibatalkan",
   checked_in: "Check-in",

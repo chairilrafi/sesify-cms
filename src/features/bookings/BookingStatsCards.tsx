@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type BookingKind, bookingStatsKey, fetchBookingStats } from "@/features/bookings/service";
 import { formatIDR } from "@/lib/format";
-import { IconCheck, IconClock, IconTicket, IconWallet } from "@/shared/icons";
+import { rangeToIso } from "@/shared/DateRangePicker";
 import { StatCard } from "@/shared/StatCard";
 import { ErrorState, StatSkeleton } from "@/shared/States";
 
@@ -9,10 +9,19 @@ import { ErrorState, StatSkeleton } from "@/shared/States";
  * Empat kartu ringkasan booking — dirender terpisah di atas kartu tabel
  * (bukan di dalam container tabel) agar tiap KPI berdiri sendiri.
  */
-export function BookingStatsCards({ kind }: { kind: BookingKind }) {
+export function BookingStatsCards({
+  kind,
+  from,
+  to,
+}: {
+  kind: BookingKind;
+  from?: string | null;
+  to?: string | null;
+}) {
+  const range = rangeToIso(from ?? null, to ?? null);
   const statsQ = useQuery({
-    queryKey: [bookingStatsKey(kind)],
-    queryFn: () => fetchBookingStats(kind),
+    queryKey: [bookingStatsKey(kind), range.from ?? null, range.to ?? null],
+    queryFn: () => fetchBookingStats(kind, range),
   });
 
   if (statsQ.isError) {
@@ -27,7 +36,7 @@ export function BookingStatsCards({ kind }: { kind: BookingKind }) {
 
   if (statsQ.isLoading || !statsQ.data) {
     return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <StatSkeleton key={i} />
         ))}
@@ -36,38 +45,22 @@ export function BookingStatsCards({ kind }: { kind: BookingKind }) {
   }
 
   const { total, paid, pending, revenue } = statsQ.data;
-  const paidPct = total > 0 ? Math.round((paid / total) * 100) : 0;
-  const pendingPct = total > 0 ? Math.round((pending / total) * 100) : 0;
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <StatCard
-        label="Total booking"
-        value={total}
-        icon={<IconTicket size={15} />}
-        hint="seluruh periode"
-      />
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard label="Total booking" value={total} />
       <StatCard
         label="Lunas / check-in"
         value={paid}
-        icon={<IconCheck size={15} />}
-        hint={total > 0 ? `${paidPct}% dari total` : "siap masuk"}
-        progress={paidPct}
-        tone="primary"
+        pill={total > 0 ? `${Math.round((paid / total) * 100)}%` : undefined}
+        pillTone="sage"
       />
       <StatCard
-        label="Menunggu bayar"
+        label="Pending Approval"
         value={pending}
-        icon={<IconClock size={15} />}
-        hint={total > 0 ? `${pendingPct}% dari total` : "hold + pending"}
-        progress={pendingPct}
+        pill={total > 0 ? `${Math.round((pending / total) * 100)}%` : undefined}
       />
-      <StatCard
-        label="Omset"
-        value={formatIDR(revenue)}
-        icon={<IconWallet size={15} />}
-        hint={`dari ${paid} booking lunas`}
-      />
+      <StatCard label="Omset" value={formatIDR(revenue)} pill={`${paid} lunas`} pillTone="lime" />
     </div>
   );
 }

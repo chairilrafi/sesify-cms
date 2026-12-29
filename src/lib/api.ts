@@ -10,21 +10,30 @@ const ACCESS_KEY = "sesify.access_token";
 const REFRESH_KEY = "sesify.refresh_token";
 
 export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_KEY);
+  return sessionStorage.getItem(ACCESS_KEY) ?? localStorage.getItem(ACCESS_KEY);
 }
 
 export function getRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_KEY);
+  return sessionStorage.getItem(REFRESH_KEY) ?? localStorage.getItem(REFRESH_KEY);
+}
+
+export function setRememberSession(remember: boolean): void {
+  sessionStorage.setItem("sesify.remember_session", String(remember));
 }
 
 export function setTokens(access: string, refresh: string): void {
-  localStorage.setItem(ACCESS_KEY, access);
-  localStorage.setItem(REFRESH_KEY, refresh);
+  const storage =
+    sessionStorage.getItem("sesify.remember_session") === "false" ? sessionStorage : localStorage;
+  clearTokens();
+  storage.setItem(ACCESS_KEY, access);
+  storage.setItem(REFRESH_KEY, refresh);
 }
 
 export function clearTokens(): void {
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(REFRESH_KEY);
+  sessionStorage.removeItem(ACCESS_KEY);
+  sessionStorage.removeItem(REFRESH_KEY);
 }
 
 export const READ_ONLY_MESSAGE =
@@ -74,21 +83,25 @@ export const publicApi: AxiosInstance = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-if (USE_MOCK) {
-  void (async () => {
-    const adapter = await (await import("@/mock/adapter")).mockAdapter;
-    api.defaults.adapter = adapter;
-    publicApi.defaults.adapter = adapter;
-  })();
-}
+/** Selesai saat adapter mock (bila aktif) sudah terpasang. main.tsx menunggu ini
+ *  sebelum render agar reload halaman tidak balapan dengan fetch /auth/me. */
+export const mockReady: Promise<void> = USE_MOCK
+  ? import("@/mock/adapter").then(({ mockAdapter }) => {
+      api.defaults.adapter = mockAdapter;
+      publicApi.defaults.adapter = mockAdapter;
+    })
+  : Promise.resolve();
 
 attachAuth(api);
 
 // API membungkus respons {success, code, data}. Buka envelope sekali di sini
 // supaya semua halaman menerima payload mentah (array/objek data).
 api.interceptors.response.use((res) => {
-  const body = res.data as { data?: unknown } | null | undefined;
+  const body = res.data as { data?: unknown; meta?: unknown } | null | undefined;
   if (body && typeof body === "object" && "data" in body) {
+    if ("meta" in body && body.meta !== undefined) {
+      (res as unknown as { meta?: unknown }).meta = body.meta;
+    }
     res.data = (body as { data: unknown }).data;
   }
   return res;

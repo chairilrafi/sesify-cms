@@ -47,6 +47,11 @@ export interface Booking {
   created_at?: string | null;
   updated_at?: string | null;
   payment_mode?: "direct" | "managed" | "manual";
+  payment_option?: "full" | "dp";
+  dp_amount?: number;
+  remaining_amount?: number;
+  balance_paid_at?: string | null;
+  balance_method?: string;
   discount?: number;
   promo_code?: string | null;
   covered?: boolean;
