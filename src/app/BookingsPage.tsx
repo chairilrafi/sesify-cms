@@ -4,12 +4,12 @@ import { BookingStatsCards } from "@/features/bookings/BookingStatsCards";
 import { BookingsTable } from "@/features/bookings/BookingsTable";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { DateRangePicker, type DateRangeValue, defaultDateRange } from "@/shared/DateRangePicker";
+import { DateRangePicker, type DateRangeValue } from "@/shared/DateRangePicker";
 import { IconPlus } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 
 export function ConsoleBookingsInner() {
-  const [dateRange, setDateRange] = React.useState<DateRangeValue>(() => defaultDateRange());
+  const [dateRange, setDateRange] = React.useState<DateRangeValue>({ from: null, to: null });
 
   return (
     <div className="animate-page space-y-6">
@@ -30,7 +30,7 @@ export function ConsoleBookingsInner() {
 
 export default function BookingsPage() {
   const navigate = useNavigate();
-  const [dateRange, setDateRange] = React.useState<DateRangeValue>(() => defaultDateRange());
+  const [dateRange, setDateRange] = React.useState<DateRangeValue>({ from: null, to: null });
 
   return (
     <div className="animate-page space-y-6">
