@@ -86,6 +86,8 @@ export interface RegistrationDraft {
   version: 1;
   expiresAt: number;
   businessName: string;
+  slug?: string;
+  slugEdited?: boolean;
   vertical: Vertical;
   templateId: string;
   color: string;
@@ -106,6 +108,8 @@ export function validDraft(value: unknown, now = Date.now()): value is Registrat
     "version",
     "expiresAt",
     "businessName",
+    "slug",
+    "slugEdited",
     "vertical",
     "templateId",
     "color",
@@ -126,6 +130,8 @@ export function validDraft(value: unknown, now = Date.now()): value is Registrat
     d.expiresAt <= now + 24 * 60 * 60 * 1000 &&
     typeof d.businessName === "string" &&
     d.businessName.length <= 160 &&
+    (d.slug === undefined || (typeof d.slug === "string" && d.slug.length <= 160)) &&
+    (d.slugEdited === undefined || typeof d.slugEdited === "boolean") &&
     isVertical(d.vertical) &&
     typeof d.templateId === "string" &&
     (!d.templateId || TEMPLATE_IDS.includes(d.templateId)) &&

@@ -23,7 +23,8 @@ Guard: `src/app/router.tsx` (`requireAuth`, `requireRole`), sesi:
 | Method | Path | Fungsi |
 | --- | --- | --- |
 | POST | `/api/public/v1/auth/login` | login → `{tokens:{access_token,refresh_token}, user}` |
-| POST | `/api/public/v1/auth/register` | password → `201 {verification_sent, email, expires_in_minutes}` (tanpa token); Google → `201 {tokens, user}` |
+| POST | `/api/public/v1/auth/register` | password → `201 {verification_sent, email, expires_in_minutes}` (tanpa token); Google → `201 {tokens, user}`; menerima `slug` opsional (`400 INVALID_SLUG`, `400 RESERVED_SLUG`, `409 SLUG_TAKEN`) |
+| GET | `/api/public/v1/tenants/check-slug` | cek ketersediaan subdomain publik (`?slug=` atau fallback `?name=`) → `{slug, domain, available, reason, suggestion}` (rate limit 60/mnt/IP) |
 | POST | `/api/public/v1/auth/verify-email` | tukar token email → `{tokens, user}` (auto-login); 400 `EMAIL_VERIFICATION_USED` (tautan sudah dipakai), 409 `EMAIL_ALREADY_VERIFIED` (email sudah terverifikasi) |
 | POST | `/api/public/v1/auth/resend-verification` | kirim ulang email verifikasi → `{sent:true}` (rate limit 429) |
 | POST | `/api/public/v1/auth/google` | login Google (email belum terdaftar → `404`) |
@@ -52,9 +53,11 @@ Guard: `src/app/router.tsx` (`requireAuth`, `requireRole`), sesi:
 
 ## Catatan
 
-- Register menerima `business_name, vertical, email, phone?, name?, password?`
-  atau `google_credential`, plus `timezone?`, `business_category?`, `promo_code?`, `turnstile_token?`; email terpakai → `409`.
+- Register menerima `business_name, slug?, vertical, email, phone?, name?, password?`
+  atau `google_credential`, plus `timezone?`, `business_category?`, `promo_code?`, `turnstile_token?`; email terpakai → `409`; slug invalid/reserved → `400 INVALID_SLUG` / `400 RESERVED_SLUG`; slug terpakai → `409 SLUG_TAKEN` (menyertakan `data.suggestion`).
   Enum `vertical`: `padel | yoga | pilates | clinic | other`.
+- Step 2 `/register` menampilkan field subdomain (`SubdomainField` di `src/features/registration/SubdomainField.tsx`) dengan prefix tetap `https://` dan suffix `.sesify.id`, otomatis ter-slugify dari nama perusahaan sampai diedit manual (tombol **Reset** atau kosongkan input untuk sinkron ulang). Pemeriksaan ketersediaan di-debounce 400ms via `GET /api/public/v1/tenants/check-slug` (`?slug=` atau fallback `?name=`) dengan indikator status tersedia/dipakai/reserved/invalid serta tombol saran (`Pakai <suggestion>?`). Error slug saat submit (`INVALID_SLUG`, `RESERVED_SLUG`, `SLUG_TAKEN`) mengembalikan user ke Step 2 dengan pesan server & saran bila ada. Draft IndexedDB v1 menyimpan field opsional `slug` dan `slugEdited`.
+- Step 4 `/register` menambahkan baris **`Website`** (`https://<slug>.sesify.id`) tepat di bawah baris **`Template`**.
 - Registrasi memakai `AuthFlow` fullscreen sesuai prototype: Akun (nama/email/WhatsApp +62/password atau Google), Perusahaan (lima kategori, WIB/WITA/WIT, logo), enam Template (Sporty, Clinical, Wellness, Athletic, Daun & Raga, Korta), Aktivasi dua kartu (ringkasan/promo/terms/Turnstile). Preview renderer web hanya pada modal ikon mata. Tidak ada picker warna atau panel preview permanen. Refresh kembali ke Akun untuk meminta credential ulang. Query vertical/email/promo tetap diterima; promo yang dipilih divalidasi lewat API sebelum submit.
 - Katalog anonim `GET /api/public/v1/templates` hanya aktif beserta preset warna/font. `website?: {template_id,primary_color}` dikirim saat register; pilihan tersimpan atomik pada server, bertahan saat email diverifikasi di perangkat lain. Response membawa `registration_context.{tenant_id,tenant_slug}`; error `REGISTRATION_VERIFICATION_DELIVERY_FAILED` dengan `data.account_created=true` menampilkan resend/login tanpa membuat akun ulang.
 - Preview iframe memakai `${VITE_WEB_URL}/preview/templates/{id}` (dev default `http://localhost:3112`), protokol `sesify:preview:ready/update` versi 1 dengan origin/source tervalidasi. Nama, warna, vertical, dan File logo diteruskan melalui postMessage; tidak ada credential dalam URL/payload. Preview memakai konten contoh; timeout 10 detik memberi retry dan pendaftaran tetap bisa dilanjutkan. `VITE_WEB_URL` harus sama origin web yang mengizinkan CMS melalui `NEXT_PUBLIC_CMS_URL`.
@@ -77,6 +80,8 @@ Guard: `src/app/router.tsx` (`requireAuth`, `requireRole`), sesi:
 - `VITE_GOOGLE_CLIENT_ID` kosong → tombol Google disembunyikan. Signup Google/email sama-sama menunggu token Turnstile bila dikonfigurasi.
 
 ## Changelog
+
+- 2026-12-30 (`SES-185`): auto subdomain tenant (`<slug>.sesify.id`) live preview & field editable di Step 2 `/register` (`SubdomainField` + debounce 400ms `check-slug` + saran + handling `INVALID_SLUG`/`RESERVED_SLUG`/`SLUG_TAKEN` terpisah dari 409 email), field opsional `slug`/`slugEdited` di draft, `slug` opsional di `RegisterInput`, dan baris `Website` di Step 4.
 
 - 2026-12-27: registrasi bisnis → tampilan → akun dengan preview web asli, draft lokal 24 jam, persistensi pilihan server, pending logo tenant-bound dengan compare-and-set, pemulihan email delivery, dan favicon/mark SESIFY. QA akhir tetap dilakukan user; tidak mencentang checklist otomatis.
 

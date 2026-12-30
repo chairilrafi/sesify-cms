@@ -19,6 +19,7 @@ export interface AuthUser {
 
 export interface RegisterInput {
   business_name: string;
+  slug?: string;
   vertical: string;
   email: string;
   phone?: string;

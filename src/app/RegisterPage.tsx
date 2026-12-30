@@ -15,6 +15,13 @@ import {
   TIMEZONES,
   validStep,
 } from "@/features/registration/model";
+import {
+  type SlugServerError,
+  SubdomainField,
+  slugifyTenant,
+  TENANT_DOMAIN_SUFFIX,
+  useSlugAvailability,
+} from "@/features/registration/SubdomainField";
 import { TemplateThumbnail } from "@/features/registration/templateThumbnail";
 import { PreviewFrame } from "@/features/registration/WebsitePreview";
 import { AuthFlow } from "@/layout/AuthLayout";
@@ -67,6 +74,8 @@ export default function RegisterPage() {
     version: 1,
     expiresAt: Date.now() + 86_400_000,
     businessName: "",
+    slug: "",
+    slugEdited: false,
     vertical: isVertical(search.vertical) ? search.vertical : "padel",
     templateId: "",
     color: "#2365CE",
@@ -98,9 +107,32 @@ export default function RegisterPage() {
   const [promoNote, setPromoNote] = React.useState("");
   const [validatedPromo, setValidatedPromo] = React.useState<Promo | null>(null);
   const [promoFallback, setPromoFallback] = React.useState<Promo | null>(null);
+  const [slugServerError, setSlugServerError] = React.useState<SlugServerError | null>(null);
   const justRegistered = React.useRef(false);
   const submitting = React.useRef(false);
   const templates = useQuery({ queryKey: ["registration-templates"], queryFn: fetchTemplates });
+  const slugCheck = useSlugAvailability({
+    businessName: draft.businessName,
+    slug: draft.slug ?? "",
+    enabled: hydrated && step === 2 && !accountCreated,
+    paused: !!slugServerError,
+  });
+  const slugBlockedReason = slugServerError
+    ? slugServerError.message
+    : slugCheck.status === "unavailable" && slugCheck.data
+      ? slugCheck.data.reason === "taken"
+        ? "Subdomain sudah dipakai. Pilih subdomain lain atau gunakan saran yang tersedia."
+        : slugCheck.data.reason === "reserved"
+          ? "Subdomain tidak dapat dipakai. Pilih subdomain lain atau gunakan saran yang tersedia."
+          : "Subdomain tidak valid. Gunakan huruf kecil, angka, dan tanda hubung (maks. 63 karakter)."
+      : null;
+  const resolvedSlug =
+    slugCheck.status === "available" && slugCheck.data?.slug
+      ? slugCheck.data.slug
+      : draft.slug?.trim()
+        ? slugifyTenant(draft.slug.trim())
+        : slugifyTenant(draft.businessName);
+  const websitePreviewUrl = resolvedSlug ? `https://${resolvedSlug}${TENANT_DOMAIN_SUFFIX}` : "—";
   React.useEffect(() => {
     if (step !== 4 || accountCreated) return;
     let cancelled = false;
@@ -136,8 +168,11 @@ export default function RegisterPage() {
     void readRegistrationDraft().then((stored) => {
       if (cancelled) return;
       if (stored) {
+        const slugEdited = stored.slugEdited ?? false;
         setDraft({
           ...stored,
+          slug: stored.slug ?? (slugEdited ? "" : slugifyTenant(stored.businessName)),
+          slugEdited,
           category: stored.category ?? "padel-sports",
           timezone: stored.timezone ?? "Asia/Jakarta",
           step: 1,
@@ -204,6 +239,11 @@ export default function RegisterPage() {
       setError("Lengkapi nama, email, WhatsApp, dan kata sandi atau hubungkan ulang Google.");
       return;
     }
+    if (next >= 3 && draft.businessName.trim() && slugBlockedReason) {
+      setStep(2);
+      setError(slugBlockedReason);
+      return;
+    }
     setStep(validStep(next, draft));
   }
   function chooseTemplate(item: PublicTemplate) {
@@ -240,6 +280,11 @@ export default function RegisterPage() {
       goTo(1);
       return;
     }
+    if (slugBlockedReason) {
+      setStep(2);
+      setError(slugBlockedReason);
+      return;
+    }
     if (!selected) {
       goTo(3);
       setError("Pilih template yang tersedia.");
@@ -269,6 +314,7 @@ export default function RegisterPage() {
       justRegistered.current = true;
       const result = await register({
         business_name: draft.businessName.trim(),
+        slug: draft.slug?.trim() || undefined,
         vertical: draft.vertical,
         name: name.trim(),
         email,
@@ -292,12 +338,22 @@ export default function RegisterPage() {
             status?: number;
             data?: {
               message?: string;
+              code?: unknown;
               error_code?: string;
-              data?: { account_created?: boolean; email?: string };
+              data?: {
+                account_created?: boolean;
+                email?: string;
+                slug?: string;
+                suggestion?: string;
+                fallback?: Promo;
+              };
             };
           };
         }
       )?.response;
+      const errorCode =
+        response?.data?.error_code ??
+        (typeof response?.data?.code === "string" ? response.data.code : undefined);
       if (response?.data?.data?.account_created) {
         setAccountCreated(true);
         setPassword("");
@@ -306,13 +362,37 @@ export default function RegisterPage() {
         setError(
           "Akun sudah dibuat, tetapi email belum terkirim. Kirim ulang verifikasi di bawah.",
         );
-      } else if (response?.data?.error_code === "REGISTRATION_PROMO_UNAVAILABLE") {
-        const fallback = (response.data.data as { fallback?: Promo } | undefined)?.fallback;
-        setPromoFallback(fallback ?? null);
+      } else if (
+        errorCode === "INVALID_SLUG" ||
+        errorCode === "RESERVED_SLUG" ||
+        errorCode === "SLUG_TAKEN"
+      ) {
+        const reason =
+          errorCode === "INVALID_SLUG"
+            ? "invalid"
+            : errorCode === "RESERVED_SLUG"
+              ? "reserved"
+              : "taken";
+        const fallbackMessage =
+          reason === "invalid"
+            ? "Subdomain tidak valid."
+            : reason === "reserved"
+              ? "Subdomain tidak dapat dipakai."
+              : "Subdomain sudah dipakai.";
+        setSlugServerError({
+          slug: response?.data?.data?.slug ?? draft.slug ?? "",
+          reason,
+          message: response?.data?.message || fallbackMessage,
+          suggestion: response?.data?.data?.suggestion ?? "",
+        });
+        setError(null);
+        setStep(2);
+      } else if (errorCode === "REGISTRATION_PROMO_UNAVAILABLE") {
+        setPromoFallback(response?.data?.data?.fallback ?? null);
         setError(
           "Promo tidak lagi tersedia. Pilih trial default secara eksplisit untuk melanjutkan.",
         );
-      } else if (response?.data?.error_code === "REGISTRATION_TEMPLATE_UNAVAILABLE") {
+      } else if (errorCode === "REGISTRATION_TEMPLATE_UNAVAILABLE") {
         await templates.refetch();
         setStep(3);
         setError("Template ini sudah tidak tersedia. Pilih tampilan lain.");
@@ -506,10 +586,49 @@ export default function RegisterPage() {
                     required
                     maxLength={160}
                     value={draft.businessName}
-                    onChange={(e) => setDraft((d) => ({ ...d, businessName: e.target.value }))}
+                    onChange={(e) => {
+                      const businessName = e.target.value;
+                      setSlugServerError(null);
+                      setError(null);
+                      setDraft((d) => ({
+                        ...d,
+                        businessName,
+                        slug: d.slugEdited ? d.slug : slugifyTenant(businessName),
+                      }));
+                    }}
                     placeholder="Contoh: Padel Kuningan"
                   />
                 </Field>
+                <SubdomainField
+                  slug={draft.slug ?? ""}
+                  businessName={draft.businessName}
+                  slugEdited={!!draft.slugEdited}
+                  state={slugCheck}
+                  serverError={slugServerError}
+                  onChange={(raw) => {
+                    setSlugServerError(null);
+                    setError(null);
+                    setDraft((d) =>
+                      raw === ""
+                        ? { ...d, slug: "", slugEdited: false }
+                        : { ...d, slug: raw.toLowerCase().replace(/\s+/g, "-"), slugEdited: true },
+                    );
+                  }}
+                  onReset={() => {
+                    setSlugServerError(null);
+                    setError(null);
+                    setDraft((d) => ({
+                      ...d,
+                      slug: slugifyTenant(d.businessName),
+                      slugEdited: false,
+                    }));
+                  }}
+                  onUseSuggestion={(suggestion) => {
+                    setSlugServerError(null);
+                    setError(null);
+                    setDraft((d) => ({ ...d, slug: suggestion, slugEdited: true }));
+                  }}
+                />
                 <fieldset>
                   <legend className="mb-1.5 text-[12px] font-semibold">Kategori Bisnis</legend>
                   <div className="flex flex-wrap gap-2">
@@ -742,6 +861,7 @@ export default function RegisterPage() {
                       ["Kategori", category.label],
                       ["Zona waktu", `${timezone.label} · ${timezone.hint}`],
                       ["Template", selected?.title ?? "—"],
+                      ["Website", websitePreviewUrl],
                     ].map(([label, value]) => (
                       <div className="auth-summary-row" key={label}>
                         <dt>{label}</dt>
