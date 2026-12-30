@@ -24,6 +24,8 @@ jobs:
           build-args: |
             VITE_API_URL=${{ vars.VITE_API_URL || '' }}
             VITE_USE_MOCK=false
+            VITE_TURNSTILE_SITE_KEY=${{ vars.VITE_TURNSTILE_SITE_KEY || '' }}
+            VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID || '' }}
           tags: ghcr.io/${{ github.repository }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
