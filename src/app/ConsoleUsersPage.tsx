@@ -1,69 +1,71 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
-import { api } from "@/lib/api";
+import { ConsoleUserSidePanel } from "@/features/console-users/ConsoleUserSidePanel";
+import {
+  type ConsoleUser,
+  fetchConsoleTenants,
+  fetchConsoleUsers,
+  ROLE_OPTIONS,
+  roleBadgeTone,
+  statusBadgeTone,
+} from "@/features/console-users/service";
+import { useAuth } from "@/lib/auth";
+import { Avatar } from "@/shared/Avatar";
 import { Badge } from "@/shared/Badge";
+import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { DataTable } from "@/shared/DataTable";
-import { IconUsers } from "@/shared/icons";
+import { IconPlus, IconUsers } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { ErrorState } from "@/shared/States";
 
-interface ConsoleUser {
-  id: string;
-  email: string;
-  role: string;
-  tenant_id: string | null;
-  name: string | null;
-  is_active?: boolean;
-}
-
-interface Tenant {
-  id: string;
-  name: string;
-}
-
-async function fetchConsoleUsers(params: {
-  tenantId: string;
-  role: string;
-  q: string;
-}): Promise<ConsoleUser[]> {
-  const qs = new URLSearchParams();
-  if (params.tenantId) qs.set("tenant_id", params.tenantId);
-  if (params.role) qs.set("role", params.role);
-  if (params.q.trim()) qs.set("q", params.q.trim());
-  const suffix = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await api.get(`/api/console/v1/users${suffix}`);
-  return (res.data?.items ?? res.data ?? []) as ConsoleUser[];
-}
-
 export default function ConsoleUsersPage() {
+  const qc = useQueryClient();
+  const { user: currentUser, refreshMe } = useAuth();
+
   const [tenantId, setTenantId] = React.useState("");
   const [role, setRole] = React.useState("");
   const [q, setQ] = React.useState("");
+  const [panelOpen, setPanelOpen] = React.useState(false);
+  const [panelMode, setPanelMode] = React.useState<"create" | "edit">("create");
+  const [selectedUser, setSelectedUser] = React.useState<ConsoleUser | null>(null);
 
   const query = useQuery({
     queryKey: ["console-users", tenantId, role, q],
     queryFn: () => fetchConsoleUsers({ tenantId, role, q }),
+    placeholderData: keepPreviousData,
   });
   const tenantsQ = useQuery({
     queryKey: ["console-user-tenants"],
-    queryFn: async () => {
-      const res = await api.get("/api/console/v1/tenants");
-      return (res.data?.items ?? res.data ?? []) as Tenant[];
-    },
+    queryFn: fetchConsoleTenants,
   });
 
   const items = query.data ?? [];
-  const tenantName = React.useMemo(
-    () => new Map((tenantsQ.data ?? []).map((t) => [t.id, t.name])),
-    [tenantsQ.data],
-  );
+  const tenants = tenantsQ.data ?? [];
+  const tenantName = React.useMemo(() => new Map(tenants.map((t) => [t.id, t.name])), [tenants]);
+
+  function openCreate() {
+    setSelectedUser(null);
+    setPanelMode("create");
+    setPanelOpen(true);
+  }
+
+  function openEdit(user: ConsoleUser) {
+    setSelectedUser(user);
+    setPanelMode("edit");
+    setPanelOpen(true);
+  }
 
   return (
     <div className="animate-page space-y-6">
       <PageHeader
         title="Semua user"
-        description="Lintas tenant. Filter berdasarkan tenant, role, atau email."
+        description="Kelola user lintas tenant. Filter berdasarkan tenant, role, atau email."
+        actions={
+          <Button size="sm" leadingIcon={<IconPlus size={14} />} onClick={openCreate}>
+            Tambah user
+          </Button>
+        }
       />
 
       {tenantsQ.isError && !tenantsQ.data ? (
@@ -74,18 +76,33 @@ export default function ConsoleUsersPage() {
           onRetry={() => void tenantsQ.refetch()}
         />
       ) : null}
+
       <Card>
         <Card.Header title="Daftar user" meta={query.data ? `${items.length} user` : undefined} />
         <Card.Body className="p-0">
           <DataTable
             columns={[
-              { key: "email", header: "Email", cell: (u) => u.email },
-              { key: "name", header: "Nama", cell: (u) => u.name ?? "-" },
+              {
+                key: "user",
+                header: "User",
+                cell: (u) => (
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar name={u.name} email={u.email} src={u.avatar_url} size="sm" />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-inkPrimary dark:text-darkInk">
+                        {u.name || u.email}
+                      </p>
+                      <p className="truncate text-xs text-inkSecondary dark:text-darkSecondary">
+                        {u.email}
+                      </p>
+                    </div>
+                  </div>
+                ),
+              },
               {
                 key: "role",
                 header: "Role",
-                cell: (u) =>
-                  u.role === "staff" ? <Badge>staff</Badge> : <Badge tone="info">{u.role}</Badge>,
+                cell: (u) => <Badge tone={roleBadgeTone(u.role)}>{u.role}</Badge>,
               },
               {
                 key: "tenant",
@@ -99,8 +116,11 @@ export default function ConsoleUsersPage() {
               {
                 key: "status",
                 header: "Status",
-                cell: (u) =>
-                  u.is_active === false ? <Badge>Nonaktif</Badge> : <Badge tone="ok">Aktif</Badge>,
+                cell: (u) => (
+                  <Badge tone={statusBadgeTone(u.is_active)}>
+                    {u.is_active === false ? "Nonaktif" : "Aktif"}
+                  </Badge>
+                ),
               },
             ]}
             rows={items}
@@ -108,6 +128,7 @@ export default function ConsoleUsersPage() {
             error={query.isError}
             errorDetail={query.error}
             onRetry={() => void query.refetch()}
+            onRowClick={openEdit}
             search={{
               value: q,
               onChange: setQ,
@@ -121,12 +142,7 @@ export default function ConsoleUsersPage() {
                 placeholder: "Semua role",
                 value: role,
                 onChange: setRole,
-                options: [
-                  { value: "superadmin", label: "Superadmin" },
-                  { value: "owner", label: "Owner" },
-                  { value: "staff", label: "Staff" },
-                  { value: "customer", label: "Customer" },
-                ],
+                options: ROLE_OPTIONS.map(({ value, label }) => ({ value, label })),
               },
               ...(tenantsQ.data || tenantId
                 ? [
@@ -151,6 +167,21 @@ export default function ConsoleUsersPage() {
           />
         </Card.Body>
       </Card>
+
+      <ConsoleUserSidePanel
+        open={panelOpen}
+        mode={panelMode}
+        user={selectedUser}
+        tenants={tenants}
+        currentUserId={currentUser?.id}
+        onClose={() => setPanelOpen(false)}
+        onSaved={() => {
+          void qc.invalidateQueries({ queryKey: ["console-users"] });
+          if (selectedUser?.id && selectedUser.id === currentUser?.id) {
+            void refreshMe();
+          }
+        }}
+      />
     </div>
   );
 }

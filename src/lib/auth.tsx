@@ -13,6 +13,7 @@ export interface AuthUser {
   role: Role;
   tenant_id: string | null;
   site_id: string | null;
+  avatar_url?: string | null;
   tenant_status?: TenantStatus | null;
   trial_ends_at?: string | null;
 }
