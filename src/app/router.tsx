@@ -271,7 +271,16 @@ const overviewRoute = tenantLeaf("/overview", OwnerOverviewPage);
 const analyticsRoute = tenantLeaf("/analytics", AnalyticsPage);
 const onboardingRoute = tenantLeaf("/onboarding", OnboardingPage);
 const sitesRoute = tenantLeaf("/sites", SitesPage);
-const siteNewRoute = tenantLeaf("/sites/new", SiteFormPage);
+const siteNewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/sites/new",
+  beforeLoad: () => {
+    requireAuth();
+    requireRole(["owner"]);
+  },
+  errorComponent: RouteErrorState,
+  component: SiteFormPage,
+});
 const siteDetailRoute = tenantLeaf("/sites/$id", SiteDetailPage);
 function SiteEditRedirect() {
   const { id } = useParams({ strict: false }) as { id: string };
@@ -342,6 +351,7 @@ const routeTree = rootRoute.addChildren([
   resetPasswordRoute,
   verifyEmailRoute,
   billingPortalRoute,
+  siteNewRoute,
   protectedRoute.addChildren([
     ...devStateRoutes,
     indexRoute,
@@ -372,7 +382,6 @@ const routeTree = rootRoute.addChildren([
       analyticsRoute,
       onboardingRoute,
       sitesRoute,
-      siteNewRoute,
       siteDetailRoute,
       siteEditRoute,
       resourcesRoute,

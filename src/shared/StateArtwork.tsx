@@ -5,7 +5,9 @@ export type StateArtworkKind =
   | "missing"
   | "offline"
   | "limit"
-  | "expired";
+  | "expired"
+  | "setup"
+  | "success";
 
 /** Ilustrasi state ringkas, memakai token CMS supaya mengikuti tema dan accent. */
 export function StateArtwork({
@@ -23,6 +25,8 @@ export function StateArtwork({
     offline: "",
     limit: "429",
     expired: "",
+    setup: "",
+    success: "",
   };
   return (
     <svg
@@ -64,6 +68,28 @@ export function StateArtwork({
         <g fill="none" stroke="var(--on-accent)" strokeWidth="2.5" strokeLinecap="round">
           <circle cx="151" cy="81" r="12" />
           <path d="M151 74v8l6 4" />
+        </g>
+      ) : kind === "setup" ? (
+        <g fill="none" stroke="var(--on-accent)" strokeWidth="2.5" strokeLinecap="round">
+          <circle
+            cx="151"
+            cy="81"
+            r="12"
+            strokeDasharray="20 12"
+            className="animate-spin"
+            style={{ transformOrigin: "151px 81px" }}
+          />
+          <circle cx="151" cy="81" r="3" fill="var(--on-accent)" stroke="none" />
+        </g>
+      ) : kind === "success" ? (
+        <g
+          fill="none"
+          stroke="var(--on-accent)"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M140 81.5l7.5 7.5 15-16" className="animate-ring" />
         </g>
       ) : (
         <text
