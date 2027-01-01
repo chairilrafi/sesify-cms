@@ -1,7 +1,10 @@
 import { clsx } from "clsx";
-import type * as React from "react";
+import * as React from "react";
 import { twMerge } from "tailwind-merge";
+import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { StatePanel } from "@/shared/StatePanel";
+import { classifyRequestError } from "@/shared/state-error";
 
 export function EmptyState({
   title,
@@ -17,25 +20,15 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div
-      className={twMerge(
-        clsx(
-          "flex flex-col items-center gap-2 rounded-[24px] border border-dashed border-hairline dark:border-darkHairline bg-subtle/50 dark:bg-darkSubtle/40 px-6 py-10 text-center",
-          className,
-        ),
-      )}
-    >
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-subtle dark:bg-darkSubtle text-inkSecondary dark:text-darkSecondary">
-        {icon ?? <span className="block h-3 w-3 rotate-45 rounded-[2px] border border-current" />}
-      </span>
-      <p className="text-[13px] font-bold text-inkPrimary dark:text-darkInk">{title}</p>
-      {hint ? (
-        <p className="max-w-md text-xs leading-relaxed text-inkSecondary dark:text-darkSecondary">
-          {hint}
-        </p>
-      ) : null}
-      {action ? <div className="mt-1">{action}</div> : null}
-    </div>
+    <StatePanel
+      kind="empty"
+      title={title}
+      description={hint}
+      icon={icon}
+      action={action}
+      compact
+      className={className}
+    />
   );
 }
 
@@ -43,8 +36,9 @@ export function LoadingState({ rows = 3, className }: { rows?: number; className
   return (
     <div
       className={twMerge(clsx("flex flex-col gap-2", className))}
+      role="status"
+      aria-label="Memuat data"
       aria-busy="true"
-      aria-live="polite"
     >
       {Array.from({ length: rows }).map((_, i) => (
         <div
@@ -58,37 +52,60 @@ export function LoadingState({ rows = 3, className }: { rows?: number; className
 }
 
 export function ErrorState({
-  title = "Gagal memuat data",
-  hint = "Cek koneksi ke API lalu coba lagi.",
+  title,
+  hint,
   onRetry,
   className,
+  error,
 }: {
   title?: string;
   hint?: string;
   onRetry?: () => void;
   className?: string;
+  error?: unknown;
 }) {
+  const [online, setOnline] = React.useState(
+    () => typeof navigator === "undefined" || navigator.onLine,
+  );
+  React.useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  const state = React.useMemo(() => classifyRequestError(error, online), [error, online]);
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    setNow(Date.now());
+    const retryAt = state.retryAt;
+    if (!retryAt || retryAt <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= retryAt) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [state.retryAt]);
+  const seconds = state.retryAt ? Math.max(0, Math.ceil((state.retryAt - now) / 1000)) : 0;
   return (
-    <div
-      className={twMerge(
-        clsx(
-          "flex flex-col items-center gap-2 rounded-[24px] bg-red-50 dark:bg-red-950/40 px-6 py-8 text-center",
-          className,
-        ),
-      )}
-    >
-      <p className="text-[13px] font-bold text-danger">{title}</p>
-      <p className="text-xs text-danger opacity-80">{hint}</p>
-      {onRetry ? (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-1 text-xs font-semibold text-danger underline underline-offset-4"
-        >
-          Coba lagi
-        </button>
-      ) : null}
-    </div>
+    <StatePanel
+      kind={state.kind}
+      title={title ?? state.title}
+      description={hint ?? state.description}
+      role="alert"
+      compact
+      className={className}
+      action={
+        onRetry && state.retryAllowed ? (
+          <Button variant="secondary" onClick={onRetry} disabled={seconds > 0}>
+            {seconds > 0 ? `Coba lagi dalam ${seconds} dtk` : "Coba lagi"}
+          </Button>
+        ) : undefined
+      }
+    />
   );
 }
 

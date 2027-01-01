@@ -2,6 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { clsx } from "clsx";
 import type { ButtonHTMLAttributes } from "react";
 import { twMerge } from "tailwind-merge";
+import { Spinner } from "@/shared/Spinner";
 
 const buttonVariants = cva(
   [
@@ -46,6 +47,9 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> &
     /** Ikon di dalam lingkaran, flush kanan (button-in-button). */
     trailingIcon?: React.ReactNode;
     leadingIcon?: React.ReactNode;
+    /** Tampilkan spinner dan nonaktifkan tombol selama operasi berlangsung. */
+    loading?: boolean;
+    loadingLabel?: string;
   };
 
 export function buttonClass(
@@ -72,17 +76,40 @@ export function Button({
   trailingIcon,
   leadingIcon,
   children,
+  loading = false,
+  loadingLabel = "Memproses",
+  disabled,
+  "aria-label": ariaLabel,
+  "aria-busy": ariaBusy,
   ...rest
 }: Props) {
   return (
     <button
       type="button"
-      className={twMerge(clsx(buttonVariants({ variant, size, block }), className))}
       {...rest}
+      disabled={disabled || loading}
+      aria-label={loading ? loadingLabel : ariaLabel}
+      aria-busy={loading || ariaBusy || undefined}
+      className={twMerge(
+        clsx(
+          buttonVariants({ variant: loading ? "primary" : variant, size, block }),
+          className,
+          loading && "relative disabled:opacity-100",
+        ),
+      )}
     >
-      {leadingIcon}
-      {children}
-      {trailingIcon ? <IconChip>{trailingIcon}</IconChip> : null}
+      <span
+        className={clsx("inline-flex items-center justify-center gap-2", loading && "invisible")}
+      >
+        {leadingIcon}
+        {children}
+        {trailingIcon ? <IconChip>{trailingIcon}</IconChip> : null}
+      </span>
+      {loading ? (
+        <span className="absolute inset-0 flex items-center justify-center">
+          <Spinner />
+        </span>
+      ) : null}
     </button>
   );
 }
