@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
+import { STATUS_CHART_COLORS, STATUS_LABELS } from "@/features/bookings/BookingBadge";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatIDR } from "@/lib/format";
@@ -292,11 +293,19 @@ export default function AnalyticsPage() {
     const sb = data?.status_breakdown;
     if (!sb) return [];
     return [
-      { label: "Paid", value: sb.paid, color: "var(--status-ok-fg)" },
-      { label: "Check-in", value: sb.checked_in, color: "var(--color-tealAccent)" },
-      { label: "Pending", value: sb.pending, color: "var(--status-warn-fg)" },
-      { label: "Cancelled", value: sb.cancelled, color: "var(--status-danger-fg)" },
-      { label: "No-show", value: sb.no_show, color: "var(--color-inkMuted)" },
+      { label: STATUS_LABELS.paid, value: sb.paid, color: STATUS_CHART_COLORS.paid },
+      {
+        label: STATUS_LABELS.checked_in,
+        value: sb.checked_in,
+        color: STATUS_CHART_COLORS.checked_in,
+      },
+      { label: STATUS_LABELS.pending, value: sb.pending, color: STATUS_CHART_COLORS.pending },
+      {
+        label: STATUS_LABELS.cancelled,
+        value: sb.cancelled,
+        color: STATUS_CHART_COLORS.cancelled,
+      },
+      { label: STATUS_LABELS.no_show, value: sb.no_show, color: STATUS_CHART_COLORS.no_show },
     ].filter((s) => s.value > 0);
   }, [data?.status_breakdown]);
 
@@ -357,19 +366,19 @@ export default function AnalyticsPage() {
         </Card.Body>
       </Card>
 
-      <Card className="lg:col-span-4">
+      <Card className="flex flex-col lg:col-span-4">
         <Card.Header title="Status Booking" meta="Distribusi dalam rentang" />
-        <Card.Body>
+        <Card.Body className="flex flex-1 items-center justify-center p-0">
           {analyticsQ.isLoading ? (
             <LoadingState rows={3} />
           ) : statusSlices.length === 0 ? (
             <EmptyState title="Belum ada booking" hint="Booking di rentang ini masih kosong." />
           ) : (
-            <div className="flex justify-center py-2">
+            <div className="flex justify-center py-4">
               <DonutChart
                 slices={statusSlices}
-                size={150}
-                thickness={18}
+                size={190}
+                thickness={22}
                 centerValue={String(totalStatusBookings)}
                 centerLabel="booking"
               />

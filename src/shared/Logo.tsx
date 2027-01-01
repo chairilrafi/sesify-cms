@@ -24,12 +24,12 @@ export function LogoMark({ size = 18, className }: { size?: number; className?: 
 }
 
 /**
- * App icon squircle SESIFY (default preset deep-navy: #09111F / #D9FA54).
+ * App icon squircle SESIFY (default preset deep-navy: #09111F / limeAccent).
  */
 export function LogoBadge({ size = 36 }: { size?: number }) {
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-[22%] bg-[#09111F] text-[#D9FA54] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
+      className="flex shrink-0 items-center justify-center rounded-[22%] bg-[#09111F] text-limeAccent shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
       style={{ width: size, height: size }}
     >
       <LogoMark size={Math.round(size * 0.68)} />

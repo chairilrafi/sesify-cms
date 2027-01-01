@@ -25,10 +25,6 @@
           if (resolved === "dark") document.documentElement.classList.add("dark");
           document.documentElement.setAttribute("data-theme", resolved);
           document.documentElement.style.colorScheme = resolved;
-          var accent = localStorage.getItem("sesify.accent");
-          if (accent && accent !== "lime") {
-            document.documentElement.dataset.accent = accent;
-          }
         } catch (e) {
           /* no-op: fallback ke prefers-color-scheme via CSS */
         }

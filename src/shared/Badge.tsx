@@ -2,11 +2,13 @@ import { clsx } from "clsx";
 import type * as React from "react";
 import { twMerge } from "tailwind-merge";
 
-export type BadgeTone = "ok" | "warn" | "info" | "danger" | "neutral";
+export type BadgeTone = "primary" | "ok" | "warn" | "info" | "danger" | "neutral";
 
 const toneClass: Record<BadgeTone, string> = {
-  ok: "bg-sageCard dark:bg-sageDark text-sageInk dark:text-sageInkDark",
-  warn: "bg-limeAccent/30 dark:bg-limeAccent/15 text-inkPrimary dark:text-limeAccent",
+  primary:
+    "bg-limeAccent text-inkPrimary ring-1 ring-inset ring-inkPrimary/10 dark:ring-transparent",
+  ok: "bg-green-100 text-green-800 dark:bg-green-950/50 dark:text-green-300",
+  warn: "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300",
   info: "bg-promoLight dark:bg-promoDark text-indigo-600 dark:text-periwinkle",
   danger: "bg-red-50 dark:bg-red-950/40 text-danger",
   neutral: "bg-subtle dark:bg-darkSubtle text-inkSecondary dark:text-darkSecondary",

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import * as React from "react";
+import { type BookingStatus, STATUS_LABELS, STATUS_TONES } from "@/features/bookings/BookingBadge";
 import { fetchResources } from "@/features/bookings/service";
 import { GUIDE_DISMISSED_KEY, useWebsiteReadiness } from "@/features/content/WebsiteReadiness";
 import { fetchOnboardingStatus } from "@/features/onboarding/service";
@@ -114,10 +115,10 @@ function dateLabel(value: string | null, timeZone: string): string {
 function bookingBadge(booking: Booking, queue: boolean): { label: string; tone: BadgeTone } {
   if (queue && booking.status === "held") return { label: "Segera habis", tone: "danger" };
   if (queue && booking.status === "paid") return { label: "Check-in", tone: "info" };
-  if (booking.status === "pending") return { label: "Menunggu", tone: "warn" };
-  if (booking.status === "paid") return { label: "Lunas", tone: "ok" };
-  if (booking.status === "checked_in") return { label: "Check-in", tone: "info" };
-  if (booking.status === "no_show") return { label: "Tidak hadir", tone: "neutral" };
+  if (booking.status in STATUS_TONES) {
+    const st = booking.status as BookingStatus;
+    return { label: STATUS_LABELS[st], tone: STATUS_TONES[st] };
+  }
   return { label: booking.status, tone: "neutral" };
 }
 

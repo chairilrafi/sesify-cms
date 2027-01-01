@@ -1,7 +1,7 @@
 /* ============================================================
    SESIFY CMS design tokens — SSOT: kova-admin/src/index.css
-   Light/dark memakai mekanisme class `.dark` + accent switcher
-   `:root[data-accent]`. Lapisan alias lama (`--bg`, `--fg`, dst.)
+   Light/dark memakai mekanisme class `.dark` dengan satu accent
+   brand SESIFY (`--color-limeAccent: #d9fa54`). Lapisan alias lama (`--bg`, `--fg`, dst.)
    dipetakan ke token kova agar halaman tahap 2 belum rusak.
    ============================================================ */
 
@@ -27,7 +27,7 @@
   --color-darkSecondary: #94a0b4;
 
   /* Brand, semantic & card tints */
-  --color-limeAccent: #e4e64a;
+  --color-limeAccent: #d9fa54;
   --color-tealAccent: #2ec4be;
   --color-softMint: #a4e5e0;
   --color-periwinkle: #b6c7fa;
@@ -42,6 +42,7 @@
   --color-sageSubtle: #4a6656;
   --color-authVoid: #0b0e14;
   --color-danger: #ef4444;
+  --color-success: #16a34a;
 
   /* Elevation shadows */
   --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.03);
@@ -151,22 +152,6 @@
     color-mix(in oklab, var(--color-tealAccent) 14%, transparent) 63%,
     transparent 86%
   );
-}
-
-:root[data-accent="mint"] {
-  --color-limeAccent: #5eead4;
-}
-:root[data-accent="sky"] {
-  --color-limeAccent: #7dd3fc;
-}
-:root[data-accent="lavender"] {
-  --color-limeAccent: #c4b5fd;
-}
-:root[data-accent="peach"] {
-  --color-limeAccent: #fdba74;
-}
-:root[data-accent="rose"] {
-  --color-limeAccent: #fda4af;
 }
 
 .dark {

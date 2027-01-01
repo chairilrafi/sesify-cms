@@ -14,7 +14,7 @@ Dashboard web role-based (1 app, 3 role). Dev server Vite **`:3111`**
 | --- | --- |
 | Stack | React 19 + Vite 6 + TanStack Router/Query + axios + Tailwind 4 |
 | Desain | **kova-admin** (SSOT template) — lihat `DESIGN.md` (token `@theme`, dark class `.dark`, accent switcher, shell/topbar/auth/overlay/primitif kova) |
-| Tema | class `.dark` + `data-accent` di `<html>` (tetap set `data-theme`), toggle Light/Dark/System, accent Lime/Mint/Sky/Lavender/Peach/Rose, anti-FOUC di `index.html` |
+| Tema | class `.dark` di `<html>` (tetap set `data-theme`), toggle Light/Dark/System, satu accent SSOT SESIFY lime (`--color-limeAccent: #d9fa54`), anti-FOUC di `index.html` |
 | Auth | JWT di `localStorage` (`sesify.access_token` / `sesify.refresh_token`) |
 | Envelope | `api` unwrap `{data}` sekali via interceptor; halaman terima payload mentah |
 | Guard | `beforeLoad` per area: `requireAuth` lalu `requireRole([...])` |

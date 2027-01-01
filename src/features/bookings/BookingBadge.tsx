@@ -3,13 +3,24 @@ import { Badge, type BadgeTone } from "@/shared/Badge";
 
 export type { BookingStatus };
 
-const tone: Record<BookingStatus, BadgeTone> = {
+/** SSOT tone badge status booking (dipakai tabel, detail, overview). */
+export const STATUS_TONES: Record<BookingStatus, BadgeTone> = {
   held: "warn",
   pending: "warn",
-  paid: "info",
-  checked_in: "ok",
-  cancelled: "neutral",
-  no_show: "danger",
+  paid: "ok",
+  checked_in: "primary",
+  cancelled: "danger",
+  no_show: "neutral",
+};
+
+/** SSOT warna chart status booking — `checked_in` (selesai) memakai lime brand, `paid` hijau. */
+export const STATUS_CHART_COLORS: Record<BookingStatus, string> = {
+  checked_in: "var(--accent)",
+  paid: "var(--color-success)",
+  pending: "var(--color-periwinkle)",
+  held: "var(--color-inkSecondary)",
+  cancelled: "var(--status-danger-fg)",
+  no_show: "var(--color-inkMuted)",
 };
 
 export const STATUS_LABELS: Record<BookingStatus, string> = {
@@ -18,9 +29,9 @@ export const STATUS_LABELS: Record<BookingStatus, string> = {
   paid: "Lunas",
   cancelled: "Dibatalkan",
   checked_in: "Check-in",
-  no_show: "No-show",
+  no_show: "Tidak hadir",
 };
 
 export function BookingBadge({ status }: { status: BookingStatus }) {
-  return <Badge tone={tone[status]}>{STATUS_LABELS[status]}</Badge>;
+  return <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
 }

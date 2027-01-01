@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import * as React from "react";
+import { STATUS_LABELS, STATUS_TONES } from "@/features/bookings/BookingBadge";
 import { api } from "@/lib/api";
 import { formatIDR } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/shared/Badge";
@@ -35,12 +36,12 @@ interface RecentBooking {
 }
 
 const STATUS: { key: Status; label: string; tone: BadgeTone }[] = [
-  { key: "paid", label: "Lunas", tone: "ok" },
-  { key: "checked_in", label: "Check-in", tone: "info" },
-  { key: "pending", label: "Menunggu", tone: "warn" },
-  { key: "held", label: "Hold", tone: "neutral" },
-  { key: "cancelled", label: "Dibatalkan", tone: "danger" },
-  { key: "no_show", label: "Tidak hadir", tone: "neutral" },
+  { key: "paid", label: STATUS_LABELS.paid, tone: STATUS_TONES.paid },
+  { key: "checked_in", label: STATUS_LABELS.checked_in, tone: STATUS_TONES.checked_in },
+  { key: "pending", label: STATUS_LABELS.pending, tone: STATUS_TONES.pending },
+  { key: "held", label: STATUS_LABELS.held, tone: STATUS_TONES.held },
+  { key: "cancelled", label: STATUS_LABELS.cancelled, tone: STATUS_TONES.cancelled },
+  { key: "no_show", label: STATUS_LABELS.no_show, tone: STATUS_TONES.no_show },
 ];
 
 function formatDate(value: string): string {
