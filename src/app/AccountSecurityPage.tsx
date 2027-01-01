@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { api, clearTokens } from "@/lib/api";
@@ -21,11 +22,18 @@ type Action = "enroll" | "disable" | "recovery-codes";
 export default function AccountSecurityPage() {
   const { logout } = useAuth();
   const navigate = useNavigate();
-  const [status, setStatus] = React.useState<Status | null>(null);
+  const qc = useQueryClient();
+  const statusQ = useQuery({
+    queryKey: ["account-2fa-status"],
+    queryFn: async () => (await api.get(ROOT)).data as Status,
+  });
+  const [statusOverride, setStatusOverride] = React.useState<Status | null>(null);
+  const status = statusOverride ?? statusQ.data ?? null;
   const [enrollment, setEnrollment] = React.useState<Enrollment | null>(null);
   const [codes, setCodes] = React.useState<string[] | null>(null);
   const [saved, setSaved] = React.useState(false);
   const [action, setAction] = React.useState<Action>("enroll");
+  const [actionPicked, setActionPicked] = React.useState(false);
   const [password, setPassword] = React.useState("");
   const [googleCredential, setGoogleCredential] = React.useState("");
   const [factor, setFactor] = React.useState("");
@@ -36,15 +44,16 @@ export default function AccountSecurityPage() {
   const enrollmentExpired = !!enrollment && Date.parse(enrollment.expires_at) <= Date.now();
 
   React.useEffect(() => {
-    void api
-      .get(ROOT)
-      .then((res) => {
-        const next = res.data as Status;
-        setStatus(next);
-        setAction(next.enabled ? "recovery-codes" : "enroll");
-      })
-      .catch(() => setMessage("Status keamanan tidak dapat dimuat."));
-  }, []);
+    if (statusQ.data && !actionPicked) {
+      setAction(statusQ.data.enabled ? "recovery-codes" : "enroll");
+    }
+  }, [statusQ.data, actionPicked]);
+
+  const setStatus = (next: Status) => {
+    setStatusOverride(next);
+    qc.setQueryData(["account-2fa-status"], next);
+  };
+  const displayMessage = message || (statusQ.isError ? "Status keamanan tidak dapat dimuat." : "");
   async function run(e: React.FormEvent) {
     e.preventDefault();
     if (enrollmentExpired) {
@@ -124,7 +133,7 @@ export default function AccountSecurityPage() {
     <div className="mx-auto max-w-2xl space-y-5 p-5">
       <h1 className="text-2xl font-bold">Keamanan akun</h1>
       <Card className="space-y-4">
-        {!status && !message && <p>Memuat status…</p>}
+        {!status && !displayMessage && <p>Memuat status…</p>}
         {status && (
           <p>
             Autentikasi dua faktor: <strong>{status.enabled ? "Aktif" : "Nonaktif"}</strong>
@@ -138,6 +147,7 @@ export default function AccountSecurityPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => {
+                  setActionPicked(true);
                   setAction("enroll");
                   setEnrollment(null);
                   setMessage("");
@@ -151,6 +161,7 @@ export default function AccountSecurityPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => {
+                    setActionPicked(true);
                     setAction("recovery-codes");
                     setMessage("");
                   }}
@@ -161,6 +172,7 @@ export default function AccountSecurityPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => {
+                    setActionPicked(true);
                     setAction("disable");
                     setMessage("");
                   }}
@@ -312,9 +324,9 @@ export default function AccountSecurityPage() {
             </Button>
           </form>
         )}
-        {message && (
+        {displayMessage && (
           <p role="alert" className="auth-error">
-            {message}
+            {displayMessage}
           </p>
         )}
         {uncertain && (

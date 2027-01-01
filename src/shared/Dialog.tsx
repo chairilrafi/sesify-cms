@@ -88,7 +88,7 @@ export function Dialog({
       <div
         onClick={onClose}
         aria-hidden="true"
-        className="absolute inset-0 bg-black/50 backdrop-blur-xs"
+        className="animate-fade absolute inset-0 bg-black/50 backdrop-blur-xs"
       />
       <div
         ref={panelRef}

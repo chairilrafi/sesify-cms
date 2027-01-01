@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type BookingKind, bookingStatsKey, fetchBookingStats } from "@/features/bookings/service";
 import { formatIDR } from "@/lib/format";
 import { rangeToIso } from "@/shared/DateRangePicker";
@@ -22,6 +22,7 @@ export function BookingStatsCards({
   const statsQ = useQuery({
     queryKey: [bookingStatsKey(kind), range.from ?? null, range.to ?? null],
     queryFn: () => fetchBookingStats(kind, range),
+    placeholderData: keepPreviousData,
   });
 
   if (statsQ.isError) {
@@ -48,7 +49,13 @@ export function BookingStatsCards({
   const { total, paid, pending, revenue } = statsQ.data;
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div
+      className={
+        statsQ.isFetching && !statsQ.isLoading
+          ? "grid grid-cols-1 gap-4 opacity-70 transition-opacity duration-200 sm:grid-cols-2 xl:grid-cols-4"
+          : "grid grid-cols-1 gap-4 opacity-100 transition-opacity duration-200 sm:grid-cols-2 xl:grid-cols-4"
+      }
+    >
       <StatCard label="Total booking" value={total} />
       <StatCard
         label="Lunas / check-in"

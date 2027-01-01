@@ -1,5 +1,8 @@
 import { clsx } from "clsx";
 import { Button } from "@/shared/Button";
+import { FilterDropdown } from "@/shared/FilterDropdown";
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100].map((n) => ({ value: String(n), label: String(n) }));
 
 export interface PaginationProps {
   page: number;
@@ -53,21 +56,17 @@ export function Pagination({
           </span>
         ) : null}
         {rowsPerPage !== undefined && onRowsPerPageChange ? (
-          <label className="flex items-center gap-1.5 text-[12px] text-inkSecondary dark:text-darkSecondary">
-            Tampilkan
-            <select
-              value={rowsPerPage}
-              onChange={(e) => onRowsPerPageChange(Number(e.target.value))}
-              className="h-7 cursor-pointer rounded-[10px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-1.5 text-[12px] font-medium text-inkPrimary dark:text-darkInk outline-none focus:border-[var(--focus-accent)]"
-              aria-label="Jumlah baris per halaman"
-            >
-              {[10, 20, 50, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex items-center gap-1.5 text-[12px] text-inkSecondary dark:text-darkSecondary">
+            <span>Tampilkan</span>
+            <FilterDropdown
+              value={String(rowsPerPage)}
+              onChange={(v) => onRowsPerPageChange(Number(v))}
+              options={PAGE_SIZE_OPTIONS}
+              placeholder={String(rowsPerPage)}
+              ariaLabel="Jumlah baris per halaman"
+              hideEmptyOption
+            />
+          </div>
         ) : null}
       </div>
 

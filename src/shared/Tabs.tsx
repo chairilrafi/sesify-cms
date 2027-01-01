@@ -41,7 +41,7 @@ export function Tabs({
               className={clsx(
                 "-mb-px border-b-2 px-3 py-2 text-[12.5px] font-semibold transition-colors ease-soft",
                 on
-                  ? "border-inkPrimary dark:border-limeAccent text-inkPrimary dark:text-limeAccent"
+                  ? "border-accent text-inkPrimary dark:text-darkInk"
                   : "border-transparent text-inkSecondary dark:text-darkSecondary hover:text-inkPrimary dark:hover:text-white",
               )}
             >
@@ -50,7 +50,19 @@ export function Tabs({
           );
         })}
       </div>
-      <div role="tabpanel">{items.find((it) => it.value === active)?.content}</div>
+      {items.map((it) => {
+        const on = it.value === active;
+        return (
+          <div
+            key={it.value}
+            role="tabpanel"
+            hidden={!on}
+            className={on ? "animate-tab" : "hidden"}
+          >
+            {it.content}
+          </div>
+        );
+      })}
     </div>
   );
 }

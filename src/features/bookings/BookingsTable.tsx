@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { BookingBadge, STATUS_LABELS } from "@/features/bookings/BookingBadge";
 import { BookingSidePanel } from "@/features/bookings/BookingSidePanel";
@@ -72,6 +72,7 @@ export function BookingsTable({
         from: range.from,
         to: range.to,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const changeSite = (next: string) => {
@@ -128,13 +129,10 @@ export function BookingsTable({
   const columns: DataColumn<Booking>[] = [
     {
       key: "customer",
-      header: "Pelanggan / ID",
+      header: "Pelanggan",
       cell: (b) => (
         <span className="block">
           <span className="block font-semibold text-[13px]">{b.customer_name ?? "—"}</span>
-          <span className="block text-[11px] font-normal text-inkSecondary dark:text-darkSecondary">
-            {b.id}
-          </span>
         </span>
       ),
     },

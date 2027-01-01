@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import type { InputHTMLAttributes, TextareaHTMLAttributes } from "react";
 import * as React from "react";
 import { twMerge } from "tailwind-merge";
+import { FilterDropdown } from "@/shared/FilterDropdown";
 
 export function Input({
   className,
@@ -59,26 +60,16 @@ export function Select({
   ariaLabel?: string;
 }) {
   return (
-    <select
-      className={twMerge(
-        clsx(
-          "cursor-pointer rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-2.5 text-[13px] text-inkPrimary dark:text-darkInk outline-none transition-[border-color,box-shadow] ease-soft",
-          "appearance-none bg-[url('data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%236b7280%22 stroke-width=%221.5%22 stroke-linecap=%22round%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E')] bg-[length:12px] bg-[right_12px] bg-no-repeat pr-9",
-          "focus:border-[var(--focus-accent)] focus:ring-[3px] focus:ring-accent/30",
-          className,
-        ),
-      )}
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-      aria-label={ariaLabel}
-    >
-      {placeholder ? <option value="">{placeholder}</option> : null}
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <FilterDropdown
+      className={className}
+      options={options}
+      value={value ?? ""}
+      onChange={(next) => onChange?.(next)}
+      placeholder={placeholder ?? "Pilih…"}
+      ariaLabel={ariaLabel}
+      fullWidth
+      hideEmptyOption={!placeholder}
+    />
   );
 }
 

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { fetchAuditLogs } from "@/features/audit/service";
 import { formatDateTime } from "@/lib/format";
@@ -40,6 +40,7 @@ export default function ConsoleAuditPage() {
   const query = useQuery({
     queryKey: ["console-audit", action, q],
     queryFn: () => fetchAuditLogs({ action, q }),
+    placeholderData: keepPreviousData,
   });
 
   const items = query.data ?? [];
