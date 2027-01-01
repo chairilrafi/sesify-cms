@@ -1,7 +1,7 @@
 import type { BillingSummary, PublicPlanOption } from "@/features/subscription/service";
 import { Button } from "@/shared/Button";
 import { IconCheck } from "@/shared/icons";
-import { LogoMark } from "@/shared/Logo";
+import { LogoBadge } from "@/shared/Logo";
 import { EmptyState } from "@/shared/States";
 
 export type BillingCycle = "monthly" | "annual";
@@ -9,13 +9,19 @@ export type BillingMethod = "gateway" | "manual";
 export const formatBillingIDR = (value: number) =>
   `Rp${new Intl.NumberFormat("id-ID").format(value)}`;
 
+export function calcAnnualSavings(plan: Pick<PublicPlanOption, "price_monthly" | "price_annual">) {
+  const yearlyBase = plan.price_monthly * 12;
+  const yearlyTotal = plan.price_annual * 12;
+  const amount = Math.max(0, yearlyBase - yearlyTotal);
+  const percent = yearlyBase > 0 ? Math.round((amount / yearlyBase) * 100) : 0;
+  return { yearlyBase, yearlyTotal, amount, percent };
+}
+
 export function BillingPortalHeader({ name, onBack }: { name?: string; onBack: () => void }) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-hairline bg-surface/85 px-4 backdrop-blur-md dark:border-darkHairline dark:bg-darkCard/90 sm:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-inkPrimary text-limeAccent">
-          <LogoMark size={16} />
-        </span>
+        <LogoBadge />
         <div className="min-w-0">
           <span className="block text-[15px] font-extrabold leading-none tracking-[-0.03em] text-inkPrimary dark:text-darkInk">
             SESIFY
@@ -51,6 +57,10 @@ export function BillingPlanViews({
   const currentIndex = plans.findIndex((p) => p.code === currentCode);
   const current = plans.find((p) => p.code === currentCode);
   const endsAt = billing.active_subscription?.ends_at ?? billing.tenant.trial_ends_at;
+  const maxAnnualPct = plans.reduce((max, plan) => {
+    if (plan.is_custom || plan.price_monthly <= 0) return max;
+    return Math.max(max, calcAnnualSavings(plan).percent);
+  }, 0);
   const endDate =
     endsAt && !Number.isNaN(Date.parse(endsAt))
       ? new Intl.DateTimeFormat("id-ID", {
@@ -103,7 +113,20 @@ export function BillingPlanViews({
               onClick={() => onCycle(item)}
               className={`rounded-full px-4 py-2 text-xs ${cycle === item ? "bg-limeAccent font-bold text-inkPrimary" : "font-semibold text-inkSecondary hover:text-inkPrimary dark:text-darkSecondary dark:hover:text-darkInk"}`}
             >
-              {item === "monthly" ? "Bulanan" : "Tahunan"}
+              {item === "monthly" ? (
+                "Bulanan"
+              ) : (
+                <span className="inline-flex items-center gap-1.5">
+                  Tahunan
+                  {maxAnnualPct > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none ${cycle === "annual" ? "bg-inkPrimary text-accent" : "bg-accent text-on-accent"}`}
+                    >
+                      Hemat {maxAnnualPct}%
+                    </span>
+                  )}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -118,10 +141,8 @@ export function BillingPlanViews({
           {plans.map((plan, index) => {
             const isCurrent = plan.code === currentCode && billing.tenant.status === "active";
             const price = cycle === "annual" ? plan.price_annual : plan.price_monthly;
-            const discount =
-              plan.price_monthly > 0
-                ? Math.round((1 - plan.price_annual / plan.price_monthly) * 100)
-                : 0;
+            const savings = calcAnnualSavings(plan);
+            const discount = savings.percent;
             const cta = plan.is_custom
               ? plan.cta_label || "Hubungi Tim"
               : isCurrent
@@ -170,7 +191,7 @@ export function BillingPlanViews({
                       {plan.is_custom
                         ? "Skema kontrak khusus"
                         : cycle === "annual" && discount > 0
-                          ? `Hemat ${discount}% · ditagih tahunan`
+                          ? `Hemat ${discount}% (${formatBillingIDR(savings.amount)}/thn)`
                           : "Ditagih per bulan"}
                     </div>
                   </div>

@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import * as React from "react";
 import { apiErrorMessage } from "@/features/content/service";
+import { OrderDetailSidePanel } from "@/features/subscription/OrderDetailSidePanel";
 import {
-  fetchOrderInvoiceHtml,
+  formatInvoiceNumber,
   getTenantBilling,
   type SubscriptionOrder,
 } from "@/features/subscription/service";
@@ -49,6 +51,7 @@ function statusBadgeTone(
 
 export default function BillingPage() {
   const navigate = useNavigate();
+  const [selectedOrder, setSelectedOrder] = React.useState<SubscriptionOrder | null>(null);
   const billingQuery = useQuery({ queryKey: ["tenant-billing"], queryFn: getTenantBilling });
 
   if (billingQuery.isLoading) {
@@ -87,13 +90,6 @@ export default function BillingPage() {
     : endDateIso
       ? Math.min(100, Math.round((daysLeft / 30) * 100))
       : 50;
-
-  const openInvoice = async (orderId: string) => {
-    const html = await fetchOrderInvoiceHtml(orderId);
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
 
   return (
     <div className="space-y-6">
@@ -227,9 +223,16 @@ export default function BillingPage() {
               </thead>
               <tbody className="divide-y divide-hairline">
                 {orders.map((order) => (
-                  <tr key={order.id} className="transition hover:bg-bg/60">
+                  <tr
+                    key={order.id}
+                    onClick={() => setSelectedOrder(order)}
+                    className="cursor-pointer transition hover:bg-bg/60"
+                  >
                     <td className="px-6 py-3.5 text-xs text-muted">
-                      {formatDate(order.created_at)}
+                      <div>{formatDate(order.created_at)}</div>
+                      <div className="font-mono text-[11px] text-muted/80">
+                        {formatInvoiceNumber(order)}
+                      </div>
                     </td>
                     <td className="px-6 py-3.5">
                       <div className="font-semibold text-fg">
@@ -253,43 +256,23 @@ export default function BillingPage() {
                     <td className="px-6 py-3.5">
                       <Badge tone={statusBadgeTone(order.status)}>{order.status}</Badge>
                       {order.review_note && (
-                        <p className="mt-1 text-[11px] text-muted">{order.review_note}</p>
+                        <p className="mt-1 line-clamp-1 max-w-[180px] text-[11px] text-muted">
+                          {order.review_note}
+                        </p>
                       )}
                     </td>
                     <td className="px-6 py-3.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {order.status === "pending" &&
-                          order.payment_method === "gateway" &&
-                          order.gateway_pay_url && (
-                            <a
-                              href={order.gateway_pay_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center rounded-full bg-accent px-3 py-1 text-xs font-bold text-on-accent hover:opacity-90"
-                            >
-                              Bayar
-                            </a>
-                          )}
-                        {(order.status === "active" || order.status === "expired") && (
-                          <button
-                            type="button"
-                            onClick={() => void openInvoice(order.id)}
-                            className="cursor-pointer rounded-full border border-hairline px-3 py-1 text-xs font-semibold text-fg hover:bg-bg"
-                          >
-                            Invoice
-                          </button>
-                        )}
-                        {order.proof_url && (
-                          <a
-                            href={order.proof_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs font-semibold text-accent hover:underline"
-                          >
-                            Lihat bukti
-                          </a>
-                        )}
-                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedOrder(order);
+                        }}
+                      >
+                        Detail
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -298,6 +281,16 @@ export default function BillingPage() {
           </div>
         )}
       </Card>
+
+      <OrderDetailSidePanel
+        order={selectedOrder}
+        mode="tenant"
+        onClose={() => setSelectedOrder(null)}
+        onGoToPortal={() => {
+          setSelectedOrder(null);
+          void navigate({ to: "/billing/portal" });
+        }}
+      />
     </div>
   );
 }

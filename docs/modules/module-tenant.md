@@ -6,7 +6,7 @@ Kelola tenant lintas platform. Superadmin saja.
 
 | Route | Berkas | Fungsi |
 | --- | --- | --- |
-| `/console/tenants` | `src/app/ConsoleTenantsPage.tsx` | list + approve/suspend + edit inline |
+| `/console/tenants` | `src/app/ConsoleTenantsPage.tsx` | daftar tenant dan panel detail untuk pengelolaan |
 
 ## Endpoint
 
@@ -20,7 +20,7 @@ Kelola tenant lintas platform. Superadmin saja.
 | DELETE | `/api/console/v1/tenants/{id}` | soft delete |
 | DELETE | `/api/console/v1/tenants/{id}/hard` | hard delete total (body `{ confirm: <slug> }`) |
 
-Aksi baris **Hapus permanen** (dialog konfirmasi): user wajib mengetik `tenant.slug`
+Aksi **Hapus permanen** pada panel detail (dialog konfirmasi): user wajib mengetik `tenant.slug`
 persis (case-sensitive) sebelum tombol aktif. Body `{ confirm }`; 400 bila confirm salah
 ("Ketik slug tenant untuk konfirmasi"), 404 bila tenant tidak ada. Semua data tenant
 (tenant, site, resource, slot, booking, pembayaran, users) terhapus dan tidak bisa di-undo.
@@ -32,7 +32,7 @@ Pemetaan pembayaran tenant ada di modul **settings** (`/console/settings`).
 `name`, `slug`, `vertical`, `plan`, `status`, `site_count`, `resource_count`,
 `created_at`.
 
-`plan` tampil sebagai badge (`Trial/Basic/Pro/Business/Enterprise`) dan bisa
+`plan` tampil sebagai teks (`Trial/Basic/Pro/Business/Enterprise`) dan bisa
 diubah di SidePanel "Ubah tenant" lewat `Select` paket (dikirim sebagai
 `plan` lowercase di body `PUT` bersama nama/vertical/status).
 

@@ -162,6 +162,10 @@ Utilitas kompatibel yang dipertahankan: `.bezel`, `.bezel-core`, `.meta-label`,
 | `Thumbnail` | gradasi token kova (teal/lime/periwinkle/softMint), inisial putih |
 | `ThemeFab` | FAB bulat `bg-surface dark:bg-darkCard shadow-drawer` |
 
+Untuk navigasi sekunder dari card ke daftar lengkap, gunakan tautan teks **Lihat semua**
+di `Card.Header` dengan gaya tombol `ghost` ukuran `sm`, seperti card Booking terbaru.
+Hindari tombol penuh atau tombol berbingkai untuk aksi navigasi sekunder tersebut.
+
 Chart di `shared/chart/`: `LineChart`, `BarChart`, `Sparkline`, `DonutChart`, `BarMeter`,
 `OccupancyHeatmap`, `ResourceTimeline` — SVG tulis-sendiri memakai token kova
 (`--color-tealAccent`, `--color-hairline`, `--color-inkSecondary`, `--color-chart-1..4`).

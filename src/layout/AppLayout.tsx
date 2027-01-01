@@ -8,7 +8,7 @@ import { homeForRole, type Role, useAuth } from "@/lib/auth";
 import { usePersistentFlag } from "@/lib/ui-state";
 import { Banner } from "@/shared/Banner";
 import { IconClose } from "@/shared/icons";
-import { LogoMark } from "@/shared/Logo";
+import { LogoBadge } from "@/shared/Logo";
 
 const RAIL_KEY = "sesify.rail.collapsed";
 const WEBSITE_PROMO_KEY = "sesify.sidebar.website.dismissed";
@@ -100,9 +100,7 @@ export function AppLayout() {
             onClick={closeMobile}
             className="flex items-center gap-2.5 min-w-0 focus:outline-none"
           >
-            <div className="w-9 h-9 rounded-full bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary flex items-center justify-center shrink-0 transition-colors">
-              <LogoMark size={16} />
-            </div>
+            <LogoBadge />
             <div className="sb-text text-left">
               <div className="text-[15px] font-bold tracking-[-0.02em] leading-tight">SESIFY</div>
               <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-inkSecondary dark:text-darkSecondary">

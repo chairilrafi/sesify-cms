@@ -117,15 +117,6 @@ export function LineChart({
               <path
                 d={base}
                 fill="none"
-                stroke="var(--fg)"
-                strokeWidth={si === 0 ? 5 : 4.6}
-                strokeDasharray={s.dashed ? "6 5" : undefined}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d={base}
-                fill="none"
                 stroke={color}
                 strokeWidth={si === 0 ? 2.6 : 2.2}
                 strokeDasharray={s.dashed ? "6 5" : undefined}
@@ -140,8 +131,6 @@ export function LineChart({
                       cy={y(p.value)}
                       r={si === 0 ? 3.5 : 3}
                       fill={color}
-                      stroke="var(--fg)"
-                      strokeWidth={1.5}
                     />
                   ))
                 : null}

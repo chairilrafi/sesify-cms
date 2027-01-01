@@ -308,13 +308,6 @@ export function Topbar({
           >
             + Booking
           </Link>
-        ) : role === "superadmin" ? (
-          <Link
-            to="/console/tenants"
-            className="bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary text-[12.5px] font-semibold px-4 py-2 rounded-full transition-all active:scale-95 shrink-0"
-          >
-            + Tenant
-          </Link>
         ) : null}
       </div>
     </header>

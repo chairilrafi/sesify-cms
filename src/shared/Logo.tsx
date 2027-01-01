@@ -22,6 +22,14 @@ export function LogoMark({ size = 16, className }: { size?: number; className?: 
   );
 }
 
+export function LogoBadge() {
+  return (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-inkPrimary text-white transition-colors dark:bg-limeAccent dark:text-inkPrimary">
+      <LogoMark size={16} />
+    </span>
+  );
+}
+
 export function Logo({
   size = 28,
   className,

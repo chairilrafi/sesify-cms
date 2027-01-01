@@ -166,7 +166,7 @@ export function DataTable<T extends object>({
                         className={clsx(
                           "rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all",
                           active
-                            ? "bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary"
+                            ? "bg-accent text-on-accent"
                             : "bg-subtle dark:bg-darkSubtle text-inkSecondary dark:text-darkSecondary hover:text-inkPrimary dark:hover:text-white",
                         )}
                       >

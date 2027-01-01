@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { apiErrorMessage } from "@/features/content/service";
+import { OrderDetailSidePanel } from "@/features/subscription/OrderDetailSidePanel";
 import {
   approveSubscription,
+  formatInvoiceNumber,
   listConsoleSubscriptions,
   rejectSubscription,
   type SubscriptionOrder,
@@ -50,6 +52,7 @@ export default function ConsoleSubscriptionsPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [statusFilter, setStatusFilter] = React.useState("pending");
+  const [selectedOrder, setSelectedOrder] = React.useState<SubscriptionOrder | null>(null);
   const [rejecting, setRejecting] = React.useState<SubscriptionOrder | null>(null);
   const [note, setNote] = React.useState("");
 
@@ -61,7 +64,11 @@ export default function ConsoleSubscriptionsPage() {
   const approve = useMutation({
     mutationFn: (id: string) => approveSubscription(id),
     onSuccess: () => {
-      toast({ title: "Langganan diaktifkan", description: "Status tenant otomatis dibuka." });
+      toast({
+        title: "Langganan diaktifkan",
+        description: "Status tenant dibuka & email invoice otomatis dikirim.",
+      });
+      setSelectedOrder(null);
       void qc.invalidateQueries({ queryKey: ["console-subscriptions"] });
     },
     onError: (err) => {
@@ -153,13 +160,20 @@ export default function ConsoleSubscriptionsPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {items.map((order) => (
-                  <tr key={order.id}>
+                  <tr
+                    key={order.id}
+                    onClick={() => setSelectedOrder(order)}
+                    className="cursor-pointer transition hover:bg-surface-muted/50"
+                  >
                     <td className="px-5 py-3">
                       <div className="font-medium text-ink">
                         {order.tenant_name || order.tenant_id}
                       </div>
                       <div className="text-xs text-ink-muted">
                         {order.tenant_slug} · {formatDate(order.created_at)}
+                      </div>
+                      <div className="font-mono text-[11px] text-ink-muted/80">
+                        {formatInvoiceNumber(order)}
                       </div>
                     </td>
                     <td className="px-5 py-3">
@@ -182,14 +196,7 @@ export default function ConsoleSubscriptionsPage() {
                     <td className="px-5 py-3 text-xs">
                       <div className="capitalize text-ink-muted">{order.payment_method}</div>
                       {order.proof_url ? (
-                        <a
-                          href={order.proof_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-medium text-accent hover:underline"
-                        >
-                          Buka bukti transfer
-                        </a>
+                        <span className="font-medium text-accent">Ada bukti transfer</span>
                       ) : (
                         <span className="text-ink-muted">Belum ada bukti</span>
                       )}
@@ -203,33 +210,17 @@ export default function ConsoleSubscriptionsPage() {
                       )}
                     </td>
                     <td className="px-5 py-3">
-                      {order.status === "pending" ? (
-                        <div className="flex gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            loading={approve.isPending && approve.variables === order.id}
-                            loadingLabel="Menyetujui order"
-                            disabled={approve.isPending}
-                            onClick={() => approve.mutate(order.id)}
-                          >
-                            Approve
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setRejecting(order);
-                              setNote("");
-                            }}
-                          >
-                            Reject
-                          </Button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-ink-muted">{order.review_note || "—"}</span>
-                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedOrder(order);
+                        }}
+                      >
+                        Detail
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -238,6 +229,19 @@ export default function ConsoleSubscriptionsPage() {
           </div>
         </Card>
       )}
+
+      <OrderDetailSidePanel
+        order={selectedOrder}
+        mode="console"
+        onClose={() => setSelectedOrder(null)}
+        approving={approve.isPending && approve.variables === selectedOrder?.id}
+        onApprove={(order) => approve.mutate(order.id)}
+        onReject={(order) => {
+          setSelectedOrder(null);
+          setRejecting(order);
+          setNote("");
+        }}
+      />
 
       <SidePanel
         open={Boolean(rejecting)}

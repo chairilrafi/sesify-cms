@@ -39,14 +39,6 @@ export function Sparkline({
       <path
         d={line}
         fill="none"
-        stroke="var(--fg)"
-        strokeWidth={3.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d={line}
-        fill="none"
         stroke={stroke}
         strokeWidth={1.5}
         strokeLinecap="round"

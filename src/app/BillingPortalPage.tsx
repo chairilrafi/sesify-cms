@@ -19,6 +19,7 @@ import {
   billingOrderState,
   initialBillingAttempt,
 } from "@/features/billing-portal/billing-flow";
+import { useBillingPortalReturn } from "@/features/billing-portal/useBillingPortalReturn";
 import { fetchTenantSettings } from "@/features/settings/service";
 import {
   type BillingSummary,
@@ -34,6 +35,37 @@ import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 type Promo = { code: string; unit: number; discount: number; total: number };
+
+const LAST_GATEWAY_ORDER_KEY = "sesify.billing.last_order_id";
+
+function readLastOrderId(): string | null {
+  try {
+    return window.sessionStorage.getItem(LAST_GATEWAY_ORDER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeLastOrderId(orderId: string | null) {
+  try {
+    if (orderId) window.sessionStorage.setItem(LAST_GATEWAY_ORDER_KEY, orderId);
+    else window.sessionStorage.removeItem(LAST_GATEWAY_ORDER_KEY);
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+}
+
+function findTrackedOrder(
+  fresh: BillingSummary,
+  targetId: string | null,
+): SubscriptionOrder | undefined {
+  if (targetId) {
+    const byId = fresh.orders.find((item) => item.id === targetId);
+    if (byId) return byId;
+    if (fresh.active_subscription?.id === targetId) return fresh.active_subscription;
+  }
+  return fresh.orders.find((item) => item.status === "pending");
+}
 
 function safeGatewayUrl(raw?: string): string | null {
   if (!raw) return null;
@@ -53,7 +85,7 @@ function resultFor(
 ): { kind: BillingResultKind; title: string; description: string } {
   if (reconcile)
     return {
-      kind: "pending",
+      kind: "uncertain",
       title: "Status order belum dapat dipastikan",
       description: "Periksa status sebelum mencoba membuat order baru.",
     };
@@ -120,7 +152,13 @@ export default function BillingPortalPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const plansQuery = useQuery({ queryKey: ["public-plans"], queryFn: listPublicPlans });
-  const billingQuery = useQuery({ queryKey: ["tenant-billing"], queryFn: getTenantBilling });
+  const billingQuery = useQuery({
+    queryKey: ["tenant-billing"],
+    queryFn: getTenantBilling,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
   const settingsQuery = useQuery({ queryKey: ["tenant-settings"], queryFn: fetchTenantSettings });
   const [step, setStep] = React.useState<1 | 2 | 3>(1);
   const [cycle, setCycle] = React.useState<BillingCycle>("monthly");
@@ -130,6 +168,8 @@ export default function BillingPortalPage() {
   const [promo, setPromo] = React.useState<Promo | null>(null);
   const [proofFile, setProofFile] = React.useState<File | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [redirecting, setRedirecting] = React.useState(false);
+  const [autoBackSec, setAutoBackSec] = React.useState<number | null>(null);
   const [message, setMessage] = React.useState("");
   const [attempt, dispatch] = React.useReducer(billingAttemptReducer, initialBillingAttempt);
   const locked = React.useRef(false);
@@ -140,18 +180,104 @@ export default function BillingPortalPage() {
     [plansQuery.data],
   );
 
-  // Existing pending order is authoritative on reload; do not offer a second order.
+  const applyFreshBilling = React.useCallback(
+    (fresh: BillingSummary) => {
+      queryClient.setQueryData(["tenant-billing"], fresh);
+      const targetId = attempt.order?.id ?? readLastOrderId();
+      const order = findTrackedOrder(fresh, targetId);
+      if (!order) return;
+      if (attempt.phase === "idle") {
+        dispatch({ type: "creating" });
+        dispatch({ type: "created", order });
+      } else if (attempt.phase === "reconcile") {
+        dispatch({ type: "reconciled", order });
+      } else {
+        dispatch({ type: "refreshed", order });
+      }
+      setSelectedPlan(plans.find((item) => item.code === order.plan_code) ?? null);
+      setCycle(order.billing_cycle);
+      setMethod(order.payment_method);
+      setStep(3);
+      if (billingOrderState(order) !== "pending_gateway") {
+        setRedirecting(false);
+        setMessage("");
+        if (billingOrderState(order) !== "proof_required") {
+          writeLastOrderId(null);
+        }
+      }
+    },
+    [attempt.order, attempt.phase, plans, queryClient],
+  );
+
+  const shouldPoll =
+    step === 3 &&
+    !redirecting &&
+    (attempt.phase === "reconcile" ||
+      (attempt.order !== null && billingOrderState(attempt.order) === "pending_gateway"));
+
+  const isPaid =
+    step === 3 && attempt.order !== null && billingOrderState(attempt.order) === "active";
+
+  React.useEffect(() => {
+    if (!isPaid) {
+      setAutoBackSec(null);
+      return;
+    }
+    setAutoBackSec(3);
+    let left = 3;
+    const timer = window.setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        window.clearInterval(timer);
+        writeLastOrderId(null);
+        void navigate({ to: "/billing", replace: true });
+      } else {
+        setAutoBackSec(left);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isPaid, navigate]);
+
+  useBillingPortalReturn({
+    active: shouldPoll,
+    onFresh: applyFreshBilling,
+    onPageShow: () => {
+      // Browser Back from external gateway (bfcache): never stay stuck or auto-redirect again.
+      setRedirecting(false);
+      locked.current = false;
+      setSubmitting(false);
+      setStep(3);
+      void getTenantBilling()
+        .then(applyFreshBilling)
+        .catch(() => {});
+    },
+  });
+
+  // Existing pending order (or order we just returned from Tripay with) is authoritative on reload.
   React.useEffect(() => {
     if (!billing || !plansQuery.isSuccess || attempt.phase !== "idle" || locked.current) return;
-    const pending = billing.orders.find((order) => order.status === "pending");
-    if (!pending) return;
+    const tracked = findTrackedOrder(billing, readLastOrderId());
+    if (!tracked) {
+      // Returning/refreshing with Tripay query params after order is already settled → go straight to /billing.
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("tripay_reference") || params.has("tripay_merchant_ref")) {
+        void navigate({ to: "/billing", replace: true });
+      }
+      return;
+    }
     dispatch({ type: "creating" });
-    dispatch({ type: "created", order: pending });
-    setSelectedPlan(plans.find((plan) => plan.code === pending.plan_code) ?? null);
-    setCycle(pending.billing_cycle);
-    setMethod(pending.payment_method);
+    dispatch({ type: "created", order: tracked });
+    setSelectedPlan(plans.find((plan) => plan.code === tracked.plan_code) ?? null);
+    setCycle(tracked.billing_cycle);
+    setMethod(tracked.payment_method);
     setStep(3);
-  }, [billing, plans, plansQuery.isSuccess, attempt.phase]);
+    if (
+      billingOrderState(tracked) !== "pending_gateway" &&
+      billingOrderState(tracked) !== "proof_required"
+    ) {
+      writeLastOrderId(null);
+    }
+  }, [billing, plans, plansQuery.isSuccess, attempt.phase, navigate]);
 
   const clearPromo = React.useCallback(() => {
     promoRevision.current += 1;
@@ -216,17 +342,26 @@ export default function BillingPortalPage() {
     try {
       const fresh = await getTenantBilling();
       queryClient.setQueryData(["tenant-billing"], fresh);
-      const order = attempt.order
-        ? fresh.orders.find((item) => item.id === attempt.order?.id)
-        : fresh.orders.find((item) => item.status === "pending");
+      const order = findTrackedOrder(fresh, attempt.order?.id ?? readLastOrderId());
       if (order) {
-        if (attempt.phase === "reconcile") dispatch({ type: "reconciled", order });
-        else dispatch({ type: "refreshed", order });
+        if (attempt.phase === "idle") {
+          dispatch({ type: "creating" });
+          dispatch({ type: "created", order });
+        } else if (attempt.phase === "reconcile") {
+          dispatch({ type: "reconciled", order });
+        } else {
+          dispatch({ type: "refreshed", order });
+        }
         setSelectedPlan(plans.find((item) => item.code === order.plan_code) ?? null);
         setCycle(order.billing_cycle);
         setMethod(order.payment_method);
+        setStep(3);
+        const nextState = billingOrderState(order);
+        if (nextState !== "pending_gateway" && nextState !== "proof_required") {
+          writeLastOrderId(null);
+        }
         setMessage(
-          attempt.phase === "upload_failed" && billingOrderState(order) === "proof_required"
+          attempt.phase === "upload_failed" && nextState === "proof_required"
             ? "Bukti belum tercatat. Anda dapat mengunggah ulang pada order ini."
             : "",
         );
@@ -310,7 +445,17 @@ export default function BillingPortalPage() {
         }
       }
       void queryClient.invalidateQueries({ queryKey: ["tenant-billing"] });
+      const redirectUrl =
+        order.payment_method === "gateway" && billingOrderState(order) === "pending_gateway"
+          ? safeGatewayUrl(order.gateway_pay_url)
+          : null;
       setStep(3);
+      if (redirectUrl) {
+        writeLastOrderId(order.id);
+        setRedirecting(true);
+        setMessage("Mengalihkan ke halaman pembayaran…");
+        window.location.assign(redirectUrl);
+      }
     } finally {
       locked.current = false;
       setSubmitting(false);
@@ -356,7 +501,6 @@ export default function BillingPortalPage() {
     (!attempt.order || billingOrderState(attempt.order) === "proof_required");
   const status = resultFor(attempt.order, attempt.phase === "reconcile");
   const state = attempt.order ? billingOrderState(attempt.order) : "unknown";
-  const gatewayUrl = safeGatewayUrl(attempt.order?.gateway_pay_url);
   const rows: BillingResultRow[] = attempt.order
     ? [
         { label: "ID Pengajuan", value: attempt.order.id, mono: true },
@@ -364,18 +508,50 @@ export default function BillingPortalPage() {
           label: "Paket",
           value: `${attempt.order.plan_snapshot?.name || attempt.order.plan_code} (${attempt.order.billing_cycle === "annual" ? "Tahunan" : "Bulanan"})`,
         },
-        { label: "Total", value: formatBillingIDR(attempt.order.total_amount), accent: true },
+        { label: "Total", value: formatBillingIDR(attempt.order.total_amount) },
       ]
     : [];
-  const primary =
-    state === "pending_gateway" && gatewayUrl
-      ? {
-          label: "Lanjutkan pembayaran",
-          onClick: () => window.open(gatewayUrl, "_blank", "noopener,noreferrer"),
-        }
+  const isFinal =
+    state === "active" || state === "rejected" || state === "expired" || state === "cancelled";
+  const checkAction = {
+    label: "Cek transaksi",
+    loading: submitting,
+    loadingLabel: "Memeriksa…",
+    onClick: () => void refreshStatus(),
+  };
+  const backAction = {
+    label: "Kembali ke CMS Langganan",
+    onClick: () => {
+      writeLastOrderId(null);
+      void navigate({ to: "/billing", replace: true });
+    },
+  };
+  const primary = redirecting
+    ? {
+        label: "Mengalihkan…",
+        loading: true,
+        loadingLabel: "Mengalihkan…",
+        onClick: () => {},
+      }
+    : attempt.phase === "reconcile" || state === "pending_gateway" || state === "pending_approval"
+      ? checkAction
       : state === "proof_required" && selectedPlan && attempt.phase !== "upload_failed"
         ? { label: "Unggah bukti transfer", onClick: () => setStep(2) }
-        : { label: "Kembali ke CMS Langganan", onClick: () => void navigate({ to: "/billing" }) };
+        : backAction;
+  const secondary = redirecting
+    ? {
+        label: "Tetap di halaman ini",
+        onClick: () => {
+          setRedirecting(false);
+          setMessage("");
+        },
+      }
+    : isFinal ||
+        attempt.phase === "reconcile" ||
+        state === "pending_gateway" ||
+        state === "pending_approval"
+      ? undefined
+      : checkAction;
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-inkPrimary dark:bg-darkCanvas dark:text-darkInk">
@@ -424,15 +600,18 @@ export default function BillingPortalPage() {
       {step === 3 && (
         <BillingResultView
           kind={status.kind}
-          title={status.title}
-          description={message || status.description}
+          title={redirecting ? "Mengalihkan ke Pembayaran" : status.title}
+          description={
+            message ||
+            (state === "pending_gateway"
+              ? "Menunggu konfirmasi pembayaran otomatis. Halaman ini memperbarui status secara berkala."
+              : state === "active" && autoBackSec !== null
+                ? `${status.description} Kembali otomatis dalam ${autoBackSec} detik…`
+                : status.description)
+          }
           rows={rows}
           primaryAction={primary}
-          secondaryAction={{
-            label: "Perbarui status",
-            onClick: () => void refreshStatus(),
-            loading: submitting,
-          }}
+          secondaryAction={secondary}
         />
       )}
     </div>

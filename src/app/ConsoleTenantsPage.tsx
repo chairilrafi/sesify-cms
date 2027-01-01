@@ -8,7 +8,7 @@ import { Card } from "@/shared/Card";
 import { DataTable } from "@/shared/DataTable";
 import { ConfirmDialog, Dialog } from "@/shared/Dialog";
 import { Field, Input, Select } from "@/shared/Input";
-import { IconCheck, IconClose, IconEdit, IconTenants, IconTrash } from "@/shared/icons";
+import { IconEye, IconTenants } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
@@ -67,6 +67,7 @@ export default function ConsoleTenantsPage() {
   const query = useQuery({ queryKey: ["console-tenants"], queryFn: fetchTenants });
   const [filter, setFilter] = React.useState<Filter>("semua");
   const [q, setQ] = React.useState("");
+  const [detailId, setDetailId] = React.useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = React.useState<Tenant | null>(null);
   const [pendingHard, setPendingHard] = React.useState<Tenant | null>(null);
   const [hardConfirm, setHardConfirm] = React.useState("");
@@ -149,6 +150,7 @@ export default function ConsoleTenantsPage() {
   });
 
   const all = query.data ?? [];
+  const detail = all.find((tenant) => tenant.id === detailId) ?? null;
   const items = filter === "semua" ? all : all.filter((t) => t.status === filter);
 
   return (
@@ -192,11 +194,7 @@ export default function ConsoleTenantsPage() {
               {
                 key: "plan",
                 header: "Paket",
-                cell: (t) => (
-                  <Badge tone="info" dot={false}>
-                    {PLAN_LABEL[t.plan ?? "trial"] ?? t.plan}
-                  </Badge>
-                ),
+                cell: (t) => PLAN_LABEL[t.plan ?? "trial"] ?? t.plan,
               },
               {
                 key: "status",
@@ -239,49 +237,12 @@ export default function ConsoleTenantsPage() {
                 ],
               },
             ]}
+            onRowClick={(t) => setDetailId(t.id)}
             actions={(t) => [
               {
-                label: "Setujui tenant",
-                icon: <IconCheck size={14} />,
-                onClick: () => approve.mutate(t.id),
-                disabled: approve.isPending,
-                hidden: t.status === "active",
-              },
-              {
-                label: "Suspend tenant",
-                icon: <IconClose size={14} />,
-                onClick: () => suspend.mutate(t.id),
-                disabled: suspend.isPending,
-                hidden: t.status === "active",
-              },
-              {
-                label: "Ubah",
-                icon: <IconEdit size={14} />,
-                onClick: () => {
-                  setEditing(t);
-                  setEditForm({
-                    name: t.name,
-                    vertical: t.vertical,
-                    status: t.status,
-                    plan: t.plan ?? "trial",
-                  });
-                },
-              },
-              {
-                label: "Hapus",
-                tone: "danger",
-                icon: <IconTrash size={14} />,
-                onClick: () => setPendingDelete(t),
-              },
-              {
-                label: "Hapus permanen",
-                tone: "danger",
-                icon: <IconTrash size={14} />,
-                onClick: () => {
-                  setHardConfirm("");
-                  setPendingHard(t);
-                },
-                disabled: hardDelete.isPending,
+                label: "Lihat detail tenant",
+                icon: <IconEye size={14} />,
+                onClick: () => setDetailId(t.id),
               },
             ]}
             empty={{
@@ -292,6 +253,97 @@ export default function ConsoleTenantsPage() {
           />
         </Card.Body>
       </Card>
+
+      <SidePanel
+        open={detail !== null}
+        onClose={() => setDetailId(null)}
+        title="Detail tenant"
+        description={detail?.slug}
+        width="w-full sm:w-[440px]"
+      >
+        {detail ? (
+          <>
+            <dl className="divide-y divide-hairline text-[13px] dark:divide-darkHairline">
+              {[
+                ["Nama", detail.name],
+                ["Slug", detail.slug],
+                ["Vertikal", VERTICAL_LABEL[detail.vertical] ?? detail.vertical],
+                ["Paket", PLAN_LABEL[detail.plan ?? "trial"] ?? detail.plan],
+                ["Cabang", detail.site_count ?? "—"],
+                ["Resources", detail.resource_count ?? "—"],
+              ].map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4 py-3">
+                  <dt className="text-inkSecondary dark:text-darkSecondary">{label}</dt>
+                  <dd className="text-right font-semibold">{value}</dd>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-inkSecondary dark:text-darkSecondary">Status</dt>
+                <dd>
+                  <Badge tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Badge>
+                </dd>
+              </div>
+            </dl>
+            <div className="flex flex-wrap gap-2">
+              {detail.status !== "active" ? (
+                <Button
+                  variant="secondary"
+                  disabled={approve.isPending}
+                  onClick={() => approve.mutate(detail.id)}
+                >
+                  Setujui tenant
+                </Button>
+              ) : null}
+              {detail.status !== "active" ? (
+                <Button
+                  variant="secondary"
+                  disabled={suspend.isPending}
+                  onClick={() => suspend.mutate(detail.id)}
+                >
+                  Suspend tenant
+                </Button>
+              ) : null}
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setEditForm({
+                    name: detail.name,
+                    vertical: detail.vertical,
+                    status: detail.status,
+                    plan: detail.plan ?? "trial",
+                  });
+                  setDetailId(null);
+                  setEditing(detail);
+                }}
+              >
+                Ubah tenant
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-hairline pt-4 dark:border-darkHairline">
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setDetailId(null);
+                  setPendingDelete(detail);
+                }}
+              >
+                Hapus tenant
+              </Button>
+              <Button
+                variant="danger"
+                disabled={hardDelete.isPending}
+                onClick={() => {
+                  setDetailId(null);
+                  setHardConfirm("");
+                  setPendingHard(detail);
+                }}
+              >
+                Hapus permanen
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </SidePanel>
 
       <ConfirmDialog
         open={pendingDelete !== null}

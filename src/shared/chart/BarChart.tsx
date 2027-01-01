@@ -56,16 +56,7 @@ export function BarChart({
                   {d.label}
                 </text>
                 <rect x={labelW} y={y} width={trackW} height={14} rx={4} fill="var(--hairline-c)" />
-                <rect
-                  x={labelW}
-                  y={y}
-                  width={w}
-                  height={14}
-                  rx={4}
-                  fill={color}
-                  stroke={d.value > 0 ? "var(--fg)" : "none"}
-                  strokeWidth={1}
-                />
+                <rect x={labelW} y={y} width={w} height={14} rx={4} fill={color} />
                 <text
                   x={labelW + w + 6}
                   y={y + 11}
@@ -136,8 +127,6 @@ export function BarChart({
                 height={Math.max(1, h)}
                 rx={3}
                 fill={color}
-                stroke={d.value > 0 ? "var(--fg)" : "none"}
-                strokeWidth={1}
               />
               <text x={cx} y={height - 6} textAnchor="middle" fontSize={9} fill="var(--chart-axis)">
                 {d.label}

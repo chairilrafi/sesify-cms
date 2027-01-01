@@ -169,31 +169,30 @@ export default function ConsoleOverviewPage() {
             <LineChart series={[{ name: "Nilai booking", data: trend }]} height={220} showGrid />
           )}
         </Card>
-        <Card>
-          <Card.Header title="Kondisi tenant" meta="Status saat ini" />
+        <Card className="flex flex-col">
+          <Card.Header
+            title="Kondisi tenant"
+            meta="Status saat ini"
+            action={
+              <Link to="/console/tenants" className={buttonClass({ variant: "ghost", size: "sm" })}>
+                Lihat semua
+              </Link>
+            }
+          />
           {statsQ.isLoading ? (
             <LoadingState />
           ) : statsQ.isError ? (
             statsError
           ) : stats && stats.tenants.total > 0 ? (
-            <>
+            <div className="flex flex-1 items-center justify-center py-4">
               <DonutChart
                 slices={tenantSlices}
+                size={200}
+                thickness={22}
                 centerValue={String(stats.tenants.total)}
                 centerLabel="tenant"
               />
-              <Link
-                to="/console/tenants"
-                className={buttonClass({
-                  variant: "secondary",
-                  size: "sm",
-                  block: true,
-                  className: "mt-4",
-                })}
-              >
-                Lihat tenant
-              </Link>
-            </>
+            </div>
           ) : (
             <EmptyMessage>Belum ada tenant.</EmptyMessage>
           )}

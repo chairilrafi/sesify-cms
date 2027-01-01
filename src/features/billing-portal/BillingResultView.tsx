@@ -1,19 +1,25 @@
 import type { ReactNode } from "react";
 import { Button } from "@/shared/Button";
 
-export type BillingResultKind = "verifying" | "pending" | "paid" | "scheduled" | "failed";
+export type BillingResultKind =
+  | "verifying"
+  | "pending"
+  | "paid"
+  | "scheduled"
+  | "failed"
+  | "uncertain";
 
 export interface BillingResultRow {
   label: string;
   value: ReactNode;
   mono?: boolean;
-  accent?: boolean;
 }
 
 export interface BillingResultAction {
   label: string;
   onClick: () => void;
   loading?: boolean;
+  loadingLabel?: string;
 }
 
 /** Result content uses server-confirmed state and values supplied by its caller. */
@@ -32,7 +38,7 @@ export function BillingResultView({
   primaryAction?: BillingResultAction;
   secondaryAction?: BillingResultAction;
 }) {
-  const artwork = kind === "pending" ? "processing" : kind;
+  const artwork = kind === "pending" ? "payment-pending" : kind === "uncertain" ? "failed" : kind;
 
   return (
     <main className="flex flex-1 items-center justify-center px-5 pb-28 pt-4">
@@ -59,7 +65,7 @@ export function BillingResultView({
               <div key={row.label} className="flex items-center justify-between gap-4 py-2.5">
                 <dt className="text-inkSecondary dark:text-darkSecondary">{row.label}</dt>
                 <dd
-                  className={`text-right font-bold tabular-nums ${row.mono ? "font-mono text-[12px]" : ""} ${row.accent ? "text-[var(--chart-1)]" : "text-inkPrimary dark:text-darkInk"}`}
+                  className={`text-right font-bold tabular-nums text-inkPrimary dark:text-darkInk ${row.mono ? "font-mono text-[12px]" : ""}`}
                 >
                   {row.value}
                 </dd>
@@ -70,7 +76,13 @@ export function BillingResultView({
         {(primaryAction || secondaryAction) && (
           <div className="mt-7 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">
             {primaryAction && (
-              <Button size="lg" className="w-full sm:w-auto" onClick={primaryAction.onClick}>
+              <Button
+                size="lg"
+                className="w-full sm:w-auto"
+                loading={primaryAction.loading}
+                loadingLabel={primaryAction.loadingLabel ?? "Memproses…"}
+                onClick={primaryAction.onClick}
+              >
                 {primaryAction.label}
               </Button>
             )}
