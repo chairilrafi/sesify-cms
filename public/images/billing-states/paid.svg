@@ -1,0 +1,36 @@
+<svg viewBox="0 0 420 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="210" cy="112" r="86" fill="#F7F9FB" fill-opacity="0.82" stroke="#E8ECEF" stroke-width="1.25" stroke-dasharray="4 5" />
+      <circle cx="210" cy="112" r="56" fill="#FFFFFF" fill-opacity="0.9" stroke="#E6F7F5" stroke-width="1.5" />
+      <g stroke="#2EC4BE" stroke-width="1.8" stroke-linecap="round">
+        <path d="M84 72V80M80 76H88" />
+        <path d="M342 132V140M338 136H346" />
+      </g>
+      <path d="M324 44L327 50L333 53L327 56L324 62L321 56L315 53L321 50Z" fill="#D9FA54" stroke="#09111F" stroke-width="1.2" stroke-linejoin="round" />
+      <circle cx="92" cy="144" r="3.5" fill="#B6C7FA" />
+
+      <!-- Offset Invoice Depth Shadow -->
+      <rect x="134" y="56" width="160" height="114" rx="20" fill="#E6F7F5" />
+      <!-- Crisp Invoice Sheet -->
+      <rect x="128" y="50" width="160" height="114" rx="20" fill="#FFFFFF" stroke="#09111F" stroke-width="2.2" />
+      <line x1="128" y1="82" x2="288" y2="82" stroke="#E8ECEF" stroke-width="1.5" />
+      <rect x="144" y="61" width="14" height="14" rx="4.5" fill="#09111F" />
+      <circle cx="151" cy="68" r="2.6" fill="#D9FA54" />
+      <rect x="166" y="65" width="58" height="6" rx="3" fill="#09111F" />
+      <rect x="144" y="96" width="112" height="7" rx="3.5" fill="#E8ECEF" />
+      <rect x="144" y="112" width="84" height="7" rx="3.5" fill="#F1F4F8" />
+      <line x1="144" y1="132" x2="246" y2="132" stroke="#E8ECEF" stroke-width="1.5" stroke-dasharray="3 3" />
+      <rect x="144" y="142" width="62" height="8" rx="4" fill="#09111F" />
+
+      <!-- Floating Verified Badge (Navy + LimePop Check) -->
+      <g>
+        <g transform="translate(278 136)">
+          <circle cx="0" cy="0" r="29" fill="#FFFFFF" stroke="#E8ECEF" stroke-width="1.5" />
+          <circle cx="0" cy="0" r="23" fill="#D9FA54" stroke="#09111F" stroke-width="2.2" />
+          <path d="M-8.5 0.5 L-2.5 6.5 L9.5 -5.5" stroke="#09111F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </g>
+
+      <line x1="84" y1="176" x2="336" y2="176" stroke="#09111F" stroke-width="2" stroke-linecap="round" />
+      <line x1="128" y1="188" x2="202" y2="188" stroke="#E8ECEF" stroke-width="2" stroke-linecap="round" />
+      <line x1="220" y1="188" x2="292" y2="188" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round" />
+    </svg>

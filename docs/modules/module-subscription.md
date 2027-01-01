@@ -1,5 +1,7 @@
 # Module Subscription (Billing Client)
 
-- Owner: `/billing` ([BillingPage.tsx](../../src/app/BillingPage.tsx)) — status langganan/trial, banner terkunci bila `suspended`, buat order dari master `plans` (snapshot harga & fitur, dukungan kode promo `SESIFY20`, metode manual & gateway), upload bukti transfer, dan tabel riwayat invoice.
-- Superadmin: `/console/subscriptions` ([ConsoleSubscriptionsPage.tsx](../../src/app/ConsoleSubscriptionsPage.tsx)) — filter status, preview bukti bayar, tombol Approve (aktifkan tenant & paket) & Reject (dengan catatan).
-- Service: [service.ts](../../src/features/subscription/service.ts).
+- Owner: `/billing` ([BillingPage.tsx](../../src/app/BillingPage.tsx)) menampilkan status langganan, order, dan invoice. Tombol pilih atau perpanjang paket membuka `/billing/portal`.
+- Billing portal: [BillingPortalPage.tsx](../../src/app/BillingPortalPage.tsx) menggunakan API untuk paket, promo, metode pembayaran, pembuatan order, unggah bukti dan status pembayaran. Status dipastikan lewat respons API; order pending tidak dianggap berhasil.
+- Superadmin: `/console/subscriptions` ([ConsoleSubscriptionsPage.tsx](../../src/app/ConsoleSubscriptionsPage.tsx)) menyediakan peninjauan bukti dan persetujuan order.
+- Service: [service.ts](../../src/features/subscription/service.ts). Spesifikasi antarmuka: [billing portal](../superpowers/specs/2026-12-31-billing-portal-prototype-alignment-spec.md).
+- Hardening backend untuk otorisasi owner dan pencegahan order duplikat dilacak pada SES-193 dan SES-194.

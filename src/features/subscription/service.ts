@@ -47,6 +47,15 @@ export interface SubscriptionOrder {
   updated_at: string;
 }
 
+export interface ManualInstructions {
+  bank_name: string;
+  bank_account_no: string;
+  bank_account_name: string;
+  qris_image_url: string;
+  payment_note: string;
+  available: boolean;
+}
+
 export interface BillingSummary {
   tenant: {
     plan: string;
@@ -56,6 +65,19 @@ export interface BillingSummary {
   active_subscription: SubscriptionOrder | null;
   orders: SubscriptionOrder[];
   gateway_enabled: boolean;
+  gateway_available: boolean;
+  gateway_unavailable_reason?: string;
+  manual_instructions: ManualInstructions;
+}
+
+export interface PromoPreview {
+  code: string;
+  valid: boolean;
+  discount_percent: number;
+  unit_price: number;
+  discount_amount: number;
+  total_amount: number;
+  message?: string;
 }
 
 export async function listPublicPlans(): Promise<PublicPlanOption[]> {
@@ -67,6 +89,15 @@ export async function listPublicPlans(): Promise<PublicPlanOption[]> {
 export async function getTenantBilling(): Promise<BillingSummary> {
   const res = await api.get("/api/tenant/v1/billing");
   return res.data as BillingSummary;
+}
+
+export async function previewBillingPromo(params: {
+  code: string;
+  plan: string;
+  cycle: "monthly" | "annual";
+}): Promise<PromoPreview> {
+  const res = await api.get("/api/tenant/v1/billing/promo-preview", { params });
+  return res.data as PromoPreview;
 }
 
 export async function createSubscriptionOrder(payload: {
@@ -89,6 +120,13 @@ export async function uploadSubscriptionProof(
     headers: { "Content-Type": undefined },
   });
   return res.data as SubscriptionOrder;
+}
+
+export async function fetchOrderInvoiceHtml(orderId: string): Promise<string> {
+  const res = await api.get(`/api/tenant/v1/billing/orders/${orderId}/invoice`, {
+    responseType: "text",
+  });
+  return String(res.data ?? "");
 }
 
 export async function listConsoleSubscriptions(status?: string): Promise<SubscriptionOrder[]> {

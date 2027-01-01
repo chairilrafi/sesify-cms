@@ -12,6 +12,7 @@ import AddonsPage from "@/app/AddonsPage";
 import AnalyticsPage from "@/app/AnalyticsPage";
 import { ConsoleBannersPage, TenantBannersPage } from "@/app/BannersPage";
 import BillingPage from "@/app/BillingPage";
+import BillingPortalPage from "@/app/BillingPortalPage";
 import { ConsoleBookingDetailPage, TenantBookingDetailPage } from "@/app/BookingDetailPage";
 import BookingFormPage from "@/app/BookingFormPage";
 import BookingsPage from "@/app/BookingsPage";
@@ -288,6 +289,15 @@ const customersRoute = tenantLeaf("/customers", CustomersPage);
 const packagesRoute = tenantLeaf("/packages", PackagesPage);
 const settingsRoute = tenantLeaf("/settings", SettingsPage);
 const billingRoute = tenantLeaf("/billing", BillingPage);
+const billingPortalRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/billing/portal",
+  beforeLoad: () => {
+    requireAuth();
+    requireRole(["owner", "superadmin"]);
+  },
+  component: BillingPortalPage,
+});
 const webhooksRoute = tenantLeaf("/webhooks", WebhooksPage);
 const postsRoute = tenantLeaf("/posts", TenantPostsPage);
 const postNewRoute = tenantLeaf("/posts/new", TenantPostFormPage);
@@ -308,6 +318,7 @@ const routeTree = rootRoute.addChildren([
   twoFactorRoute,
   resetPasswordRoute,
   verifyEmailRoute,
+  billingPortalRoute,
   protectedRoute.addChildren([
     indexRoute,
     accountSecurityRoute,

@@ -1,0 +1,205 @@
+import type { BillingSummary, PublicPlanOption } from "@/features/subscription/service";
+import { Button } from "@/shared/Button";
+import { IconCheck } from "@/shared/icons";
+import { LogoMark } from "@/shared/Logo";
+import { EmptyState } from "@/shared/States";
+
+export type BillingCycle = "monthly" | "annual";
+export type BillingMethod = "gateway" | "manual";
+export const formatBillingIDR = (value: number) =>
+  `Rp${new Intl.NumberFormat("id-ID").format(value)}`;
+
+export function BillingPortalHeader({ name, onBack }: { name?: string; onBack: () => void }) {
+  return (
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-hairline bg-surface/85 px-4 backdrop-blur-md dark:border-darkHairline dark:bg-darkCard/90 sm:px-6">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-inkPrimary text-limeAccent">
+          <LogoMark size={16} />
+        </span>
+        <div className="min-w-0">
+          <span className="block text-[15px] font-extrabold leading-none tracking-[-0.03em] text-inkPrimary dark:text-darkInk">
+            SESIFY
+          </span>
+          {name ? (
+            <span className="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-[0.06em] text-inkSecondary dark:text-darkSecondary">
+              {name}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      <Button variant="outline" size="sm" onClick={onBack}>
+        ← <span>Kembali ke CMS</span>
+      </Button>
+    </header>
+  );
+}
+
+export function BillingPlanViews({
+  plans,
+  billing,
+  cycle,
+  onCycle,
+  onSelect,
+}: {
+  plans: PublicPlanOption[];
+  billing: BillingSummary;
+  cycle: BillingCycle;
+  onCycle: (cycle: BillingCycle) => void;
+  onSelect: (plan: PublicPlanOption) => void;
+}) {
+  const currentCode = billing.active_subscription?.plan_code ?? billing.tenant.plan ?? "trial";
+  const currentIndex = plans.findIndex((p) => p.code === currentCode);
+  const current = plans.find((p) => p.code === currentCode);
+  const endsAt = billing.active_subscription?.ends_at ?? billing.tenant.trial_ends_at;
+  const endDate =
+    endsAt && !Number.isNaN(Date.parse(endsAt))
+      ? new Intl.DateTimeFormat("id-ID", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).format(new Date(endsAt))
+      : null;
+  return (
+    <main className="mx-auto w-full max-w-7xl space-y-8 px-4 pb-28 pt-8 sm:px-6 sm:pt-12">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4 text-[12.5px] text-inkSecondary dark:border-darkHairline dark:text-darkSecondary">
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Paket aktif:</span>
+          <strong className="text-inkPrimary dark:text-darkInk">
+            {current?.name ?? (currentCode === "trial" ? "Trial Gratis" : currentCode)}
+          </strong>
+          <span className="rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold capitalize dark:bg-darkSubtle">
+            {billing.tenant.status}
+          </span>
+        </div>
+        {endDate ? (
+          <span>
+            Berlaku hingga <strong className="text-inkPrimary dark:text-darkInk">{endDate}</strong>
+          </span>
+        ) : null}
+      </div>
+      <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+        <div className="max-w-2xl">
+          <h1 className="text-3xl font-extrabold leading-[1.12] tracking-[-0.03em] text-inkPrimary dark:text-darkInk sm:text-[42px]">
+            Harga transparan.{" "}
+            <span className="decoration-limeAccent decoration-[7px] underline underline-offset-[-3px]">
+              0% potongan komisi.
+            </span>
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-inkSecondary dark:text-darkSecondary sm:text-[15px]">
+            Pilih paket dan siklus penagihan yang sesuai untuk bisnis Anda.
+          </p>
+        </div>
+        <div
+          className="inline-flex shrink-0 gap-1 self-start rounded-full border border-hairline bg-surface p-1.5 shadow-card dark:border-darkHairline dark:bg-darkCard lg:self-end"
+          role="tablist"
+          aria-label="Siklus penagihan"
+        >
+          {(["monthly", "annual"] as const).map((item) => (
+            <button
+              type="button"
+              role="tab"
+              key={item}
+              aria-selected={cycle === item}
+              onClick={() => onCycle(item)}
+              className={`rounded-full px-4 py-2 text-xs ${cycle === item ? "bg-limeAccent font-bold text-inkPrimary" : "font-semibold text-inkSecondary hover:text-inkPrimary dark:text-darkSecondary dark:hover:text-darkInk"}`}
+            >
+              {item === "monthly" ? "Bulanan" : "Tahunan"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {plans.length === 0 ? (
+        <EmptyState
+          title="Belum ada paket tersedia"
+          hint="Hubungi admin Sesify untuk informasi paket berlangganan."
+        />
+      ) : (
+        <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 xl:grid-cols-4">
+          {plans.map((plan, index) => {
+            const isCurrent = plan.code === currentCode && billing.tenant.status === "active";
+            const price = cycle === "annual" ? plan.price_annual : plan.price_monthly;
+            const discount =
+              plan.price_monthly > 0
+                ? Math.round((1 - plan.price_annual / plan.price_monthly) * 100)
+                : 0;
+            const cta = plan.is_custom
+              ? plan.cta_label || "Hubungi Tim"
+              : isCurrent
+                ? "Perpanjang Paket"
+                : currentIndex >= 0 && index > currentIndex
+                  ? `Upgrade ke ${plan.name}`
+                  : currentIndex >= 0 && index < currentIndex
+                    ? `Turun ke ${plan.name}`
+                    : `Pilih ${plan.name}`;
+            return (
+              <article
+                key={plan.code}
+                className={`flex flex-col justify-between gap-6 rounded-[24px] border p-6 shadow-card ${plan.is_featured ? "border-darkHairline bg-darkCanvas text-white shadow-cardDark" : "border-hairline bg-surface text-inkPrimary dark:border-darkHairline dark:bg-darkCard dark:text-darkInk"}`}
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[17px] font-extrabold tracking-[-0.015em]">{plan.name}</h2>
+                    {isCurrent ? (
+                      <span className="text-[11.5px] font-semibold">Paket saat ini</span>
+                    ) : plan.is_featured ? (
+                      <span className="rounded-full bg-limeAccent px-2.5 py-0.5 text-[10.5px] font-extrabold text-inkPrimary">
+                        Populer
+                      </span>
+                    ) : null}
+                  </div>
+                  <p
+                    className={`min-h-[36px] text-[12.5px] leading-relaxed ${plan.is_featured ? "text-slate-300" : "text-inkSecondary dark:text-darkSecondary"}`}
+                  >
+                    {plan.description}
+                  </p>
+                  <div>
+                    <strong className="text-[28px] font-extrabold tracking-[-0.03em] tabular-nums">
+                      {plan.is_custom ? "Custom" : formatBillingIDR(price)}
+                    </strong>
+                    {!plan.is_custom && (
+                      <span
+                        className={`text-xs ${plan.is_featured ? "text-slate-300" : "text-inkSecondary dark:text-darkSecondary"}`}
+                      >
+                        {" "}
+                        /bln
+                      </span>
+                    )}
+                    <div
+                      className={`mt-1 text-[11px] ${plan.is_featured ? "text-slate-300" : "text-inkSecondary dark:text-darkSecondary"}`}
+                    >
+                      {plan.is_custom
+                        ? "Skema kontrak khusus"
+                        : cycle === "annual" && discount > 0
+                          ? `Hemat ${discount}% · ditagih tahunan`
+                          : "Ditagih per bulan"}
+                    </div>
+                  </div>
+                  <ul
+                    className={`space-y-2.5 border-t pt-4 text-[12px] ${plan.is_featured ? "border-white/15 text-slate-200" : "border-hairline text-inkSecondary dark:border-darkHairline dark:text-darkSecondary"}`}
+                  >
+                    {plan.features.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <IconCheck
+                          size={14}
+                          className={`mt-0.5 shrink-0 ${plan.is_featured ? "text-limeAccent" : "text-[var(--chart-1)]"}`}
+                        />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <Button
+                  className={`w-full ${plan.is_featured ? "bg-limeAccent text-inkPrimary dark:bg-limeAccent dark:text-inkPrimary" : ""}`}
+                  variant={plan.is_featured ? "accent" : "secondary"}
+                  onClick={() => onSelect(plan)}
+                >
+                  {cta}
+                </Button>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </main>
+  );
+}

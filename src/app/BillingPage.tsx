@@ -1,22 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { apiErrorMessage } from "@/features/content/service";
 import {
-  createSubscriptionOrder,
+  fetchOrderInvoiceHtml,
   getTenantBilling,
-  listPublicPlans,
   type SubscriptionOrder,
-  uploadSubscriptionProof,
 } from "@/features/subscription/service";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { Field, Input } from "@/shared/Input";
-import { IconCheck, IconUpload } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { SegmentedControl } from "@/shared/SegmentedControl";
-import { ErrorState, LoadingState } from "@/shared/States";
-import { useToast } from "@/shared/Toast";
+import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 
 function formatRupiah(amount: number): string {
   return `Rp${new Intl.NumberFormat("id-ID").format(amount)}`;
@@ -29,6 +23,12 @@ function formatDate(iso?: string): string {
     month: "short",
     year: "numeric",
   });
+}
+
+function daysRemaining(iso?: string): number {
+  if (!iso) return 0;
+  const diff = new Date(iso).getTime() - Date.now();
+  return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
 }
 
 function statusBadgeTone(
@@ -48,69 +48,10 @@ function statusBadgeTone(
 }
 
 export default function BillingPage() {
-  const qc = useQueryClient();
-  const { toast } = useToast();
+  const navigate = useNavigate();
   const billingQuery = useQuery({ queryKey: ["tenant-billing"], queryFn: getTenantBilling });
-  const plansQuery = useQuery({ queryKey: ["public-plans"], queryFn: listPublicPlans });
 
-  const [selectedPlan, setSelectedPlan] = React.useState("");
-  const [cycle, setCycle] = React.useState<"monthly" | "annual">("monthly");
-  const [method, setMethod] = React.useState<"manual" | "gateway">("manual");
-  const [promoCode, setPromoCode] = React.useState("");
-
-  const availablePlans = (plansQuery.data ?? []).filter((p) => !p.is_custom && p.is_active);
-  React.useEffect(() => {
-    if (!selectedPlan && availablePlans.length > 0) {
-      const featured = availablePlans.find((p) => p.is_featured) ?? availablePlans[0];
-      setSelectedPlan(featured.code);
-    }
-  }, [availablePlans, selectedPlan]);
-
-  const createOrder = useMutation({
-    mutationFn: () =>
-      createSubscriptionOrder({
-        plan_code: selectedPlan,
-        billing_cycle: cycle,
-        payment_method: method,
-        promo_code: promoCode.trim() || undefined,
-      }),
-    onSuccess: () => {
-      toast({
-        title: "Order langganan dibuat",
-        description:
-          method === "manual"
-            ? "Silakan transfer dan unggah bukti bayar di bawah."
-            : "Order siap diproses melalui pembayaran otomatis.",
-      });
-      setPromoCode("");
-      void qc.invalidateQueries({ queryKey: ["tenant-billing"] });
-    },
-    onError: (err) => {
-      toast({
-        title: "Gagal membuat order",
-        description: apiErrorMessage(err, "Periksa pilihan paket dan kode promo."),
-        tone: "danger",
-      });
-    },
-  });
-
-  const uploadProof = useMutation({
-    mutationFn: ({ orderId, file }: { orderId: string; file: File }) =>
-      uploadSubscriptionProof(orderId, file),
-    onSuccess: () => {
-      toast({ title: "Bukti transfer terunggah", description: "Menunggu verifikasi admin." });
-      void qc.invalidateQueries({ queryKey: ["tenant-billing"] });
-    },
-    onError: (err) => {
-      toast({
-        title: "Gagal mengunggah bukti",
-        description: apiErrorMessage(err, "Gunakan JPG/PNG/WebP maksimal 5 MB."),
-        tone: "danger",
-      });
-    },
-  });
-
-  if (billingQuery.isLoading || plansQuery.isLoading) {
+  if (billingQuery.isLoading) {
     return (
       <div className="space-y-6">
         <PageHeader title="Langganan & Tagihan" description="Kelola paket dan invoice Sesify." />
@@ -124,6 +65,7 @@ export default function BillingPage() {
       <div className="space-y-6">
         <PageHeader title="Langganan & Tagihan" description="Kelola paket dan invoice Sesify." />
         <ErrorState
+          error={billingQuery.error}
           title="Gagal memuat data langganan"
           hint={apiErrorMessage(billingQuery.error, "Coba muat ulang halaman.")}
           onRetry={() => void billingQuery.refetch()}
@@ -134,29 +76,46 @@ export default function BillingPage() {
 
   const billing = billingQuery.data;
   const active = billing?.active_subscription;
+  const orders = billing?.orders ?? [];
+  const pendingApproval =
+    orders.find((o) => o.status === "pending" && Boolean(o.proof_url)) ?? null;
   const isLocked = billing?.tenant.status === "suspended";
-  const currentPlanObj = availablePlans.find((p) => p.code === selectedPlan);
-  const estimateUnit = currentPlanObj
-    ? cycle === "annual"
-      ? currentPlanObj.price_annual * 12
-      : currentPlanObj.price_monthly
-    : 0;
+  const endDateIso = active?.ends_at ?? billing?.tenant.trial_ends_at;
+  const daysLeft = daysRemaining(endDateIso);
+  const progressPct = isLocked
+    ? 0
+    : endDateIso
+      ? Math.min(100, Math.round((daysLeft / 30) * 100))
+      : 50;
+
+  const openInvoice = async (orderId: string) => {
+    const html = await fetchOrderInvoiceHtml(orderId);
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Langganan & Tagihan"
-        description="Pilih paket Sesify, unggah bukti pembayaran, dan pantau status aktif website Anda."
+        description="Pantau status paket aktif, selesaikan tagihan pending, dan kelola riwayat invoice bisnis Anda."
+        actions={
+          <Button type="button" onClick={() => void navigate({ to: "/billing/portal" })}>
+            {active ? "Ganti / Perpanjang Paket" : "Pilih Paket"}
+          </Button>
+        }
       />
 
-      <Card className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-              Status Langganan Saat Ini
+      {/* Surface A — Card 1: Paket Saat Ini */}
+      <Card className="p-6">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+              Paket Saat Ini
             </p>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-xl font-bold capitalize text-ink">
+              <h2 className="text-2xl font-extrabold capitalize tracking-tight text-fg">
                 {active?.plan_snapshot.name || billing?.tenant.plan || "Trial"}
               </h2>
               <Badge tone={isLocked ? "danger" : "ok"}>
@@ -167,196 +126,168 @@ export default function BillingPage() {
                     : billing?.tenant.status}
               </Badge>
             </div>
-            <p className="text-xs text-ink-muted">
+            <p className="text-xs text-muted">
               {active?.ends_at
-                ? `Berlaku hingga ${formatDate(active.ends_at)} (harga snapshot: ${formatRupiah(active.total_amount)})`
+                ? `Berlaku hingga ${formatDate(active.ends_at)} · Snapshot harga: ${formatRupiah(active.total_amount)}`
                 : billing?.tenant.trial_ends_at
                   ? `Masa trial berakhir ${formatDate(billing.tenant.trial_ends_at)}`
-                  : "Belum ada periode langganan aktif."}
+                  : "Subdomain gratis aktif — upgrade ke Pro untuk custom domain & fitur lanjutan."}
             </p>
           </div>
-          {isLocked && (
-            <p className="max-w-sm rounded-xl border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
-              Website direct booking sedang terkunci. Buat order dan unggah bukti transfer agar akun
-              segera aktif kembali.
-            </p>
-          )}
+
+          <div className="w-full max-w-[280px] space-y-2">
+            <div className="flex justify-between text-xs text-muted">
+              <span>Sisa masa aktif</span>
+              <strong className="tabular-nums text-fg">
+                {endDateIso ? `${daysLeft} hari` : "Aktif"}
+              </strong>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-hairline">
+              <div
+                className="h-full rounded-full bg-fg transition-all"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
         </div>
+
+        {isLocked && (
+          <div className="mt-4 rounded-xl border border-status-danger-border bg-status-danger-bg px-4 py-3 text-xs text-status-danger-fg">
+            Website direct booking sedang terkunci. Buka portal paket untuk menyelesaikan pembayaran
+            agar website kembali aktif.
+          </div>
+        )}
       </Card>
 
-      <Card className="space-y-5 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold text-ink">Buat Order / Perpanjang Paket</h3>
-            <p className="text-xs text-ink-muted">
-              Harga dikunci sebagai snapshot saat order dibuat (tidak berubah meski master harga
-              diperbarui).
-            </p>
-          </div>
-          <SegmentedControl
-            value={cycle}
-            onChange={(v) => setCycle(v as "monthly" | "annual")}
-            options={[
-              { value: "monthly", label: "Bulanan" },
-              { value: "annual", label: "Tahunan" },
-            ]}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {availablePlans.map((plan) => {
-            const activeSel = selectedPlan === plan.code;
-            const displayPrice = cycle === "annual" ? plan.price_annual : plan.price_monthly;
-            return (
-              <button
-                key={plan.code}
-                type="button"
-                onClick={() => setSelectedPlan(plan.code)}
-                className={`rounded-2xl border p-4 text-left transition ${
-                  activeSel
-                    ? "border-accent bg-surface-muted ring-1 ring-accent"
-                    : "border-line bg-surface hover:border-line-strong"
-                }`}
+      {/* Surface A — Info ringkas hanya bila bukti transfer sedang diverifikasi admin */}
+      {pendingApproval && (
+        <Card className="border-amber-200 bg-amber-50/70 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <Badge tone="warn">Pending Approval</Badge>
+                <span className="text-xs font-semibold text-fg">
+                  {pendingApproval.plan_snapshot.name || pendingApproval.plan_code} ·{" "}
+                  {formatRupiah(pendingApproval.total_amount)}
+                </span>
+              </div>
+              <p className="text-xs text-muted">
+                Bukti transfer sudah diterima — menunggu verifikasi admin Sesify.
+              </p>
+            </div>
+            {pendingApproval.proof_url && (
+              <a
+                href={pendingApproval.proof_url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-accent hover:underline"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-ink">{plan.name}</span>
-                  {plan.is_featured && <Badge tone="info">Populer</Badge>}
-                </div>
-                <p className="mt-2 text-xl font-bold tabular-nums text-ink">
-                  {formatRupiah(displayPrice)}
-                  <span className="text-xs font-normal text-ink-muted"> /bln</span>
-                </p>
-                <p className="mt-1 text-xs text-ink-muted">{plan.description}</p>
-                <ul className="mt-3 space-y-1 text-xs text-ink-muted">
-                  {plan.features.slice(0, 3).map((f) => (
-                    <li key={f} className="flex items-start gap-1.5">
-                      <IconCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Field label="Kode promo (opsional)" hint="Contoh: SESIFY20 untuk diskon 20%.">
-            <Input
-              value={promoCode}
-              placeholder="SESIFY20"
-              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-            />
-          </Field>
-          <Field
-            label="Metode pembayaran"
-            hint={
-              billing?.gateway_enabled
-                ? "Pilih transfer manual atau pembayaran otomatis."
-                : "Gateway belum aktif di environment ini; gunakan transfer manual."
-            }
-          >
-            <SegmentedControl
-              value={method}
-              onChange={(v) => setMethod(v as "manual" | "gateway")}
-              options={[
-                { value: "manual", label: "Transfer Manual" },
-                {
-                  value: "gateway",
-                  label: billing?.gateway_enabled ? "Otomatis" : "Otomatis (Off)",
-                },
-              ]}
-            />
-          </Field>
-          <div className="flex flex-col justify-end gap-2">
-            <p className="text-xs tabular-nums text-ink-muted">
-              Estimasi tagihan ({cycle === "annual" ? "12 bln" : "1 bln"}):{" "}
-              <strong className="text-ink">{formatRupiah(estimateUnit)}</strong>
-            </p>
-            <Button
-              type="button"
-              disabled={createOrder.isPending || !selectedPlan}
-              onClick={() => createOrder.mutate()}
-            >
-              {createOrder.isPending ? "Membuat order…" : "Buat Order"}
-            </Button>
+                Lihat bukti
+              </a>
+            )}
           </div>
-        </div>
-      </Card>
+        </Card>
+      )}
 
+      {/* Surface A — Card 3: Riwayat Order & Invoice */}
       <Card className="overflow-hidden p-0">
-        <div className="border-b border-line px-5 py-4">
-          <h3 className="text-base font-bold text-ink">Riwayat Order & Invoice</h3>
+        <div className="flex items-center justify-between border-b border-hairline px-6 py-4">
+          <h3 className="text-base font-bold text-fg">Riwayat Order &amp; Invoice</h3>
+          <Badge tone="neutral">{orders.length} order</Badge>
         </div>
-        {(billing?.orders ?? []).length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-ink-muted">Belum ada order langganan.</p>
+
+        {orders.length === 0 ? (
+          <EmptyState
+            title="Belum ada riwayat order langganan"
+            hint="Pilih paket di Billing Portal untuk mulai berlangganan."
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void navigate({ to: "/billing/portal" })}
+              >
+                Buka Billing Portal
+              </Button>
+            }
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-line bg-surface-muted text-xs text-ink-muted">
+              <thead className="border-b border-hairline bg-elevated text-xs text-muted">
                 <tr>
-                  <th className="px-5 py-3">Tanggal</th>
-                  <th className="px-5 py-3">Paket</th>
-                  <th className="px-5 py-3">Siklus</th>
-                  <th className="px-5 py-3">Total (Snapshot)</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Aksi / Bukti</th>
+                  <th className="px-6 py-3">Tanggal</th>
+                  <th className="px-6 py-3">Paket</th>
+                  <th className="px-6 py-3">Siklus</th>
+                  <th className="px-6 py-3">Metode</th>
+                  <th className="px-6 py-3">Total (Snapshot)</th>
+                  <th className="px-6 py-3">Status</th>
+                  <th className="px-6 py-3">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
-                {(billing?.orders ?? []).map((order) => (
-                  <tr key={order.id}>
-                    <td className="px-5 py-3 text-xs text-ink-muted">
+              <tbody className="divide-y divide-hairline">
+                {orders.map((order) => (
+                  <tr key={order.id} className="transition hover:bg-bg/60">
+                    <td className="px-6 py-3.5 text-xs text-muted">
                       {formatDate(order.created_at)}
                     </td>
-                    <td className="px-5 py-3">
-                      <div className="font-medium text-ink">
+                    <td className="px-6 py-3.5">
+                      <div className="font-semibold text-fg">
                         {order.plan_snapshot.name || order.plan_code}
                       </div>
                       {order.promo_code && (
-                        <div className="text-[11px] text-accent">
+                        <div className="text-[11px] font-medium text-accent">
                           Promo {order.promo_code} (-{formatRupiah(order.discount_amount)})
                         </div>
                       )}
                     </td>
-                    <td className="px-5 py-3 text-xs capitalize text-ink-muted">
+                    <td className="px-6 py-3.5 text-xs text-muted">
                       {order.billing_cycle === "annual" ? "Tahunan" : "Bulanan"}
                     </td>
-                    <td className="px-5 py-3 font-medium tabular-nums text-ink">
+                    <td className="px-6 py-3.5 text-xs text-muted">
+                      {order.payment_method === "gateway" ? "Otomatis" : "Manual"}
+                    </td>
+                    <td className="px-6 py-3.5 font-bold tabular-nums text-fg">
                       {formatRupiah(order.total_amount)}
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-6 py-3.5">
                       <Badge tone={statusBadgeTone(order.status)}>{order.status}</Badge>
                       {order.review_note && (
-                        <p className="mt-1 text-[11px] text-ink-muted">{order.review_note}</p>
+                        <p className="mt-1 text-[11px] text-muted">{order.review_note}</p>
                       )}
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-6 py-3.5">
                       <div className="flex flex-wrap items-center gap-2">
+                        {order.status === "pending" &&
+                          order.payment_method === "gateway" &&
+                          order.gateway_pay_url && (
+                            <a
+                              href={order.gateway_pay_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center rounded-full bg-accent px-3 py-1 text-xs font-bold text-on-accent hover:opacity-90"
+                            >
+                              Bayar
+                            </a>
+                          )}
+                        {(order.status === "active" || order.status === "expired") && (
+                          <button
+                            type="button"
+                            onClick={() => void openInvoice(order.id)}
+                            className="cursor-pointer rounded-full border border-hairline px-3 py-1 text-xs font-semibold text-fg hover:bg-bg"
+                          >
+                            Invoice
+                          </button>
+                        )}
                         {order.proof_url && (
                           <a
                             href={order.proof_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-xs font-medium text-accent hover:underline"
+                            className="text-xs font-semibold text-accent hover:underline"
                           >
                             Lihat bukti
                           </a>
-                        )}
-                        {order.status === "pending" && order.payment_method === "manual" && (
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-muted">
-                            <IconUpload className="h-3.5 w-3.5" />
-                            {order.proof_url ? "Ganti bukti" : "Unggah bukti"}
-                            <input
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp"
-                              className="hidden"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) uploadProof.mutate({ orderId: order.id, file });
-                              }}
-                            />
-                          </label>
                         )}
                       </div>
                     </td>
