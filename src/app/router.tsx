@@ -26,6 +26,7 @@ import ConsoleEmailTemplatesPage from "@/app/ConsoleEmailTemplatesPage";
 import ConsoleOverviewPage from "@/app/ConsoleOverviewPage";
 import ConsolePayoutsPage from "@/app/ConsolePayoutsPage";
 import ConsolePlansPage from "@/app/ConsolePlansPage";
+import ConsolePlatformSettingsPage from "@/app/ConsolePlatformSettingsPage";
 import ConsoleSettingsPage from "@/app/ConsoleSettingsPage";
 import ConsoleSubscriptionsPage from "@/app/ConsoleSubscriptionsPage";
 import ConsoleTemplatesPage from "@/app/ConsoleTemplatesPage";
@@ -249,6 +250,10 @@ const consoleDomainsRoute = consoleLeaf("/console/domains", ConsoleDomainsPage);
 const consolePayoutsRoute = consoleLeaf("/console/payouts", ConsolePayoutsPage);
 const consoleAuditRoute = consoleLeaf("/console/audit", ConsoleAuditPage);
 const consoleSettingsRoute = consoleLeaf("/console/settings", ConsoleSettingsPage);
+const consolePlatformSettingsRoute = consoleLeaf(
+  "/console/platform-settings",
+  ConsolePlatformSettingsPage,
+);
 const consoleTemplatesRoute = consoleLeaf("/console/templates", ConsoleTemplatesPage);
 const consolePlansRoute = consoleLeaf("/console/plans", ConsolePlansPage);
 const consoleSubscriptionsRoute = consoleLeaf("/console/subscriptions", ConsoleSubscriptionsPage);
@@ -345,6 +350,7 @@ const routeTree = rootRoute.addChildren([
       consolePayoutsRoute,
       consoleAuditRoute,
       consoleSettingsRoute,
+      consolePlatformSettingsRoute,
       consoleTemplatesRoute,
       consolePlansRoute,
       consoleSubscriptionsRoute,

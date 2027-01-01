@@ -70,6 +70,23 @@ export interface BillingSummary {
   manual_instructions: ManualInstructions;
 }
 
+export interface PlatformSettings {
+  gateway_enabled_manual: boolean;
+  gateway_maintenance_note: string;
+  trial_enabled: boolean;
+  trial_duration_days: number;
+  trial_max_quota: number;
+  trial_used_count: number;
+  trial_plan_code: string;
+  bank_name: string;
+  bank_account_no: string;
+  bank_account_name: string;
+  qris_image_url: string;
+  payment_note: string;
+  manual_order_expiry_minutes: number;
+  updated_at: string;
+}
+
 export interface PromoPreview {
   code: string;
   valid: boolean;
@@ -127,6 +144,27 @@ export async function fetchOrderInvoiceHtml(orderId: string): Promise<string> {
     responseType: "text",
   });
   return String(res.data ?? "");
+}
+
+export async function getPlatformSettings(): Promise<PlatformSettings> {
+  const res = await api.get("/api/console/v1/platform-settings");
+  return res.data as PlatformSettings;
+}
+
+export async function updatePlatformSettings(
+  payload: Omit<PlatformSettings, "trial_used_count" | "updated_at">,
+): Promise<PlatformSettings> {
+  const res = await api.put("/api/console/v1/platform-settings", payload);
+  return res.data as PlatformSettings;
+}
+
+export async function uploadPlatformQRIS(file: File): Promise<PlatformSettings> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await api.post("/api/console/v1/platform-settings/qris", body, {
+    headers: { "Content-Type": undefined },
+  });
+  return res.data as PlatformSettings;
 }
 
 export async function listConsoleSubscriptions(status?: string): Promise<SubscriptionOrder[]> {
