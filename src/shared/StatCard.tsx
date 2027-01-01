@@ -4,10 +4,10 @@ import { Sparkline } from "@/shared/chart/Sparkline";
 export type StatPillTone = "sage" | "lime" | "info" | "neutral";
 
 const PILL_TONE: Record<StatPillTone, string> = {
-  sage: "bg-sageCard dark:bg-sageDark text-sageInk dark:text-sageInkDark",
-  lime: "bg-limeAccent text-inkPrimary",
-  info: "bg-promoLight dark:bg-promoDark text-indigo-600 dark:text-periwinkle",
-  neutral: "bg-subtle dark:bg-darkSubtle text-inkSecondary dark:text-darkSecondary",
+  sage: "text-[var(--status-ok-fg)]",
+  lime: "text-inkSecondary dark:text-darkSecondary",
+  info: "text-inkSecondary dark:text-darkSecondary",
+  neutral: "text-inkSecondary dark:text-darkSecondary",
 };
 
 /**
@@ -31,20 +31,20 @@ export function StatCard({
 }) {
   return (
     <div className="bg-surface dark:bg-darkCard rounded-[22px] p-5 border border-hairline dark:border-darkHairline shadow-card dark:shadow-cardDark hover:-translate-y-0.5 transition-all">
-      <div className="flex items-center justify-between">
-        <span className="truncate text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <span className="min-w-0 text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
           {label}
         </span>
         {pill ? (
           <span
-            className={`shrink-0 text-[10.5px] font-bold px-2 py-0.5 rounded-full tabular-nums ${PILL_TONE[pillTone]}`}
+            className={`text-[11px] font-medium tabular-nums ${pill.startsWith("-") ? "text-[var(--status-danger-fg)]" : PILL_TONE[pillTone]}`}
           >
             {pill}
           </span>
         ) : null}
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
-        <div className="min-w-0 truncate text-[22px] font-bold tracking-[-0.025em] tabular-nums text-inkPrimary dark:text-darkInk">
+        <div className="min-w-0 break-words text-[22px] font-bold tracking-[-0.025em] tabular-nums text-inkPrimary dark:text-darkInk">
           {value}
         </div>
         {spark && spark.length > 1 ? (

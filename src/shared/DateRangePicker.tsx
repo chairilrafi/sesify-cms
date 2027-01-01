@@ -142,7 +142,7 @@ export function DateRangePicker({
         <IconCalendar
           size={14}
           className={
-            hasValue ? "text-[var(--chart-1)]" : "text-inkSecondary dark:text-darkSecondary"
+            hasValue ? "text-[var(--focus-accent)]" : "text-inkSecondary dark:text-darkSecondary"
           }
         />
         <span>{label}</span>
@@ -204,7 +204,7 @@ export function DateRangePicker({
                   <button
                     type="button"
                     onClick={() => onChange({ from: null, to: null })}
-                    className="shrink-0 text-[11.5px] font-semibold text-[var(--chart-1)] hover:underline"
+                    className="shrink-0 text-[11.5px] font-semibold text-[var(--focus-accent)] hover:underline"
                   >
                     Bersihkan
                   </button>

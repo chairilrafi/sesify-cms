@@ -31,6 +31,7 @@ export function BarChart({
   const max = values.length ? Math.max(...values) : 1;
   const ticks = niceTicks(0, max, 4);
   const top = ticks[ticks.length - 1] || 1;
+  const chartLabel = `Grafik batang: ${data.map((point) => `${point.label} ${formatValue(point.value)}`).join(", ")}`;
 
   if (horizontal) {
     const rowH = 26;
@@ -39,7 +40,7 @@ export function BarChart({
     const trackW = width - labelW - 48;
     return (
       <div ref={wrapRef} className="w-full">
-        <svg width={width} height={chartH} role="img" aria-label="Grafik batang">
+        <svg width={width} height={chartH} role="img" aria-label={chartLabel}>
           {data.map((d, i) => {
             const w = d.value > 0 ? Math.max(2, (d.value / top) * trackW) : 0;
             const y = i * rowH + 5;
@@ -62,7 +63,8 @@ export function BarChart({
                   height={14}
                   rx={4}
                   fill={color}
-                  fillOpacity={hover === null || hover === i ? 1 : 0.45}
+                  stroke={d.value > 0 ? "var(--fg)" : "none"}
+                  strokeWidth={1}
                 />
                 <text
                   x={labelW + w + 6}
@@ -97,7 +99,7 @@ export function BarChart({
         width={width}
         height={height}
         role="img"
-        aria-label="Grafik batang"
+        aria-label={chartLabel}
         onMouseLeave={() => setHover(null)}
       >
         {ticks.map((t) => (
@@ -107,16 +109,10 @@ export function BarChart({
               x2={width - padR}
               y1={y(t)}
               y2={y(t)}
-              stroke="var(--color-hairline)"
+              stroke="var(--chart-grid)"
               strokeWidth={1}
             />
-            <text
-              x={padL - 6}
-              y={y(t) + 3}
-              textAnchor="end"
-              fontSize={9}
-              fill="var(--color-inkSecondary)"
-            >
+            <text x={padL - 6} y={y(t) + 3} textAnchor="end" fontSize={9} fill="var(--chart-axis)">
               {formatValue(t)}
             </text>
           </g>
@@ -131,7 +127,7 @@ export function BarChart({
                 y={padT}
                 width={slot}
                 height={plotH}
-                fill={hover === i ? "var(--color-hairline)" : "transparent"}
+                fill={hover === i ? "var(--chart-grid)" : "transparent"}
               />
               <rect
                 x={cx - barW / 2}
@@ -140,15 +136,10 @@ export function BarChart({
                 height={Math.max(1, h)}
                 rx={3}
                 fill={color}
-                fillOpacity={hover === null || hover === i ? 1 : 0.5}
+                stroke={d.value > 0 ? "var(--fg)" : "none"}
+                strokeWidth={1}
               />
-              <text
-                x={cx}
-                y={height - 6}
-                textAnchor="middle"
-                fontSize={9}
-                fill="var(--color-inkSecondary)"
-              >
+              <text x={cx} y={height - 6} textAnchor="middle" fontSize={9} fill="var(--chart-axis)">
                 {d.label}
               </text>
             </g>

@@ -14,9 +14,10 @@ import { Badge, type BadgeTone } from "@/shared/Badge";
 import { buttonClass } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { type HeatCell, LineChart, OccupancyHeatmap, type Point } from "@/shared/chart";
+import { IconArrowUpRight } from "@/shared/icons";
 import { SegmentedControl } from "@/shared/SegmentedControl";
 import { StatCard } from "@/shared/StatCard";
-import { ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
+import { EmptyState, ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
 
 interface Booking {
   id: string;
@@ -309,7 +310,11 @@ export default function OwnerOverviewPage() {
       </header>
 
       {onboardingQ.isError ? (
-        <ErrorState title="Status setup gagal dimuat" onRetry={() => void onboardingQ.refetch()} />
+        <ErrorState
+          error={onboardingQ.error}
+          title="Status setup gagal dimuat"
+          onRetry={() => void onboardingQ.refetch()}
+        />
       ) : null}
 
       {setupItems.length || (readiness.ready && readiness.remaining > 0) ? (
@@ -355,7 +360,11 @@ export default function OwnerOverviewPage() {
         {statsQ.isLoading ? (
           <StatSkeleton />
         ) : statsQ.isError ? (
-          <ErrorState title="Omset gagal dimuat" onRetry={() => void statsQ.refetch()} />
+          <ErrorState
+            error={statsQ.error}
+            title="Omset gagal dimuat"
+            onRetry={() => void statsQ.refetch()}
+          />
         ) : (
           <StatCard
             label={`Omset ${range} hari · WIB`}
@@ -367,7 +376,11 @@ export default function OwnerOverviewPage() {
         {dashboardQ.isLoading ? (
           <StatSkeleton />
         ) : dashboardQ.isError ? (
-          <ErrorState title="Booking gagal dimuat" onRetry={() => void dashboardQ.refetch()} />
+          <ErrorState
+            error={dashboardQ.error}
+            title="Booking gagal dimuat"
+            onRetry={() => void dashboardQ.refetch()}
+          />
         ) : (
           <StatCard
             label="Booking hari ini"
@@ -378,7 +391,11 @@ export default function OwnerOverviewPage() {
         {dashboardQ.isLoading ? (
           <StatSkeleton />
         ) : dashboardQ.isError ? (
-          <ErrorState title="Antrean gagal dimuat" onRetry={() => void dashboardQ.refetch()} />
+          <ErrorState
+            error={dashboardQ.error}
+            title="Antrean gagal dimuat"
+            onRetry={() => void dashboardQ.refetch()}
+          />
         ) : (
           <StatCard
             label="Perlu tindakan"
@@ -394,7 +411,11 @@ export default function OwnerOverviewPage() {
         {statsQ.isLoading ? (
           <StatSkeleton />
         ) : statsQ.isError ? (
-          <ErrorState title="Okupansi gagal dimuat" onRetry={() => void statsQ.refetch()} />
+          <ErrorState
+            error={statsQ.error}
+            title="Okupansi gagal dimuat"
+            onRetry={() => void statsQ.refetch()}
+          />
         ) : (
           <StatCard
             label={`Okupansi ${range} hari · WIB`}
@@ -455,7 +476,7 @@ export default function OwnerOverviewPage() {
           {statsQ.isLoading ? (
             <LoadingState />
           ) : statsQ.isError ? (
-            <ErrorState onRetry={() => void statsQ.refetch()} />
+            <ErrorState error={statsQ.error} onRetry={() => void statsQ.refetch()} />
           ) : trend.length === 0 ? (
             <EmptyMessage>Belum ada data omset.</EmptyMessage>
           ) : (
@@ -529,12 +550,8 @@ export default function OwnerOverviewPage() {
   );
 }
 
-function EmptyMessage({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="py-8 text-center text-[13px] text-inkSecondary dark:text-darkSecondary">
-      {children}
-    </p>
-  );
+function EmptyMessage({ children }: { children: string }) {
+  return <EmptyState title={children} />;
 }
 
 function BookingList({
@@ -561,12 +578,21 @@ function BookingList({
   return (
     <Card className="p-6 flex flex-col">
       <Card.Header
-        className="border-0 px-0 pt-0 pb-4"
+        className="flex-wrap border-0 px-0 pt-0 pb-4"
         title={title}
-        meta={failed || loading ? undefined : `${total} booking`}
+        action={
+          <Link
+            to={queue ? "/bookings" : "/calendar"}
+            className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11 -mr-2" })}
+          >
+            {queue ? "Lihat semua booking" : "Lihat jadwal"}
+            <IconArrowUpRight size={14} aria-hidden="true" />
+          </Link>
+        }
       />
       <p className="-mt-2 mb-3 text-[12px] text-inkSecondary dark:text-darkSecondary">
         {description}
+        {!failed && !loading ? ` · ${total} booking` : ""}
       </p>
       <div className="flex-1">
         {loading ? (
@@ -609,14 +635,6 @@ function BookingList({
             })}
           </ul>
         )}
-      </div>
-      <div className="mt-4 border-t border-hairline pt-4 dark:border-darkHairline">
-        <Link
-          to={queue ? "/bookings" : "/calendar"}
-          className={buttonClass({ variant: "secondary", size: "sm", block: true })}
-        >
-          {queue ? "Lihat semua booking" : "Lihat jadwal"}
-        </Link>
       </div>
     </Card>
   );

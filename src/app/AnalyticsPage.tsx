@@ -279,7 +279,7 @@ export default function AnalyticsPage() {
     return [
       {
         name: trendMode === "occupancy" ? "Okupansi (%)" : "Omset (IDR)",
-        color: trendMode === "occupancy" ? "var(--color-tealAccent)" : "var(--status-ok-fg)",
+        color: "var(--chart-1)",
         data: pts.map((p) => ({
           label: shortDate(p.date),
           value: trendMode === "occupancy" ? p.fill_pct : p.revenue,
@@ -627,7 +627,7 @@ export default function AnalyticsPage() {
       />
 
       {analyticsQ.isError ? (
-        <ErrorState onRetry={() => void analyticsQ.refetch()} />
+        <ErrorState error={analyticsQ.error} onRetry={() => void analyticsQ.refetch()} />
       ) : analyticsQ.isLoading || !data ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (

@@ -82,7 +82,7 @@ export function LineChart({
                   x2={width - padR}
                   y1={y(t)}
                   y2={y(t)}
-                  stroke="var(--color-hairline)"
+                  stroke="var(--chart-grid)"
                   strokeWidth={1}
                   strokeDasharray="3 4"
                 />
@@ -91,7 +91,7 @@ export function LineChart({
                   y={y(t) + 3}
                   textAnchor="end"
                   fontSize={11}
-                  fill="var(--color-inkSecondary)"
+                  fill="var(--chart-axis)"
                 >
                   {formatValue(t)}
                 </text>
@@ -117,6 +117,15 @@ export function LineChart({
               <path
                 d={base}
                 fill="none"
+                stroke="var(--fg)"
+                strokeWidth={si === 0 ? 5 : 4.6}
+                strokeDasharray={s.dashed ? "6 5" : undefined}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d={base}
+                fill="none"
                 stroke={color}
                 strokeWidth={si === 0 ? 2.6 : 2.2}
                 strokeDasharray={s.dashed ? "6 5" : undefined}
@@ -131,7 +140,7 @@ export function LineChart({
                       cy={y(p.value)}
                       r={si === 0 ? 3.5 : 3}
                       fill={color}
-                      stroke="var(--color-surface)"
+                      stroke="var(--fg)"
                       strokeWidth={1.5}
                     />
                   ))
@@ -157,7 +166,7 @@ export function LineChart({
                 y={height - 6}
                 textAnchor="middle"
                 fontSize={9}
-                fill="var(--color-inkSecondary)"
+                fill="var(--chart-axis)"
               >
                 {label}
               </text>
@@ -171,7 +180,7 @@ export function LineChart({
             x2={x(hover)}
             y1={padT}
             y2={padT + plotH}
-            stroke="var(--color-hairline)"
+            stroke="var(--chart-grid)"
             strokeWidth={1}
             strokeDasharray="2 3"
           />
@@ -207,6 +216,44 @@ export function LineChart({
         >
           {labels[hover]} · {formatValue(series[0]?.data[hover]?.value ?? 0)}
         </div>
+      ) : null}
+      {labels.length > 0 ? (
+        <details className="mt-3 text-xs text-inkSecondary dark:text-darkSecondary">
+          <summary className="w-fit cursor-pointer font-medium hover:text-inkPrimary dark:hover:text-darkInk">
+            Lihat data grafik
+          </summary>
+          <div className="mt-2 max-h-64 overflow-auto rounded-[12px] border border-hairline dark:border-darkHairline">
+            <table className="w-full text-left tabular-nums">
+              <caption className="sr-only">Data grafik berdasarkan periode</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className="px-3 py-2">
+                    Periode
+                  </th>
+                  {series.map((s) => (
+                    <th scope="col" key={s.name} className="px-3 py-2">
+                      {s.name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {labels.map((label, i) => (
+                  <tr key={`${label}-${i}`}>
+                    <th scope="row" className="px-3 py-2 font-medium">
+                      {label}
+                    </th>
+                    {series.map((s) => (
+                      <td key={s.name} className="px-3 py-2">
+                        {s.data[i] ? formatValue(s.data[i].value) : "—"}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       ) : null}
     </div>
   );
