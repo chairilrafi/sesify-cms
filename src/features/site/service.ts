@@ -36,7 +36,13 @@ export async function fetchSites(): Promise<Site[]> {
 }
 
 /** Create bila `id` kosong, update bila ada. */
-export async function saveSite(id: string | undefined, payload: SitePayload): Promise<void> {
-  if (id) await api.put(`/api/tenant/v1/sites/${id}`, payload);
-  else await api.post("/api/tenant/v1/sites", payload);
+export async function createSite(payload: SitePayload): Promise<Site> {
+  const res = await api.post("/api/tenant/v1/sites", payload);
+  return res.data as Site;
+}
+
+/** Update hanya field yang diubah pada bagian detail cabang. */
+export async function updateSite(id: string, payload: Partial<SitePayload>): Promise<Site> {
+  const res = await api.put(`/api/tenant/v1/sites/${id}`, payload);
+  return res.data as Site;
 }

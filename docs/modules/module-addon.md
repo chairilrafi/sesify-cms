@@ -45,3 +45,8 @@ booking hold menerima `addons: [{addon_id, qty}]` (lihat `module-booking.md`).
 ## Changelog
 
 - 2026-12-26: modul baru — CRUD add-ons tenant + route `/addons` + menu sidebar + mock handler (`VITE_USE_MOCK`).
+# Tampilan koleksi
+
+Katalog menggunakan tabel dan kartu bersama, dengan pencarian, filter status, pilihan grid/list, serta editor melalui baris atau kartu.
+Editor menampilkan pratinjau foto berukuran besar dengan aksi ganti dan hapus di bawahnya.
+

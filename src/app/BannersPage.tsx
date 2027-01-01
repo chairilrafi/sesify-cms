@@ -5,14 +5,18 @@ import { api } from "@/lib/api";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { DataTable } from "@/shared/DataTable";
+import { ConfirmDialog } from "@/shared/Dialog";
 import { FilterDropdown } from "@/shared/FilterDropdown";
 import { ImageField } from "@/shared/ImageDropzone";
 import { Field, Input, Textarea } from "@/shared/Input";
 import { IconEdit, IconImage, IconPlus, IconTrash } from "@/shared/icons";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
+import { Thumbnail } from "@/shared/Thumbnail";
 import { useToast } from "@/shared/Toast";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 type Placement = "announcement" | "top_bar" | "hero_slider" | "inline";
 
@@ -63,6 +67,11 @@ function BannersView({ scope }: { scope: "tenant" | "console" }) {
   const qc = useQueryClient();
   const { toast } = useToast();
 
+  const [view, setView] = React.useState<ViewMode>("grid");
+  const [search, setSearch] = React.useState("");
+  const [placement, setPlacement] = React.useState("");
+  const [status, setStatus] = React.useState("");
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [panelOpen, setPanelOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<BannerRecord | null>(null);
   const [form, setForm] = React.useState<BannerForm>(EMPTY_FORM);
@@ -121,6 +130,7 @@ function BannersView({ scope }: { scope: "tenant" | "console" }) {
     onSuccess: () => {
       toast({ title: "Banner dihapus" });
       setPanelOpen(false);
+      setConfirmDelete(false);
       void qc.invalidateQueries({ queryKey });
     },
     onError: (err) => {
@@ -133,6 +143,15 @@ function BannersView({ scope }: { scope: "tenant" | "console" }) {
   });
 
   const items = query.data ?? [];
+  const needle = search.trim().toLowerCase();
+  const filtered = items.filter(
+    (item) =>
+      [item.title, item.subtitle].some((value) => (value ?? "").toLowerCase().includes(needle)) &&
+      (!placement || item.placement === placement) &&
+      (!status || (status === "active" ? item.is_active : !item.is_active)),
+  );
+  const placementLabel = (value: Placement) =>
+    PLACEMENT_OPTIONS.find((option) => option.value === value)?.label ?? value;
 
   return (
     <div className="space-y-6">
@@ -147,60 +166,125 @@ function BannersView({ scope }: { scope: "tenant" | "console" }) {
         }
       />
 
-      {query.isLoading ? (
-        <LoadingState rows={3} />
-      ) : query.isError ? (
-        <ErrorState
-          error={query.error}
-          title="Gagal memuat banner"
-          hint={apiErrorMessage(query.error, "Coba muat ulang.")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={<IconImage />}
-          title="Belum ada banner"
-          hint="Tambahkan announcement bar atau banner promo pertama."
-          action={
-            <Button type="button" onClick={openCreate}>
-              Tambah Banner
-            </Button>
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => (
-            <Card key={item.id} className="flex flex-col justify-between gap-4 p-4">
-              <div className="space-y-2.5">
-                {item.image_url && (
-                  <img
-                    src={item.image_url}
-                    alt={item.title}
-                    className="h-32 w-full rounded-xl object-cover"
-                  />
-                )}
-                <div className="flex items-start justify-between gap-2">
-                  <Badge tone="info">{item.placement}</Badge>
+      <Card>
+        <Card.Body className="p-0">
+          <DataTable<BannerRecord>
+            rows={filtered}
+            getRowId={(item) => item.id}
+            isLoading={query.isLoading}
+            error={query.isError}
+            errorDetail={query.error}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: "Cari judul atau subjudul…",
+              ariaLabel: "Cari banner",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter posisi banner",
+                placeholder: "Semua posisi",
+                value: placement,
+                onChange: setPlacement,
+                options: PLACEMENT_OPTIONS,
+              },
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter status banner",
+                placeholder: "Semua status",
+                value: status,
+                onChange: setStatus,
+                options: [
+                  { value: "active", label: "Aktif" },
+                  { value: "inactive", label: "Nonaktif" },
+                ],
+              },
+            ]}
+            onReset={
+              search.trim() || placement || status
+                ? () => {
+                    setSearch("");
+                    setPlacement("");
+                    setStatus("");
+                  }
+                : undefined
+            }
+            view={{ value: view, onChange: setView }}
+            columns={[
+              {
+                key: "title",
+                header: "Banner",
+                cell: (item) => <span className="font-medium">{item.title}</span>,
+              },
+              {
+                key: "placement",
+                header: "Posisi",
+                cell: (item) => placementLabel(item.placement),
+              },
+              { key: "order", header: "Urutan", cell: (item) => item.sort_order },
+              {
+                key: "status",
+                header: "Status",
+                cell: (item) => (
                   <Badge tone={item.is_active ? "ok" : "danger"}>
                     {item.is_active ? "Aktif" : "Nonaktif"}
                   </Badge>
-                </div>
-                <h3 className="font-bold text-ink">{item.title}</h3>
-                {item.subtitle && <p className="text-xs text-ink-muted">{item.subtitle}</p>}
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                onClick={() => openEdit(item)}
-              >
-                <IconEdit className="h-4 w-4" />
-                Edit Banner
-              </Button>
-            </Card>
-          ))}
-        </div>
-      )}
+                ),
+              },
+            ]}
+            onRowClick={openEdit}
+            actions={(item) => [
+              { label: "Edit banner", icon: <IconEdit size={14} />, onClick: () => openEdit(item) },
+            ]}
+            grid={{
+              render: (item) => (
+                <ListCard
+                  title={item.title}
+                  subtitle={item.subtitle || "Tanpa subjudul"}
+                  media={
+                    item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Thumbnail seed={item.title} />
+                    )
+                  }
+                  description={placementLabel(item.placement)}
+                  badge={
+                    <Badge tone={item.is_active ? "ok" : "danger"}>
+                      {item.is_active ? "Aktif" : "Nonaktif"}
+                    </Badge>
+                  }
+                  onClick={() => openEdit(item)}
+                  actions={[
+                    {
+                      label: "Edit banner",
+                      icon: <IconEdit size={14} />,
+                      onClick: () => openEdit(item),
+                    },
+                  ]}
+                />
+              ),
+            }}
+            empty={{
+              icon: <IconImage />,
+              title: items.length ? "Tidak ada banner yang cocok" : "Belum ada banner",
+              hint: items.length
+                ? "Ubah pencarian atau filter."
+                : "Tambahkan announcement bar atau banner promo pertama.",
+              action: items.length ? undefined : (
+                <Button onClick={openCreate}>Tambah Banner</Button>
+              ),
+            }}
+          />
+        </Card.Body>
+      </Card>
 
       <SidePanel
         open={panelOpen}
@@ -214,7 +298,10 @@ function BannersView({ scope }: { scope: "tenant" | "console" }) {
                   type="button"
                   variant="danger"
                   disabled={remove.isPending}
-                  onClick={() => remove.mutate(editing.id)}
+                  onClick={() => {
+                    setPanelOpen(false);
+                    setConfirmDelete(true);
+                  }}
                 >
                   <IconTrash className="h-4 w-4" />
                   Hapus
@@ -307,6 +394,19 @@ function BannersView({ scope }: { scope: "tenant" | "console" }) {
           </label>
         </div>
       </SidePanel>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Hapus banner?"
+        description={editing ? `Banner "${editing.title}" akan dihapus.` : undefined}
+        confirmLabel="Hapus"
+        destructive
+        busy={remove.isPending}
+        onClose={() => {
+          setConfirmDelete(false);
+          setPanelOpen(true);
+        }}
+        onConfirm={() => editing && remove.mutate(editing.id)}
+      />
     </div>
   );
 }

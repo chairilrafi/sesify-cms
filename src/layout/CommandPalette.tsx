@@ -81,32 +81,35 @@ export function CommandPalette({
         className="absolute inset-0 bg-black/50 backdrop-blur-xs"
       />
       <div className="animate-pop relative bg-surface dark:bg-darkCard border border-hairline dark:border-darkHairline rounded-[22px] max-w-[540px] w-full shadow-drawer overflow-hidden">
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-hairline dark:border-darkHairline">
-          <svg
-            aria-hidden="true"
-            className="w-4 h-4 text-inkSecondary dark:text-darkSecondary shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 105.25 5.25a7.5 7.5 0 0011.4 11.4z"
+        <div className="border-b border-hairline p-4 dark:border-darkHairline">
+          <div className="flex min-h-12 items-center gap-3 rounded-[14px] border border-hairline bg-subtle px-3.5 focus-within:border-[var(--focus-accent)] focus-within:ring-[3px] focus-within:ring-accent/30 dark:border-darkHairline dark:bg-darkSubtle">
+            <svg
+              aria-hidden="true"
+              className="w-4 h-4 text-inkSecondary dark:text-darkSecondary shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 105.25 5.25a7.5 7.5 0 0011.4 11.4z"
+              />
+            </svg>
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari halaman atau menu..."
+              aria-label="Cari halaman atau menu"
+              className="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-[13.5px] text-inkPrimary outline-none placeholder:text-inkMuted dark:text-darkInk dark:placeholder:text-darkSecondary"
             />
-          </svg>
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari halaman atau menu..."
-            className="flex-1 bg-transparent text-[13.5px] text-inkPrimary dark:text-darkInk focus:outline-none"
-          />
-          <kbd className="text-[10px] font-bold text-inkSecondary dark:text-darkSecondary bg-subtle dark:bg-darkSubtle px-2 py-0.5 rounded-md">
-            ESC
-          </kbd>
+            <kbd className="text-[10px] font-bold text-inkSecondary dark:text-darkSecondary bg-subtle dark:bg-darkSubtle px-2 py-0.5 rounded-md">
+              ESC
+            </kbd>
+          </div>
         </div>
         <div className="max-h-[320px] overflow-y-auto p-2 space-y-1">
           {filtered.length === 0 ? (

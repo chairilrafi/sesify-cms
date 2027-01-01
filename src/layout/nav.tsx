@@ -222,7 +222,7 @@ export function crumbsFor(pathname: string, role: Role, siteName?: string): Crum
     // Nama entitas diambil dari data list; sementara memuat, pakai id pendek.
     crumbs.push({ label: siteName || extra[0].slice(0, 8) }, { label: "Edit" });
   } else if (extra.length) {
-    crumbs.push({ label: extra[0].slice(0, 8) });
+    crumbs.push({ label: siteName || extra[0].slice(0, 8) });
   }
   return crumbs;
 }

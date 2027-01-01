@@ -10,7 +10,6 @@ export function StatePanel({
   compact = false,
   className,
   role,
-  icon,
 }: {
   kind: StateArtworkKind;
   title: string;
@@ -30,7 +29,6 @@ export function StatePanel({
       )}
     >
       <StateArtwork kind={kind} compact={compact} />
-      {icon ? <span aria-hidden="true">{icon}</span> : null}
       <h3 className="text-[15px] font-bold text-inkPrimary dark:text-darkInk">{title}</h3>
       {description ? (
         <p className="max-w-sm text-[13px] leading-relaxed text-inkSecondary dark:text-darkSecondary">

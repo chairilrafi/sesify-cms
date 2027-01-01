@@ -30,6 +30,7 @@ export interface Site {
   phone: string;
   is_primary: boolean;
   status: "active" | "disabled";
+  photos?: { src: string; alt: string }[];
 }
 
 export interface Resource {

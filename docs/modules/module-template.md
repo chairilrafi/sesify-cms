@@ -8,7 +8,7 @@ template. Render tema tetap di `sesify-web`; console hanya metadata.
 
 | Route | Berkas | Fungsi |
 | --- | --- | --- |
-| `/console/templates` | `src/app/ConsoleTemplatesPage.tsx` | Grid kartu template + SidePanel edit |
+| `/console/templates` | `src/app/ConsoleTemplatesPage.tsx` | Grid/list, pencarian dan filter, serta SidePanel edit |
 | — | `src/features/template/service.ts` | `listTemplates`, `updateTemplate`, `uploadTemplateThumbnail`, enum `Plan`/`TEMPLATE_PLANS`, `PLAN_LABEL` |
 
 Nav item "Template" di grup superadmin (`src/layout/nav.tsx`, ikon `IconGrid`).

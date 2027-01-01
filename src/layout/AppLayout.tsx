@@ -21,28 +21,6 @@ function navItemClass(active: boolean, justifyBetween = false) {
   }`;
 }
 
-function displayName(email: string): string {
-  const local = email.split("@")[0] ?? "";
-  return (
-    local
-      .split(/[._-]/)
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ") || email
-  );
-}
-
-function initials(email: string): string {
-  const name = email.split("@")[0] ?? "";
-  return name.slice(0, 2).toUpperCase() || "?";
-}
-
-const ROLE_LABEL: Record<Role, string> = {
-  superadmin: "Superadmin",
-  owner: "Owner",
-  staff: "Staff",
-};
-
 export function AppLayout() {
   const { user, isReadOnly } = useAuth();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -142,49 +120,45 @@ export function AppLayout() {
         </nav>
 
         {/* Pinned Sidebar Footer */}
-        <div className="p-3 space-y-2.5 border-t border-hairline dark:border-darkHairline shrink-0">
-          {role === "owner" && !websiteDismissed && readiness.ready && readiness.remaining > 0 ? (
-            <>
-              <div className="promo-expanded bg-promoLight dark:bg-promoDark rounded-[18px] p-3.5 border border-promoBorder dark:border-promoBorderDark transition-all">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-2.5 h-2.5 rounded-full bg-tealAccent shrink-0" />
-                    <span className="text-[12.5px] font-bold truncate">Website siap go-live</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setWebsiteDismissed(true)}
-                    aria-label="Tutup panduan website"
-                    className="shrink-0 rounded-full p-1 text-inkSecondary dark:text-darkSecondary hover:bg-black/5 dark:hover:bg-white/10"
-                  >
-                    <IconClose size={14} />
-                  </button>
+        {role === "owner" && !websiteDismissed && readiness.ready && readiness.remaining > 0 ? (
+          <div className="p-3 border-t border-hairline dark:border-darkHairline shrink-0">
+            <div className="promo-expanded bg-promoLight dark:bg-promoDark rounded-[18px] p-3.5 border border-promoBorder dark:border-promoBorderDark transition-all">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-tealAccent shrink-0" />
+                  <span className="text-[12.5px] font-bold truncate">Website siap go-live</span>
                 </div>
-                <p className="mt-1.5 text-[11px] text-inkSecondary dark:text-darkSecondary leading-snug">
-                  {readiness.remaining} langkah lagi untuk melengkapi konten website booking.
-                </p>
-                <Link
-                  to="/content"
-                  onClick={closeMobile}
-                  className="mt-2.5 block text-center w-full py-1.5 rounded-full bg-inkPrimary dark:bg-white text-white dark:text-inkPrimary text-[11.5px] font-semibold hover:opacity-90 transition-opacity"
+                <button
+                  type="button"
+                  onClick={() => setWebsiteDismissed(true)}
+                  aria-label="Tutup panduan website"
+                  className="shrink-0 rounded-full p-1 text-inkSecondary dark:text-darkSecondary hover:bg-black/5 dark:hover:bg-white/10"
                 >
-                  Lengkapi
-                </Link>
+                  <IconClose size={14} />
+                </button>
               </div>
+              <p className="mt-1.5 text-[11px] text-inkSecondary dark:text-darkSecondary leading-snug">
+                {readiness.remaining} langkah lagi untuk melengkapi konten website booking.
+              </p>
               <Link
                 to="/content"
                 onClick={closeMobile}
-                title="Website siap go-live"
-                data-tooltip="Website"
-                className="promo-collapsed sb-item hidden w-11 h-11 mx-auto rounded-2xl bg-promoLight dark:bg-promoDark border border-promoBorder dark:border-promoBorderDark items-center justify-center hover:scale-105 transition-transform"
+                className="mt-2.5 block text-center w-full py-1.5 rounded-full bg-inkPrimary dark:bg-white text-white dark:text-inkPrimary text-[11.5px] font-semibold hover:opacity-90 transition-opacity"
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-tealAccent" />
+                Lengkapi
               </Link>
-            </>
-          ) : null}
-
-          <SidebarUserCard />
-        </div>
+            </div>
+            <Link
+              to="/content"
+              onClick={closeMobile}
+              title="Website siap go-live"
+              data-tooltip="Website"
+              className="promo-collapsed sb-item hidden w-11 h-11 mx-auto rounded-2xl bg-promoLight dark:bg-promoDark border border-promoBorder dark:border-promoBorderDark items-center justify-center hover:scale-105 transition-transform"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-tealAccent" />
+            </Link>
+          </div>
+        ) : null}
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
@@ -426,30 +400,5 @@ function NavParentItem({
         </div>
       </div>
     </div>
-  );
-}
-
-function SidebarUserCard() {
-  const { user } = useAuth();
-  const role: Role = user?.role ?? "staff";
-  const email = user?.email ?? "";
-  const name = email ? displayName(email) : "—";
-
-  return (
-    <Link
-      to="/account/security"
-      data-tooltip={name}
-      className="sb-item w-full bg-subtle dark:bg-darkSubtle rounded-[16px] p-2.5 flex items-center gap-2.5 border border-hairline dark:border-darkHairline"
-    >
-      <div className="w-8 h-8 rounded-full bg-sageCard dark:bg-sageDark text-sageInk dark:text-sageInkDark font-bold text-[12px] flex items-center justify-center shrink-0">
-        {initials(email)}
-      </div>
-      <div className="ws-expanded min-w-0 flex-1 text-left">
-        <div className="text-[12px] font-bold truncate">{name}</div>
-        <div className="text-[10.5px] text-inkSecondary dark:text-darkSecondary truncate">
-          {ROLE_LABEL[role]} · {email || "—"}
-        </div>
-      </div>
-    </Link>
   );
 }

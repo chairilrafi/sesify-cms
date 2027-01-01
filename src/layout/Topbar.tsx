@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { clsx } from "clsx";
 import * as React from "react";
 import { fetchBooking } from "@/features/bookings/service";
 import { fetchSites } from "@/features/site/service";
 import { crumbsFor } from "@/layout/nav";
 import { homeForRole, type Role, useAuth } from "@/lib/auth";
-import { ACCENT_THEMES, useTheme } from "@/lib/theme";
+import { useTheme } from "@/lib/theme";
+import { Avatar } from "@/shared/Avatar";
 import { IconChevronDown, IconLogout, IconMoon, IconSun } from "@/shared/icons";
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -24,11 +24,6 @@ function displayName(email: string): string {
     .join(" ");
 }
 
-function initials(email: string): string {
-  const name = email.split("@")[0] ?? "";
-  return name.slice(0, 2).toUpperCase() || "?";
-}
-
 export function Topbar({
   onOpenDrawer,
   onToggleRail,
@@ -40,15 +35,15 @@ export function Topbar({
   onOpenCommand: () => void;
 }) {
   const { user, logout } = useAuth();
-  const { resolved, setMode, accent, setAccent } = useTheme();
+  const { resolved, setMode } = useTheme();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const role: Role = user?.role ?? "staff";
-  const siteEditId = /^\/sites\/([^/]+)\/edit$/.exec(pathname)?.[1];
+  const siteEditId = /^\/sites\/([^/]+)(?:\/edit)?$/.exec(pathname)?.[1];
   const sitesQ = useQuery({
     queryKey: ["sites"],
     queryFn: fetchSites,
-    enabled: Boolean(siteEditId),
+    enabled: Boolean(siteEditId && siteEditId !== "new"),
   });
   const bookingEditId = /^\/bookings\/([^/]+)\/edit$/.exec(pathname)?.[1];
   const bookingQ = useQuery({
@@ -60,24 +55,18 @@ export function Topbar({
     (siteEditId ? sitesQ.data?.find((s) => s.id === siteEditId)?.name : undefined) ??
     (bookingEditId ? (bookingQ.data?.customer_name ?? undefined) : undefined);
   const crumbs = crumbsFor(pathname, role, entityName);
-  const groupCrumb = crumbs.length > 1 ? crumbs[0]?.label : undefined;
-  const pageCrumb = crumbs[crumbs.length - 1]?.label ?? "Dashboard";
 
   const [menuOpen, setMenuOpen] = React.useState(false);
-  const [accentOpen, setAccentOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
-  const accentRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    if (!menuOpen && !accentOpen) return;
+    if (!menuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setMenuOpen(false);
-      if (!accentRef.current?.contains(e.target as Node)) setAccentOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setMenuOpen(false);
-        setAccentOpen(false);
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -86,7 +75,7 @@ export function Topbar({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [menuOpen, accentOpen]);
+  }, [menuOpen]);
 
   return (
     <header className="sticky top-0 z-40 h-16 bg-surface/90 dark:bg-darkCard/90 backdrop-blur-md border-b border-hairline dark:border-darkHairline px-4 sm:px-6 flex items-center justify-between gap-3 transition-colors">
@@ -131,15 +120,43 @@ export function Topbar({
           </svg>
         </button>
         <div className="flex items-center gap-2 text-[13px] truncate">
-          {groupCrumb ? (
-            <>
-              <span className="text-inkSecondary dark:text-darkSecondary hidden sm:inline">
-                {groupCrumb}
-              </span>
-              <span className="text-inkMuted hidden sm:inline">/</span>
-            </>
-          ) : null}
-          <span className="font-bold truncate text-inkPrimary dark:text-darkInk">{pageCrumb}</span>
+          {crumbs.length ? (
+            crumbs.map((crumb, index) => (
+              <React.Fragment key={`${crumb.label}-${index}`}>
+                {index > 0 ? (
+                  <span
+                    className={
+                      index === 1 && !crumbs[0]?.to
+                        ? "hidden text-inkMuted sm:inline"
+                        : "text-inkMuted"
+                    }
+                  >
+                    /
+                  </span>
+                ) : null}
+                {crumb.to && index < crumbs.length - 1 ? (
+                  <Link
+                    to={crumb.to}
+                    className="shrink-0 text-inkSecondary hover:text-inkPrimary dark:text-darkSecondary dark:hover:text-darkInk"
+                  >
+                    {crumb.label}
+                  </Link>
+                ) : (
+                  <span
+                    className={
+                      index === crumbs.length - 1
+                        ? "truncate font-bold text-inkPrimary dark:text-darkInk"
+                        : "hidden shrink-0 text-inkSecondary sm:inline dark:text-darkSecondary"
+                    }
+                  >
+                    {crumb.label}
+                  </span>
+                )}
+              </React.Fragment>
+            ))
+          ) : (
+            <span className="font-bold">Dashboard</span>
+          )}
         </div>
       </div>
 
@@ -172,58 +189,6 @@ export function Topbar({
           </kbd>
         </button>
 
-        {/* Accent Theme Selector */}
-        <div ref={accentRef} className="relative">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setAccentOpen((v) => !v);
-            }}
-            aria-label="Pilih aksen tema"
-            aria-expanded={accentOpen}
-            title="Accent theme"
-            className="w-9 h-9 rounded-full bg-subtle dark:bg-darkSubtle border border-hairline dark:border-darkHairline hover:border-inkMuted flex items-center justify-center transition-all active:scale-95 shrink-0"
-          >
-            <span className="w-4 h-4 rounded-full bg-limeAccent ring-2 ring-surface dark:ring-darkCard shadow-xs" />
-          </button>
-
-          {accentOpen ? (
-            <div className="animate-pop absolute right-0 mt-2 w-[204px] bg-surface dark:bg-darkCard border border-hairline dark:border-darkHairline rounded-[18px] shadow-popover p-2.5 z-50">
-              <div className="px-1.5 pb-2 text-[10px] font-bold uppercase tracking-[0.09em] text-inkMuted">
-                Accent Theme
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {ACCENT_THEMES.map((item) => {
-                  const selected = item.id === accent;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setAccent(item.id);
-                        setAccentOpen(false);
-                      }}
-                      className={clsx(
-                        "flex items-center gap-2 px-2.5 py-2 rounded-[12px] text-[12px] font-semibold transition-all",
-                        selected
-                          ? "bg-subtle dark:bg-darkSubtle ring-1 ring-inkPrimary/20 dark:ring-white/25"
-                          : "hover:bg-subtle dark:hover:bg-darkSubtle",
-                      )}
-                    >
-                      <span
-                        className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-black/10"
-                        style={{ backgroundColor: item.swatch }}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-        </div>
-
         {/* Light/Dark Toggle */}
         <button
           type="button"
@@ -250,9 +215,12 @@ export function Topbar({
             aria-haspopup="menu"
             className="flex items-center gap-2 rounded-full bg-subtle dark:bg-darkSubtle border border-hairline dark:border-darkHairline hover:border-inkMuted py-1 pl-1 pr-2 transition-all active:scale-[0.98]"
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sageCard dark:bg-sageDark text-sageInk dark:text-sageInkDark text-[10px] font-bold">
-              {initials(user?.email ?? "")}
-            </span>
+            <Avatar
+              email={user?.email}
+              src={user?.avatar_url}
+              size="xs"
+              className="h-7 w-7 text-[10px]"
+            />
             <span className="hidden max-w-[120px] truncate text-[12.5px] font-semibold text-inkPrimary dark:text-darkInk sm:block">
               {user?.email ? displayName(user.email) : "—"}
             </span>
@@ -283,6 +251,13 @@ export function Topbar({
                 >
                   Beranda
                 </Link>
+                <Link
+                  to="/account/security"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex w-full items-center rounded-[10px] px-3 py-2 text-[12.5px] font-medium text-inkPrimary hover:bg-subtle dark:text-darkInk dark:hover:bg-darkSubtle"
+                >
+                  Keamanan akun
+                </Link>
                 <button
                   type="button"
                   role="menuitem"
@@ -300,15 +275,6 @@ export function Topbar({
             </div>
           ) : null}
         </div>
-
-        {role === "owner" ? (
-          <Link
-            to="/bookings/new"
-            className="bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary text-[12.5px] font-semibold px-4 py-2 rounded-full transition-all active:scale-95 shrink-0"
-          >
-            + Booking
-          </Link>
-        ) : null}
       </div>
     </header>
   );

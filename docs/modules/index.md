@@ -32,9 +32,9 @@ untuk halaman ramping.
 | Audit | `/console/audit` | superadmin | [module-audit.md](./module-audit.md) |
 | Master Paket & Harga | `/console/plans` | superadmin | [module-plan.md](./module-plan.md) |
 | Langganan & Billing | `/billing`, `/console/subscriptions` | owner/superadmin | [module-subscription.md](./module-subscription.md) |
-| Master Instruktur | `/instructors/master` | owner | — |
+| Master Instruktur | `/instructors/master` | owner | [module-instructor-master.md](./module-instructor-master.md) |
 | Blog & Artikel | `/posts`, `/console/posts` | owner/superadmin | — |
-| Banner & Announcement | `/banners`, `/console/banners` | owner/superadmin | — |
+| Banner & Announcement | `/banners`, `/console/banners` | owner/superadmin | [module-banner.md](module-banner.md) |
 | Moderasi Ulasan | `/reviews` | owner | — |
 | Poster QR Booking | `/share-qr` | owner | — |
 | Event & Turnamen | `/events`, `/events/new`, `/events/$id/edit` | owner | — |

@@ -58,6 +58,8 @@ export function SidePanel({
     (bodyFirst ?? focusables[0] ?? panel)?.focus();
 
     function onKeyDown(e: KeyboardEvent) {
+      const activeDialog = document.activeElement?.closest('[role="dialog"][aria-modal="true"]');
+      if (activeDialog && activeDialog !== panel) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onCloseRef.current();

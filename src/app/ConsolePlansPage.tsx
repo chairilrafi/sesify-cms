@@ -5,12 +5,14 @@ import { createPlan, listPlans, type PlanConsole, updatePlan } from "@/features/
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { DataTable } from "@/shared/DataTable";
 import { Field, Input, Textarea } from "@/shared/Input";
-import { IconCheck, IconEdit, IconPackage, IconPlus } from "@/shared/icons";
+import { IconEdit, IconPackage, IconPlus } from "@/shared/icons";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 interface PlanForm {
   code: string;
@@ -75,6 +77,9 @@ export default function ConsolePlansPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const query = useQuery({ queryKey: ["console-plans"], queryFn: listPlans });
+  const [view, setView] = React.useState<ViewMode>("grid");
+  const [search, setSearch] = React.useState("");
+  const [status, setStatus] = React.useState("");
   const [panelOpen, setPanelOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<PlanConsole | null>(null);
   const [form, setForm] = React.useState<PlanForm>(EMPTY_FORM);
@@ -125,6 +130,12 @@ export default function ConsolePlansPage() {
   });
 
   const plans = query.data ?? [];
+  const filtered = plans.filter((plan) => {
+    const matchesSearch = [plan.name, plan.code, plan.description].some((value) =>
+      value.toLowerCase().includes(search.trim().toLowerCase()),
+    );
+    return matchesSearch && (!status || (status === "active" ? plan.is_active : !plan.is_active));
+  });
 
   return (
     <div className="space-y-6">
@@ -139,102 +150,141 @@ export default function ConsolePlansPage() {
         }
       />
 
-      {query.isLoading ? (
-        <LoadingState rows={4} />
-      ) : query.isError ? (
-        <ErrorState
-          error={query.error}
-          title="Gagal memuat paket"
-          hint={apiErrorMessage(query.error, "Coba muat ulang halaman.")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : plans.length === 0 ? (
-        <EmptyState
-          icon={<IconPackage />}
-          title="Belum ada paket"
-          hint="Tambahkan paket langganan pertama agar muncul di halaman pricing."
-          action={
-            <Button type="button" onClick={openCreate}>
-              Tambah Paket
-            </Button>
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {plans.map((plan) => {
-            const saving = !plan.is_custom
-              ? annualSaving(plan.price_monthly, plan.price_annual)
-              : 0;
-            return (
-              <Card key={plan.code} className="flex flex-col justify-between gap-5 p-5">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-bold text-ink">{plan.name}</h3>
-                      <p className="text-xs font-mono text-ink-muted">{plan.code}</p>
-                    </div>
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      {plan.is_featured && <Badge tone="info">Populer</Badge>}
+      <Card>
+        <Card.Body className="p-0">
+          <DataTable<PlanConsole>
+            rows={filtered}
+            getRowId={(plan) => plan.code}
+            isLoading={query.isLoading}
+            error={query.isError}
+            errorDetail={query.error}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: "Cari nama, kode, atau deskripsi…",
+              ariaLabel: "Cari paket",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter status paket",
+                placeholder: "Semua status",
+                value: status,
+                onChange: setStatus,
+                options: [
+                  { value: "active", label: "Aktif" },
+                  { value: "inactive", label: "Nonaktif" },
+                ],
+              },
+            ]}
+            onReset={
+              search.trim() || status
+                ? () => {
+                    setSearch("");
+                    setStatus("");
+                  }
+                : undefined
+            }
+            view={{ value: view, onChange: setView }}
+            columns={[
+              { key: "name", header: "Paket", cell: (plan) => plan.name },
+              {
+                key: "code",
+                header: "Kode",
+                cell: (plan) => <span className="font-mono text-xs">{plan.code}</span>,
+              },
+              {
+                key: "price",
+                header: "Harga bulanan",
+                cell: (plan) => (plan.is_custom ? "Custom" : formatRupiah(plan.price_monthly)),
+              },
+              {
+                key: "annual",
+                header: "Tahunan / bln",
+                cell: (plan) => (plan.is_custom ? "—" : formatRupiah(plan.price_annual)),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (plan) => (
+                  <Badge tone={plan.is_active ? "ok" : "danger"}>
+                    {plan.is_active ? "Aktif" : "Nonaktif"}
+                  </Badge>
+                ),
+              },
+            ]}
+            onRowClick={openEdit}
+            actions={(plan) => [
+              { label: "Ubah paket", icon: <IconEdit size={14} />, onClick: () => openEdit(plan) },
+            ]}
+            grid={{
+              render: (plan) => (
+                <ListCard
+                  title={plan.name}
+                  subtitle={plan.description || "Tanpa deskripsi"}
+                  description={
+                    <>
+                      <span className="block font-mono">{plan.code}</span>
+                      <span className="mt-2 block font-semibold text-inkPrimary dark:text-darkInk">
+                        {plan.is_custom ? "Custom" : `${formatRupiah(plan.price_monthly)} /bln`}
+                      </span>
+                      {!plan.is_custom && (
+                        <span className="mt-1 block">
+                          Tahunan: {formatRupiah(plan.price_annual)}/bln
+                          {annualSaving(plan.price_monthly, plan.price_annual) > 0
+                            ? ` · Hemat ${formatRupiah(annualSaving(plan.price_monthly, plan.price_annual))}/thn`
+                            : ""}
+                        </span>
+                      )}
+                      <span className="mt-2 block">
+                        Urutan: {plan.sort_order}
+                        {plan.cta_label ? ` · CTA: ${plan.cta_label}` : ""}
+                      </span>
+                      {plan.features.slice(0, 6).map((feature) => (
+                        <span key={feature} className="mt-1 block">
+                          • {feature}
+                        </span>
+                      ))}
+                      {plan.features.length > 6 && (
+                        <span className="mt-1 block">
+                          +{plan.features.length - 6} fitur lainnya
+                        </span>
+                      )}
+                    </>
+                  }
+                  badge={
+                    <span className="flex flex-wrap gap-2">
                       <Badge tone={plan.is_active ? "ok" : "danger"}>
                         {plan.is_active ? "Aktif" : "Nonaktif"}
                       </Badge>
-                    </div>
-                  </div>
-
-                  <p className="text-xs leading-relaxed text-ink-muted">
-                    {plan.description || "—"}
-                  </p>
-
-                  <div className="space-y-1 border-t border-line pt-3">
-                    {plan.is_custom ? (
-                      <p className="text-2xl font-bold text-ink">Custom</p>
-                    ) : (
-                      <>
-                        <p className="text-2xl font-bold tabular-nums text-ink">
-                          {formatRupiah(plan.price_monthly)}
-                          <span className="text-xs font-normal text-ink-muted"> /bln</span>
-                        </p>
-                        <p className="text-xs tabular-nums text-ink-muted">
-                          Tahunan: {formatRupiah(plan.price_annual)}/bln
-                          {saving > 0 ? ` · Hemat ${formatRupiah(saving)}/thn` : ""}
-                        </p>
-                      </>
-                    )}
-                    <p className="text-xs text-ink-muted">
-                      Urutan: <span className="font-mono text-ink">{plan.sort_order}</span>
-                      {plan.cta_label ? ` · CTA: ${plan.cta_label}` : ""}
-                    </p>
-                  </div>
-
-                  <ul className="space-y-1.5 border-t border-line pt-3 text-xs text-ink-muted">
-                    {plan.features.slice(0, 6).map((feat) => (
-                      <li key={feat} className="flex items-start gap-2">
-                        <IconCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                    {plan.features.length > 6 && (
-                      <li className="text-[11px] text-ink-muted">
-                        +{plan.features.length - 6} fitur lainnya
-                      </li>
-                    )}
-                  </ul>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="w-full"
+                      {plan.is_featured && <Badge tone="info">Populer</Badge>}
+                    </span>
+                  }
                   onClick={() => openEdit(plan)}
-                >
-                  <IconEdit className="h-4 w-4" />
-                  Edit Paket
-                </Button>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+                  actions={[
+                    {
+                      label: "Ubah paket",
+                      icon: <IconEdit size={14} />,
+                      onClick: () => openEdit(plan),
+                    },
+                  ]}
+                />
+              ),
+            }}
+            empty={{
+              icon: <IconPackage />,
+              title: plans.length ? "Tidak ada paket yang cocok" : "Belum ada paket",
+              hint: plans.length
+                ? "Ubah pencarian atau filter."
+                : "Tambahkan paket langganan pertama agar muncul di halaman pricing.",
+              action: !plans.length ? (
+                <Button onClick={openCreate}>Tambah Paket</Button>
+              ) : undefined,
+            }}
+          />
+        </Card.Body>
+      </Card>
 
       <SidePanel
         open={panelOpen}
@@ -350,8 +400,11 @@ export default function ConsolePlansPage() {
             />
           </Field>
 
-          <div className="space-y-2 rounded-xl border border-line p-3 text-sm">
-            <label className="flex items-center gap-2 text-ink">
+          <fieldset className="space-y-1">
+            <legend className="mb-1.5 text-[12px] font-semibold text-inkPrimary dark:text-darkInk">
+              Pengaturan paket
+            </legend>
+            <label className="flex cursor-pointer items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13px] text-inkPrimary hover:bg-subtle dark:text-darkInk dark:hover:bg-darkSubtle">
               <input
                 type="checkbox"
                 checked={form.is_custom}
@@ -359,7 +412,7 @@ export default function ConsolePlansPage() {
               />
               Harga Custom (contoh: Enterprise)
             </label>
-            <label className="flex items-center gap-2 text-ink">
+            <label className="flex cursor-pointer items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13px] text-inkPrimary hover:bg-subtle dark:text-darkInk dark:hover:bg-darkSubtle">
               <input
                 type="checkbox"
                 checked={form.is_featured}
@@ -367,7 +420,7 @@ export default function ConsolePlansPage() {
               />
               Tandai Paling Populer
             </label>
-            <label className="flex items-center gap-2 text-ink">
+            <label className="flex cursor-pointer items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13px] text-inkPrimary hover:bg-subtle dark:text-darkInk dark:hover:bg-darkSubtle">
               <input
                 type="checkbox"
                 checked={form.is_active}
@@ -375,7 +428,7 @@ export default function ConsolePlansPage() {
               />
               Aktif (tampil di halaman pricing website)
             </label>
-          </div>
+          </fieldset>
         </div>
       </SidePanel>
     </div>

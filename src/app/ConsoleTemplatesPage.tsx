@@ -14,15 +14,16 @@ import {
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
-import { FilterDropdown, type FilterDropdownOption } from "@/shared/FilterDropdown";
+import { DataTable } from "@/shared/DataTable";
+import type { FilterDropdownOption } from "@/shared/FilterDropdown";
 import { DropArea } from "@/shared/ImageDropzone";
 import { Field, Input, Textarea } from "@/shared/Input";
 import { IconEdit, IconGrid, IconImage, IconTag } from "@/shared/icons";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
-import { SearchInput } from "@/shared/SearchInput";
 import { SidePanel } from "@/shared/SidePanel";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 const MAX_THUMB_BYTES = 2 * 1024 * 1024;
 
@@ -64,6 +65,7 @@ export default function ConsoleTemplatesPage() {
   const [editing, setEditing] = React.useState<TemplateConsole | null>(null);
   const [form, setForm] = React.useState<EditForm | null>(null);
   const [thumbError, setThumbError] = React.useState<string | null>(null);
+  const [view, setView] = React.useState<ViewMode>("grid");
   const [q, setQ] = React.useState("");
   const [planFilter, setPlanFilter] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("");
@@ -161,127 +163,131 @@ export default function ConsoleTemplatesPage() {
         description="Kelola katalog tema landing: judul, deskripsi, thumbnail, urutan, dan paket yang boleh memakainya."
       />
 
-      {query.isLoading ? (
-        <LoadingState rows={4} />
-      ) : query.isError ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={<IconGrid size={16} />}
-          title="Belum ada template"
-          hint="Katalog template dimuat dari API console. Tambahkan lewat migrasi/seed API."
-        />
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <SearchInput
-              value={q}
-              onChange={setQ}
-              placeholder="Cari judul, id, atau deskripsi…"
-              ariaLabel="Cari template"
-              className="w-full sm:w-72"
-            />
-            <FilterDropdown
-              ariaLabel="Filter paket template"
-              placeholder="Semua paket"
-              icon={<IconTag size={13} />}
-              value={planFilter}
-              onChange={setPlanFilter}
-              options={PLAN_OPTIONS}
-            />
-            <FilterDropdown
-              ariaLabel="Filter status template"
-              placeholder="Semua status"
-              icon={<IconGrid size={13} />}
-              value={statusFilter}
-              onChange={(v) => setStatusFilter(v as StatusFilter)}
-              options={STATUS_OPTIONS}
-            />
-            {hasFilters ? (
-              <Button size="xs" variant="ghost" onClick={resetFilters}>
-                Reset
-              </Button>
-            ) : null}
-            <span className="ml-auto font-tabular text-[12px] text-inkSecondary dark:text-darkSecondary">
-              {filtered.length} / {items.length} template
-            </span>
-          </div>
-
-          {filtered.length === 0 ? (
-            <EmptyState
-              icon={<IconGrid size={16} />}
-              title="Tidak ada template yang cocok"
-              hint="Ubah kata kunci atau reset filter."
-              action={
-                <Button size="xs" variant="secondary" onClick={resetFilters}>
-                  Reset filter
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((t) => (
-                <Card key={t.id} className="flex flex-col gap-3 !p-4">
-                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle">
+      <Card>
+        <Card.Body className="p-0">
+          <DataTable<TemplateConsole>
+            rows={filtered}
+            getRowId={(t) => t.id}
+            isLoading={query.isLoading}
+            error={query.isError}
+            errorDetail={query.error}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: q,
+              onChange: setQ,
+              placeholder: "Cari judul, id, atau deskripsi…",
+              ariaLabel: "Cari template",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter paket template",
+                placeholder: "Semua paket",
+                icon: <IconTag size={13} />,
+                value: planFilter,
+                onChange: setPlanFilter,
+                options: PLAN_OPTIONS,
+              },
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter status template",
+                placeholder: "Semua status",
+                icon: <IconGrid size={13} />,
+                value: statusFilter,
+                onChange: (v) => setStatusFilter(v as StatusFilter),
+                options: STATUS_OPTIONS,
+              },
+            ]}
+            onReset={hasFilters ? resetFilters : undefined}
+            view={{ value: view, onChange: setView }}
+            columns={[
+              {
+                key: "title",
+                header: "Template",
+                cell: (t) => (
+                  <span className="flex items-center gap-2.5">
+                    <img
+                      src={t.thumbnail_url}
+                      alt=""
+                      className="h-8 w-11 rounded-md object-cover"
+                    />
+                    <span>{t.title}</span>
+                  </span>
+                ),
+              },
+              {
+                key: "id",
+                header: "ID",
+                cell: (t) => <span className="font-mono text-xs">{t.id}</span>,
+              },
+              { key: "plans", header: "Paket", cell: (t) => t.plans.map(planLabel).join(", ") },
+              { key: "order", header: "Urutan", cell: (t) => t.sort_order },
+              {
+                key: "status",
+                header: "Status",
+                cell: (t) => (
+                  <Badge tone={t.is_active ? "ok" : "danger"}>
+                    {t.is_active ? "Aktif" : "Nonaktif"}
+                  </Badge>
+                ),
+              },
+            ]}
+            onRowClick={openEdit}
+            actions={(t) => [
+              { label: "Ubah template", icon: <IconEdit size={14} />, onClick: () => openEdit(t) },
+            ]}
+            grid={{
+              render: (t) => (
+                <ListCard
+                  title={t.title}
+                  subtitle={t.description || "Tanpa deskripsi."}
+                  media={
                     <img
                       src={t.thumbnail_url}
                       alt={`Thumbnail ${t.title}`}
                       className="h-full w-full object-cover"
                       loading="lazy"
                     />
-                    {t.thumbnail_is_default ? (
-                      <span className="absolute left-2 top-2">
+                  }
+                  description={
+                    <>
+                      <span className="font-mono">{t.id}</span> · Urutan {t.sort_order}
+                      <span className="mt-1 block">Paket: {t.plans.map(planLabel).join(", ")}</span>
+                    </>
+                  }
+                  badge={
+                    <span className="flex flex-wrap gap-2">
+                      <Badge tone={t.is_active ? "ok" : "danger"}>
+                        {t.is_active ? "Aktif" : "Nonaktif"}
+                      </Badge>
+                      {t.thumbnail_is_default && (
                         <Badge tone="neutral" dot={false}>
                           Default
                         </Badge>
-                      </span>
-                    ) : null}
-                    {!t.is_active ? (
-                      <span className="absolute right-2 top-2">
-                        <Badge tone="danger">Nonaktif</Badge>
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-bold text-inkPrimary dark:text-darkInk">
-                      {t.title}
-                    </p>
-                    <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-inkSecondary dark:text-darkSecondary">
-                      {t.description || "Tanpa deskripsi."}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {t.plans.map((p) => (
-                      <Badge key={p} tone="info" dot={false}>
-                        {planLabel(p)}
-                      </Badge>
-                    ))}
-                    <span className="ml-auto font-tabular text-[11px] text-inkSecondary dark:text-darkSecondary">
-                      #{t.sort_order}
+                      )}
                     </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-inkSecondary dark:text-darkSecondary">
-                      {t.id}
-                    </span>
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      leadingIcon={<IconEdit size={12} />}
-                      onClick={() => openEdit(t)}
-                    >
-                      Ubah
-                    </Button>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-        </>
-      )}
+                  }
+                  onClick={() => openEdit(t)}
+                  actions={[
+                    {
+                      label: "Ubah template",
+                      icon: <IconEdit size={14} />,
+                      onClick: () => openEdit(t),
+                    },
+                  ]}
+                />
+              ),
+            }}
+            empty={{
+              icon: <IconGrid size={16} />,
+              title: items.length ? "Tidak ada template yang cocok" : "Belum ada template",
+              hint: items.length
+                ? "Ubah kata kunci atau reset filter."
+                : "Katalog template dimuat dari API console.",
+            }}
+          />
+        </Card.Body>
+      </Card>
 
       <SidePanel
         open={editing !== null}
@@ -365,7 +371,6 @@ export default function ConsoleTemplatesPage() {
                             plans: checked ? form.plans.filter((x) => x !== p) : [...form.plans, p],
                           })
                         }
-                        className="h-3.5 w-3.5 accent-tealAccent"
                       />
                       {PLAN_LABEL[p]}
                     </label>
@@ -399,7 +404,6 @@ export default function ConsoleTemplatesPage() {
                     type="checkbox"
                     checked={form.is_active}
                     onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-                    className="h-3.5 w-3.5 accent-tealAccent"
                   />
                   Aktif
                 </label>

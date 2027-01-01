@@ -8,8 +8,9 @@ cabang punya jadwal, resource, dan halaman publik sendiri.
 | Route | Berkas | Fungsi |
 | --- | --- | --- |
 | `/sites` | `src/app/SitesPage.tsx` | list cabang (grid/list) + tombol tambah |
+| `/sites/$id` | `src/app/SiteDetailPage.tsx` | detail cabang: ringkasan, resource, dan booking |
 | `/sites/new` | `src/app/SiteFormPage.tsx` | form tambah cabang |
-| `/sites/$id/edit` | `src/app/SiteFormPage.tsx` | form ubah cabang (data dari cache `["sites"]`) |
+| `/sites/$id/edit` | `src/app/router.tsx` | mengarahkan ke detail dengan editor identitas terbuka |
 
 ## UI
 
@@ -27,36 +28,41 @@ cabang punya jadwal, resource, dan halaman publik sendiri.
   Pending=warn) + `Utama` bila primary dalam satu baris gap-1.
 - List: `Table` (kolom Cabang/Slug/Kota/Alamat/Status/Aksi) dengan thumbnail
   `sm`. Kolom Status berisi `Badge` status + `Utama` bila primary.
-- Aksi per baris/kartu muncul saat hover (`HoverActions`): **Ubah** dan
-  **Pratinjau** (buka `/{tenant}/{site}` di tab baru; nonaktif bila slug tenant
-  belum termuat). Hapus tidak diekspos di UI walau endpoint ada.
+- Aksi per baris/kartu hanya **Ubah**; klik baris atau kartu membuka detail.
+  Pada perangkat hover, aksi grid muncul saat hover atau fokus keyboard; pada
+  perangkat sentuh tetap terlihat. Pratinjau publik tersedia di detail.
 - Empty state dibedakan: belum ada cabang vs filter tidak menghasilkan.
+
+Detail cabang memakai tab **Ringkasan**, **Resource**, dan **Booking**. Ringkasan
+memuat statistik operasional serta card Identitas, Lokasi & kontak, dan Foto yang
+bisa diedit langsung. Setiap card disimpan terpisah menggunakan PUT parsial;
+data pada bagian yang sama diperiksa terhadap versi terbaru sebelum menyimpan.
+Tombol Ubah, Batal, dan Simpan berada di header card; field memakai susunan
+yang sama dalam mode lihat dan edit. Peta menampilkan perkiraan dari alamat dan kota.
+Tautan publik, slug, dan ID tersedia pada Identitas.
+Tab resource menyediakan editor resource; tab booking menampilkan booking terbaru.
+Tautan **Semua booking** membuka daftar seluruh cabang. Breadcrumb nama cabang
+menyediakan navigasi kembali ke daftar cabang.
 
 ## Form halaman
 
-Form tambah/ubah bukan modal, melainkan halaman centered (`max-w-[1000px]`):
-kolom form `max-w-[640px]` + kartu **Tips** di samping kanan (turun ke bawah di
-layar kecil). Breadcrumb ditangani topbar: `Cabang › {nama} › Edit` (nama dari
-cache list; sementara memuat pakai id pendek) dan `Cabang › Create`. `Cabang`
-bisa diklik untuk kembali ke list. Halaman cukup `PageHeader`.
+Form tambah menggunakan susunan card dan field yang sama dengan detail. Tombol
+**Buat cabang** menyimpan semua bagian sekaligus dan membuka detail cabang baru.
+Breadcrumb topbar menampilkan `Cabang › Create`, dan `Cabang` bisa diklik untuk
+kembali ke list.
 Kartu per bagian:
 
 - **Identitas** — Nama, Slug (prefix `sesify.id/`), Status (`SegmentedControl`
-  Aktif/Nonaktif, ariaLabel "Status cabang"; default `active` saat tambah, ikut
-  data saat edit, selalu dikirim di payload).
-- **Lokasi** — Kota + Telepon (2 kolom di `sm`), Alamat, dan kotak peta Google
+  Aktif/Nonaktif, ariaLabel "Status cabang"; default `active` saat tambah).
+- **Lokasi** — Kota, Telepon, Alamat, dan kotak peta Google
   (`?q=<alamat, kota>&output=embed`, tanpa API key). Bila alamat/kota kosong,
   tampil placeholder. Ada tautan "Buka di Maps".
 - **Foto** — `ImageListField` dengan `max={10}`. Foto pertama = sampul. Hanya
   lewat unggahan (`uploadTenantImage`); baris tanpa URL dibuang saat simpan.
   Penghitung `n/10` di header kartu.
 
-Kartu **Tips** (aside) berisi pengingat slug publik, sampul = foto pertama,
-peta butuh kota/alamat, dan cabang Utama tampil lebih dulu.
-
-Batal/Simpan di kanan bawah. Sukses → toast + invalidate `["sites"]` + kembali
-ke `/sites`. Edit memakai cache list; tidak ada `GET /sites/{id}` di API, jadi
-buka langsung `/sites/{id}/edit` akan memuat list dulu.
+Batal/Buat cabang berada di header. Sukses → toast + invalidate `["sites"]` +
+buka detail cabang baru. Tidak ada `GET /sites/{id}` di API; detail memuat daftar cabang.
 
 ## Endpoint
 
@@ -69,7 +75,8 @@ buka langsung `/sites/{id}/edit` akan memuat list dulu.
 
 ## Payload
 
-`{slug, name, city?, address?, phone?, status, photos?}`. `status` =
+POST memakai `{slug, name, city?, address?, phone?, status, photos?}`; PUT
+menerima field yang diubah saja. `status` =
 `"active" | "disabled"` (enum; `"pending"` tidak disimpan BE — default
 `"active"` saat create, PUT memakai COALESCE sehingga kirim = ubah, tidak
 kirim/null = tetap). `photos` = `[{src, alt}]`, maks 10 (validasi server),

@@ -13,7 +13,7 @@ import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { DataTable } from "@/shared/DataTable";
 import { Field, Input, Select, Textarea } from "@/shared/Input";
-import { IconCheck, IconPlus, IconWallet } from "@/shared/icons";
+import { IconCheck, IconPlus } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
 import { ErrorState, LoadingState } from "@/shared/States";
@@ -145,7 +145,6 @@ export default function ConsolePayoutsPage() {
               },
             ]}
             empty={{
-              icon: <IconWallet size={16} />,
               title: "Belum ada payout",
               hint: "Buat payout setelah ledger tenant terisi dari booking managed.",
             }}

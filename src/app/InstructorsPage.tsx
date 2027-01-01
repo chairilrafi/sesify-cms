@@ -304,7 +304,7 @@ export default function InstructorsPage() {
                       Urutan {item.urutan || "—"}
                     </Badge>
                   }
-                  actions={actionsFor(item)}
+                  actions={[actionsFor(item)[0]]}
                 />
               ),
             }}

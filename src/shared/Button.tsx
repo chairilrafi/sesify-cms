@@ -9,17 +9,16 @@ const buttonVariants = cva(
     "group inline-flex select-none items-center justify-center gap-2 font-medium",
     "rounded-full",
     "transition-[background-color,color,box-shadow,transform,opacity] ease-soft",
-    "focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40",
+    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-accent)] disabled:cursor-not-allowed disabled:opacity-40",
     "active:scale-[0.98]",
   ].join(" "),
   {
     variants: {
       variant: {
-        primary:
-          "bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary hover:opacity-90 font-semibold",
+        primary: "bg-accent text-on-accent hover:opacity-90 font-semibold",
         secondary:
           "bg-subtle dark:bg-darkSubtle text-inkPrimary dark:text-darkInk hover:bg-hairline dark:hover:bg-darkHairline",
-        accent: "bg-limeAccent text-inkPrimary font-bold",
+        accent: "bg-accent text-on-accent hover:opacity-90 font-bold",
         outline:
           "border border-hairline dark:border-darkHairline text-inkPrimary dark:text-darkInk hover:bg-subtle dark:hover:bg-darkSubtle",
         ghost:

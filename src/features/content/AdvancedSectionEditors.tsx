@@ -52,7 +52,6 @@ function SectionHeaderActions({
           checked={enabled}
           onChange={(e) => onToggle(e.target.checked)}
           aria-label={`Aktifkan section ${sectionLabel}`}
-          className="h-3.5 w-3.5 cursor-pointer accent-inkPrimary dark:accent-limeAccent"
         />
         <Badge tone={enabled ? "ok" : "neutral"} dot={false}>
           {enabled ? "Aktif" : "Nonaktif"}
@@ -484,7 +483,6 @@ function KelasCard({
                       type="checkbox"
                       checked={item.unggulan}
                       onChange={(e) => updateItem(item.id, { unggulan: e.target.checked })}
-                      className="h-3.5 w-3.5 cursor-pointer accent-inkPrimary dark:accent-limeAccent"
                     />
                     Unggulan
                   </label>
@@ -863,7 +861,6 @@ function KebijakanCard({
                 checked={enabled}
                 onChange={(e) => onToggle(e.target.checked)}
                 aria-label="Aktifkan section Kebijakan"
-                className="h-3.5 w-3.5 cursor-pointer accent-inkPrimary dark:accent-limeAccent"
               />
               <Badge tone={enabled ? "ok" : "neutral"} dot={false}>
                 {enabled ? "Aktif" : "Nonaktif"}
@@ -1081,7 +1078,6 @@ function PanduanPemulaCard({
                 checked={enabled}
                 onChange={(e) => onToggle(e.target.checked)}
                 aria-label="Aktifkan section Panduan pemula"
-                className="h-3.5 w-3.5 cursor-pointer accent-inkPrimary dark:accent-limeAccent"
               />
               <Badge tone={enabled ? "ok" : "neutral"} dot={false}>
                 {enabled ? "Aktif" : "Nonaktif"}

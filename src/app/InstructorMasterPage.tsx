@@ -11,14 +11,18 @@ import {
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { DataTable } from "@/shared/DataTable";
 import { FilterDropdown } from "@/shared/FilterDropdown";
 import { ImageField } from "@/shared/ImageDropzone";
 import { Field, Input, Textarea } from "@/shared/Input";
 import { IconEdit, IconPlus, IconUsers } from "@/shared/icons";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
+import { ErrorState } from "@/shared/States";
+import { Thumbnail } from "@/shared/Thumbnail";
 import { useToast } from "@/shared/Toast";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 interface InstructorForm {
   site_id: string;
@@ -73,6 +77,10 @@ export default function InstructorMasterPage() {
   const query = useQuery({ queryKey: ["instructors-master"], queryFn: listInstructors });
   const sitesQ = useQuery({ queryKey: ["content-sites"], queryFn: fetchSites });
 
+  const [view, setView] = React.useState<ViewMode>("grid");
+  const [search, setSearch] = React.useState("");
+  const [status, setStatus] = React.useState("");
+  const [siteFilter, setSiteFilter] = React.useState("");
   const [panelOpen, setPanelOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<InstructorRecord | null>(null);
   const [form, setForm] = React.useState<InstructorForm>(EMPTY_FORM);
@@ -148,6 +156,16 @@ export default function InstructorMasterPage() {
   });
 
   const items = query.data ?? [];
+  const filtered = items.filter((item) => {
+    const needle = search.trim().toLowerCase();
+    return (
+      [item.name, item.specialty, item.bio].some((value) =>
+        (value ?? "").toLowerCase().includes(needle),
+      ) &&
+      (!status || (status === "active" ? item.is_active : !item.is_active)) &&
+      (!siteFilter || item.site_id === siteFilter)
+    );
+  });
 
   return (
     <div className="space-y-6">
@@ -169,88 +187,124 @@ export default function InstructorMasterPage() {
         />
       ) : null}
 
-      {query.isLoading ? (
-        <LoadingState rows={4} />
-      ) : query.isError ? (
-        <ErrorState
-          error={query.error}
-          title="Gagal memuat instruktur"
-          hint={apiErrorMessage(query.error, "Coba muat ulang halaman.")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={<IconUsers />}
-          title="Belum ada instruktur"
-          hint="Tambahkan coach pertama agar bisa di-mapping ke jadwal & pengganti."
-          action={
-            <Button type="button" onClick={openCreate}>
-              Tambah Instruktur
-            </Button>
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => (
-            <Card key={item.id} className="flex flex-col justify-between gap-4 p-5">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    {item.photo_url ? (
-                      <img
-                        src={item.photo_url}
-                        alt={item.name}
-                        className="h-12 w-12 rounded-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-muted font-bold text-ink">
-                        {item.name.slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
-                    <div>
-                      <h3 className="font-bold text-ink">{item.name}</h3>
-                      <p className="text-xs text-ink-muted">{item.specialty || "Coach"}</p>
-                    </div>
-                  </div>
+      <Card>
+        <Card.Body className="p-0">
+          <DataTable<InstructorRecord>
+            rows={filtered}
+            getRowId={(item) => item.id}
+            isLoading={query.isLoading}
+            error={query.isError}
+            errorDetail={query.error}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: "Cari nama atau spesialisasi…",
+              ariaLabel: "Cari instruktur",
+            }}
+            filters={[
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter cabang instruktur",
+                placeholder: "Semua cabang",
+                value: siteFilter,
+                onChange: setSiteFilter,
+                options: sites.map((site) => ({ value: site.id, label: site.name })),
+              },
+              {
+                kind: "dropdown",
+                ariaLabel: "Filter status instruktur",
+                placeholder: "Semua status",
+                value: status,
+                onChange: setStatus,
+                options: [
+                  { value: "active", label: "Aktif" },
+                  { value: "inactive", label: "Nonaktif" },
+                ],
+              },
+            ]}
+            onReset={
+              search.trim() || status || siteFilter
+                ? () => {
+                    setSearch("");
+                    setStatus("");
+                    setSiteFilter("");
+                  }
+                : undefined
+            }
+            view={{ value: view, onChange: setView }}
+            columns={[
+              {
+                key: "name",
+                header: "Nama",
+                cell: (item) => (
+                  <span className="flex items-center gap-2.5">
+                    <Thumbnail seed={item.name} src={item.photo_url || null} size="sm" />
+                    <span className="font-medium">{item.name}</span>
+                  </span>
+                ),
+              },
+              { key: "specialty", header: "Spesialisasi", cell: (item) => item.specialty || "—" },
+              { key: "site", header: "Cabang", cell: (item) => siteName(item.site_id) },
+              {
+                key: "status",
+                header: "Status",
+                cell: (item) => (
                   <Badge tone={item.is_active ? "ok" : "danger"}>
                     {item.is_active ? "Aktif" : "Nonaktif"}
                   </Badge>
-                </div>
-
-                <p className="text-xs text-ink-muted">{siteName(item.site_id)}</p>
-                {item.bio && <p className="text-xs leading-relaxed text-ink-muted">{item.bio}</p>}
-
-                {(item.phone || item.email) && (
-                  <div className="space-y-0.5 border-t border-line pt-2.5 text-xs text-ink-muted">
-                    {item.phone && <p>WA: {item.phone}</p>}
-                    {item.email && <p>Email: {item.email}</p>}
-                  </div>
-                )}
-
-                {item.certifications.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {item.certifications.slice(0, 3).map((cert) => (
-                      <Badge key={cert} tone="info">
-                        {cert}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                onClick={() => openEdit(item)}
-              >
-                <IconEdit className="h-4 w-4" />
-                Edit Profil
-              </Button>
-            </Card>
-          ))}
-        </div>
-      )}
+                ),
+              },
+            ]}
+            onRowClick={openEdit}
+            actions={(item) => [
+              {
+                label: "Edit instruktur",
+                icon: <IconEdit size={14} />,
+                onClick: () => openEdit(item),
+              },
+            ]}
+            grid={{
+              render: (item) => (
+                <ListCard
+                  title={item.name}
+                  subtitle={item.specialty || "Coach"}
+                  cover={<Thumbnail seed={item.name} src={item.photo_url || null} size="sm" />}
+                  description={
+                    <>
+                      <span className="block">{siteName(item.site_id)}</span>
+                      {item.bio && <span className="mt-1 block">{item.bio}</span>}
+                    </>
+                  }
+                  badge={
+                    <Badge tone={item.is_active ? "ok" : "danger"}>
+                      {item.is_active ? "Aktif" : "Nonaktif"}
+                    </Badge>
+                  }
+                  onClick={() => openEdit(item)}
+                  actions={[
+                    {
+                      label: "Edit instruktur",
+                      icon: <IconEdit size={14} />,
+                      onClick: () => openEdit(item),
+                    },
+                  ]}
+                />
+              ),
+            }}
+            empty={{
+              icon: <IconUsers />,
+              title: items.length ? "Tidak ada instruktur yang cocok" : "Belum ada instruktur",
+              hint: items.length
+                ? "Ubah pencarian atau filter."
+                : "Tambahkan coach pertama agar bisa di-mapping ke jadwal & pengganti.",
+              action: !items.length ? (
+                <Button onClick={openCreate}>Tambah Instruktur</Button>
+              ) : undefined,
+            }}
+          />
+        </Card.Body>
+      </Card>
 
       <SidePanel
         open={panelOpen}

@@ -50,11 +50,13 @@ export function DropArea({
   disabled,
   hint,
   compact,
+  multiple = false,
 }: {
   onFiles: (files: File[]) => void;
   disabled?: boolean;
   hint?: string;
   compact?: boolean;
+  multiple?: boolean;
 }) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
@@ -87,8 +89,9 @@ export function DropArea({
         ref={inputRef}
         type="file"
         accept={IMAGE_TYPES.join(",")}
-        multiple
+        multiple={multiple}
         className="sr-only"
+        tabIndex={-1}
         disabled={disabled}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -120,19 +123,24 @@ export function DropArea({
         onDrop={handleDrop}
         className={twMerge(
           clsx(
-            "flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border border-dashed text-center transition-colors",
-            compact ? "px-3 py-4" : "px-4 py-7",
-            "border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle hover:border-tealAccent",
-            dragging && "border-tealAccent bg-subtle dark:bg-darkSubtle",
+            "group flex w-full cursor-pointer flex-col items-center justify-center rounded-[16px] border border-dashed text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-accent)]",
+            compact ? "gap-2 px-4 py-4" : "gap-2.5 px-4 py-6",
+            "border-hairline bg-subtle/50 hover:border-[var(--focus-accent)] hover:bg-accent-soft dark:border-darkHairline dark:bg-darkSubtle/50 dark:hover:bg-accent-soft",
+            dragging && "border-[var(--focus-accent)] bg-accent-soft dark:bg-accent-soft",
             "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-hairline dark:disabled:hover:border-darkHairline disabled:hover:bg-subtle dark:disabled:hover:bg-darkSubtle",
           ),
         )}
       >
-        <IconUpload size={16} className="text-inkMuted dark:text-darkSecondary" />
-        <span className="text-[12px] font-medium text-inkPrimary dark:text-darkInk">
-          {dragging ? "Lepas berkas di sini" : "Tarik foto ke sini, atau klik untuk pilih"}
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-surface text-inkPrimary shadow-card dark:bg-darkCard dark:text-darkInk">
+          <IconUpload size={18} />
         </span>
-        <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
+        <span className="text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
+          {dragging ? "Lepas gambar di sini" : "Pilih gambar"}
+        </span>
+        <span className="text-[12px] text-inkSecondary dark:text-darkSecondary">
+          {dragging ? "" : "atau tarik dan lepas di sini"}
+        </span>
+        <span className="text-[11px] text-inkSecondary dark:text-darkSecondary">
           {hint ?? "PNG · JPG · WebP, maks 8 MB"}
         </span>
       </button>
@@ -177,6 +185,7 @@ export function ImageField({
   label,
   hint,
   tenantName,
+  previewSize = "compact",
 }: {
   value: string;
   alt?: string;
@@ -185,6 +194,7 @@ export function ImageField({
   label: string;
   hint?: string;
   tenantName?: string;
+  previewSize?: "compact" | "large";
 }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -215,12 +225,30 @@ export function ImageField({
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[13px] font-medium text-inkPrimary dark:text-darkInk">{label}</span>
-        <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
-          {hint ?? "PNG · JPG · WebP"}
-        </span>
       </div>
 
-      {value.trim() ? (
+      {value.trim() && previewSize === "large" ? (
+        <div className="space-y-3">
+          <div className="aspect-[16/10] w-full overflow-hidden rounded-[16px] border border-hairline dark:border-darkHairline">
+            <Preview url={value} alt={alt ?? label} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <DropAreaInline onFiles={handleFiles} disabled={busy} label="Ganti foto" />
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setError(null);
+                onChange("");
+              }}
+              leadingIcon={<IconTrash size={12} />}
+            >
+              Hapus
+            </Button>
+          </div>
+        </div>
+      ) : value.trim() ? (
         <div className="flex items-center gap-2.5 rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle p-2.5">
           <div className="h-14 w-14 shrink-0">
             <Preview url={value} alt={alt ?? label} />
@@ -268,9 +296,11 @@ export function ImageField({
 function DropAreaInline({
   onFiles,
   disabled,
+  label = "Ganti",
 }: {
   onFiles: (f: File[]) => void;
   disabled?: boolean;
+  label?: string;
 }) {
   const ref = React.useRef<HTMLInputElement>(null);
   return (
@@ -295,7 +325,7 @@ function DropAreaInline({
         onClick={() => ref.current?.click()}
         leadingIcon={<IconUpload size={12} />}
       >
-        Ganti
+        {label}
       </Button>
     </>
   );
@@ -324,6 +354,8 @@ export function ImageListField({
   onAdd,
   onRemove,
   onReorder,
+  onUploadingChange,
+  gridClassName,
   max,
 }: {
   items: GalleryRow[];
@@ -334,6 +366,8 @@ export function ImageListField({
   onRemove: (id: string) => void;
   /** Dipanggil dengan urutan baru saat foto digeser / dipindah. */
   onReorder?: (next: GalleryRow[]) => void;
+  onUploadingChange?: (uploading: boolean) => void;
+  gridClassName?: string;
   /** Batas jumlah foto ber-URL; kosong = tanpa batas. */
   max?: number;
 }) {
@@ -345,6 +379,9 @@ export function ImageListField({
   const [overId, setOverId] = React.useState<string | null>(null);
   const [tileOver, setTileOver] = React.useState(false);
   const [replacing, setReplacing] = React.useState(false);
+  React.useEffect(() => {
+    onUploadingChange?.(pending.length > 0 || replacing);
+  }, [pending.length, replacing, onUploadingChange]);
   const addInputRef = React.useRef<HTMLInputElement>(null);
   const replaceInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -453,10 +490,16 @@ export function ImageListField({
         <DropArea
           onFiles={handleFiles}
           disabled={atMax}
+          multiple
           hint="Tarik beberapa foto sekaligus · PNG, JPG, atau WebP maks 8 MB"
         />
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div
+          className={twMerge(
+            "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5",
+            gridClassName,
+          )}
+        >
           {items.map((item, index) => {
             const isDragging = dragId === item.id;
             const isOver = overId === item.id && dragId !== null && dragId !== item.id;
@@ -590,8 +633,8 @@ export function ImageListField({
                 className={clsx(
                   "flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 rounded-[12px] border border-dashed px-3 text-center transition-[border-color,background-color,color] duration-[var(--dur-fast)] ease-soft",
                   tileOver
-                    ? "border-tealAccent bg-promoLight/60 dark:bg-promoDark/60 text-tealAccent"
-                    : "border-hairline dark:border-darkHairline bg-subtle/60 dark:bg-darkSubtle/60 text-inkMuted dark:text-darkSecondary hover:border-tealAccent hover:text-inkPrimary dark:hover:text-darkInk",
+                    ? "border-[var(--focus-accent)] bg-accent-soft text-inkPrimary dark:text-darkInk"
+                    : "border-hairline dark:border-darkHairline bg-subtle/60 dark:bg-darkSubtle/60 text-inkMuted dark:text-darkSecondary hover:border-[var(--focus-accent)] hover:text-inkPrimary dark:hover:text-darkInk",
                 )}
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-subtle dark:bg-darkSubtle">

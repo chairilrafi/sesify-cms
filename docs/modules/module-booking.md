@@ -122,3 +122,8 @@ Detail menampilkan token QR (tersedia saat `paid`).
   & `/bookings/$id/edit`; komponen shared `DateCalendar`; grid resource; field
   pelanggan `customer_email` + `notes`; endpoint PUT booking + GET slots terfilter.
 - 2026-09-19: dokumentasi modul.
+# Tampilan status dan identitas
+
+Tabel menampilkan pelanggan tanpa ID panjang; ID booking lengkap tersedia di sidepanel. Badge menggunakan hijau untuk lunas, merah untuk dibatalkan, kuning untuk menunggu, dan abu-abu untuk check-in.
+Pratinjau gambar bukti pembayaran terbuka di dialog tengah dan menyediakan unduhan dengan nama pelanggan serta tanggal bukti bila tersedia.
+

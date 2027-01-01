@@ -253,7 +253,15 @@ export function DataTable<T extends object>({
                   return (
                     <tr
                       key={id}
-                      onClick={clickable ? () => onRowClick?.(row) : undefined}
+                      onClick={
+                        clickable
+                          ? (event) => {
+                              if ((event.target as HTMLElement).closest("[data-row-action]"))
+                                return;
+                              onRowClick?.(row);
+                            }
+                          : undefined
+                      }
                       className={clsx(
                         "group transition-colors ease-soft hover:bg-subtle/70 dark:hover:bg-darkSubtle/60",
                         clickable &&

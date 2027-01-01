@@ -8,6 +8,7 @@ import {
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { FilterDropdown } from "@/shared/FilterDropdown";
+import { ActionIconButton } from "@/shared/HoverActions";
 import { DropArea, isAcceptedImage } from "@/shared/ImageDropzone";
 import { Field, Input } from "@/shared/Input";
 import { IconBuilding, IconEdit, IconPlus, IconTrash, IconUpload } from "@/shared/icons";
@@ -132,23 +133,17 @@ export function BanksTab({
                     </td>
                     <td className="px-6 py-3.5">
                       <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          leadingIcon={<IconEdit size={13} />}
+                        <ActionIconButton
+                          label={`Edit rekening ${acc.bank_name}`}
+                          icon={<IconEdit size={14} />}
                           onClick={() => openEdit(acc)}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          leadingIcon={<IconTrash size={13} />}
+                        />
+                        <ActionIconButton
+                          label={`Hapus rekening ${acc.bank_name}`}
+                          icon={<IconTrash size={14} />}
                           onClick={() => onRequestDelete(acc)}
-                          className="text-danger hover:bg-red-50 dark:hover:bg-red-950/30"
-                        >
-                          Hapus
-                        </Button>
+                          tone="danger"
+                        />
                       </div>
                     </td>
                   </tr>

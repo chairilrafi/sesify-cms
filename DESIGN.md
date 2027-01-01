@@ -19,11 +19,11 @@ atau token. Seluruh nilai ada di `src/styles/tokens.css` + `src/styles/globals.c
 | Tokens | `src/styles/tokens.css` — `@theme` kova + alias kompatibilitas light/dark |
 | CSS global | `src/styles/globals.css` — `@custom-variant dark (&:where(.dark, .dark *))`, `@theme inline` kelas lama, seluruh mekanik shell/auth/motion kova |
 | Dark mode | class `.dark` di `<html>` (mekanisme kova) + tetap `data-theme` untuk kompatibilitas |
-| Accent | `data-accent="mint|sky|lavender|peach|rose"` di `<html>` (default lime = tanpa atribut); key `sesify.accent` |
+| Accent | Satu warna SSOT SESIFY: `--color-limeAccent: #d9fa54` (tanpa accent switcher) |
 | Theme persist | `localStorage` key `sesify.theme` (`light` / `dark` / `system`) |
 | Fokus kontrol | Ring dan border input/selector mengikuti accent CMS melalui token bersama |
 | Selector tampilan | `SegmentedControl` menggunakan accent aktif untuk pilihan grid/list dan pilihan segmentasi lain |
-| Anti-FOUC | skrip inline di `index.html` menambah class `dark` + `data-accent` sebelum bundle |
+| Anti-FOUC | skrip inline di `index.html` menambah class `dark` sebelum bundle |
 | Font | self-host `@fontsource`: Plus Jakarta Sans 500/600/700/800, Inter 400/500/600, JetBrains Mono 400/500 |
 | Brand | `LogoMark` (path tunggal `currentColor`) di dalam lingkaran `bg-inkPrimary dark:bg-limeAccent`; wordmark `SESIFY` + sub `BOOKING CMS` |
 
@@ -42,7 +42,7 @@ atau token. Seluruh nilai ada di `src/styles/tokens.css` + `src/styles/globals.c
 | `inkPrimary` | `#111318` | `#f3f5f8` (`darkInk`) | teks utama |
 | `inkSecondary` | `#6b7280` | `#94a0b4` (`darkSecondary`) | teks sekunder, label |
 | `inkMuted` | `#9ca3af` | `slate-500` | teks redup, divider breadcrumb |
-| `limeAccent` | `#e4e64a` | — | aksen utama (berubah oleh accent switcher) |
+| `limeAccent` | `#d9fa54` | — | aksen utama SESIFY (selaras `LogoBadge` & `--auth-lime`) |
 | `tealAccent` | `#2ec4be` | — | fokus, indikator ok, link |
 | `softMint` | `#a4e5e0` | — | gradasi/aksen lembut |
 | `periwinkle` | `#b6c7fa` | — | info, dot toast |
@@ -57,11 +57,11 @@ atau token. Seluruh nilai ada di `src/styles/tokens.css` + `src/styles/globals.c
 Shadow: `--shadow-card`, `--shadow-cardDark`, `--shadow-drawer`, `--shadow-popover` (nilai
 kova persis). Easing: `--ease-spring: cubic-bezier(0.22, 1, 0.36, 1)`.
 
-### 2.2 Accent switcher (kova)
+### 2.2 Accent tunggal (SSOT)
 
-`data-accent` di `<html>` menimpa `--color-limeAccent`:
-`mint #5eead4`, `sky #7dd3fc`, `lavender #c4b5fd`, `peach #fdba74`, `rose #fda4af`.
-Daftar swatch di-export dari `lib/theme.tsx` (`ACCENT_THEMES`) dan dipakai popover Topbar.
+CMS memakai satu warna aksen brand SESIFY: `--color-limeAccent: #d9fa54` di `src/styles/tokens.css`
+(dirujuk juga oleh `LogoBadge` via `text-limeAccent` dan `--auth-lime` di `src/styles/auth.css`).
+Accent switcher multi-warna sudah dihapus.
 
 ### 2.3 Alias kompatibilitas (tahap migrasi)
 
@@ -105,8 +105,8 @@ Utilitas kompatibel yang dipertahankan: `.bezel`, `.bezel-core`, `.meta-label`,
   (`lib/theme.tsx`), `data-theme` tetap diset untuk kompatibilitas.
 - `@custom-variant dark (&:where(.dark, .dark *))` → kelas `dark:` bekerja di mana pun.
 - `index.html`: body `bg-canvas dark:bg-darkCanvas text-inkPrimary dark:text-darkInk`.
-- Hook `useTheme()` → `{ mode, resolved, setMode, accent, setAccent }`; key `sesify.theme` /
-  `sesify.accent`; mode `system` mengikuti `prefers-color-scheme`.
+- Hook `useTheme()` → `{ mode, resolved, setMode }`; key `sesify.theme`;
+  mode `system` mengikuti `prefers-color-scheme`.
 
 ---
 
@@ -124,9 +124,7 @@ Utilitas kompatibel yang dipertahankan: `.bezel`, `.bezel-core`, `.meta-label`,
     badge readiness `bg-limeAccent text-inkPrimary rounded-full tabular-nums`, anak accordion
     `.sb-children` + `.sb-chevron` + border-left, tetap logika `search.section`.
   - Footer: kartu promo owner (readiness `useWebsiteReadiness(true)` → `Lengkapi` ke `/content`),
-    versi collapsed `.promo-collapsed`; kartu dapat ditutup dan preferensi tersimpan di perangkat, kartu user `rounded-[16px]`
-    `bg-subtle` dengan avatar `bg-sageCard dark:bg-sageDark` + dropdown Beranda/Keluar
-    (`animate-pop rounded-[16px] shadow-popover`).
+    versi collapsed `.promo-collapsed`; kartu dapat ditutup dan preferensi tersimpan di perangkat.
 - Menu navigasi collapsed memakai area 44×44px yang terpusat; gap label disembunyikan agar ikon tetap tepat di tengah.
 - Pergantian tema tersedia di topbar; warna bertransisi 250ms dan menghormati preferensi reduced motion.
 
@@ -134,7 +132,7 @@ Utilitas kompatibel yang dipertahankan: `.bezel`, `.bezel-core`, `.meta-label`,
   `border-b`; kiri: tombol mobile, toggle sidebar `#sidebarToggleIcon`, breadcrumb
   (`group / page` dari `crumbsFor`); kanan: tombol Command Palette (`⌘K`), accent switcher
   (popover 204px 2 kolom 6 swatch), toggle tema sun/moon, menu akun (`rounded-[16px]
-  shadow-popover`, Beranda/Keluar), aksi kanan `+ Booking` (owner) / `+ Tenant` (superadmin).
+  shadow-popover`, Beranda/Keamanan akun/Keluar). Informasi akun hanya ada di topbar.
 - **CommandPalette** (`layout/CommandPalette.tsx`): overlay `bg-black/50 backdrop-blur-xs`,
   card `rounded-[22px] shadow-drawer max-w-[540px] animate-pop`, input cari, `⌘K`/`Ctrl+K`
   global listener di AppLayout, Esc/backdrop menutup; item flatten NAV role aktif.
@@ -149,8 +147,9 @@ Utilitas kompatibel yang dipertahankan: `.bezel`, `.bezel-core`, `.meta-label`,
 | `Dialog` | overlay `bg-black/50 backdrop-blur-xs`, panel `rounded-[24px] p-6 shadow-drawer animate-pop`, judul 17px bold, close bulat `bg-subtle`, footer `justify-end gap-2.5`, focus trap + Esc + scroll lock. Size sm 380 / md 450 / lg 600 / xl 760 |
 | `SidePanel` | `.sidepanel-shell` (top 76px, right/bottom 16px, width min(420px, 100vw-32px), z-45) + `.sidepanel-scrim`; panel `bg-surface/95 dark:bg-darkCard/95 backdrop-blur-md rounded-[24px] shadow-drawer`, header `px-6 py-4`, judul 15.5px bold, body `p-6`, footer `px-6 py-4`, Esc + focus trap; prop `width` di-`!` agar menang atas lebar CSS |
 | `Toast` | stack `fixed bottom-5 right-5 z-50 max-w-[350px] gap-2.5`; item `toast-enter rounded-[16px] px-4 py-3 shadow-popover` + dot: ok `tealAccent`, danger `danger`, warn `limeAccent`, info `periwinkle`; API `useToast({title,description,tone: ok|danger|info|warn})` |
-| `Button` | `rounded-full`; primary `bg-inkPrimary dark:bg-limeAccent text-white dark:text-inkPrimary`; secondary `bg-subtle dark:bg-darkSubtle`; accent `bg-limeAccent font-bold`; outline border hairline; ghost hover subtle; danger `bg-red-50 ... hover:bg-danger`; size xs–lg, `block`, `leadingIcon`, `trailingIcon`, `buttonClass`, `IconChip` |
+| `Button` | `rounded-full`; primary dan accent memakai `bg-accent text-on-accent` sesuai tema; secondary `bg-subtle dark:bg-darkSubtle`; outline border hairline; ghost hover subtle; danger `bg-red-50 ... hover:bg-danger`; size xs–lg, `block`, `leadingIcon`, `trailingIcon`, `buttonClass`, `IconChip` |
 | `Input` / `Textarea` / `Select` / `Field` | `rounded-[14px] border-hairline bg-subtle dark:bg-darkSubtle px-3.5 py-2.5 text-[13px] focus:border-tealAccent`; Field label 12px semibold |
+| Checkbox | Input native dengan ukuran 18px, warna `--accent`, dan focus ring `--focus-accent`; aturan bersama di `styles/globals.css` |
 | `Card` | `bg-surface dark:bg-darkCard rounded-[24px] border shadow-card dark:shadow-cardDark`; `Card.Header` `px-6 py-4 border-b`; `Card.Body` default `p-6` (twMerge menang saat caller kirim `p-0`) |
 | `Badge` / `Banner` | ok sage, warn lime, info promo/periwinkle, danger red/danger, neutral subtle; badge `rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold`; banner `rounded-[16px] px-4 py-3` |
 | `SegmentedControl` / `Tabs` | pill `rounded-full`, aktif `bg-inkPrimary dark:bg-limeAccent`; Tabs underline hairline |
@@ -165,6 +164,21 @@ Utilitas kompatibel yang dipertahankan: `.bezel`, `.bezel-core`, `.meta-label`,
 Untuk navigasi sekunder dari card ke daftar lengkap, gunakan tautan teks **Lihat semua**
 di `Card.Header` dengan gaya tombol `ghost` ukuran `sm`, seperti card Booking terbaru.
 Hindari tombol penuh atau tombol berbingkai untuk aksi navigasi sekunder tersebut.
+
+Koleksi yang mendukung grid dan list memakai `Card` pembungkus serta `DataTable` dan
+`ListCard` bersama, mengikuti halaman Blog. Pencarian, filter, dan toggle tampilan tetap
+tersedia pada kedua tampilan. Satu aksi Edit kartu berada di pojok kanan atas; kartu dapat
+dibuka melalui area utama tanpa memerlukan footer aksi khusus.
+
+Empty state menggunakan ilustrasi state bersama tanpa ikon tambahan di bawah ilustrasi.
+
+Kolom aksi tabel menggunakan tombol ikon bersama (`DataTable` / `ActionIconButton`)
+dengan label aksesibel dan tooltip. Teks nama aksi tidak ditampilkan sebagai label tombol
+di dalam kolom; kolom yang menampilkan jenis aksi pada log tetap berupa data biasa.
+
+Unggah gambar menggunakan `DropArea` atau `ImageField` bersama: tampilkan aksi pilih,
+petunjuk tarik-lepas, format dan batas ukuran, serta indikator fokus dan drag sesuai tema.
+Pemilihan beberapa file hanya diaktifkan pada galeri yang mendukungnya.
 
 Chart di `shared/chart/`: `LineChart`, `BarChart`, `Sparkline`, `DonutChart`, `BarMeter`,
 `OccupancyHeatmap`, `ResourceTimeline` — SVG tulis-sendiri memakai token kova

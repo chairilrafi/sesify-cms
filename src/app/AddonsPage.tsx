@@ -17,10 +17,12 @@ import { ConfirmDialog } from "@/shared/Dialog";
 import { ImageField } from "@/shared/ImageDropzone";
 import { Field, Input, Textarea } from "@/shared/Input";
 import { IconEdit, IconLayers, IconPlus, IconTrash } from "@/shared/icons";
+import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
 import { Thumbnail } from "@/shared/Thumbnail";
 import { useToast } from "@/shared/Toast";
+import type { ViewMode } from "@/shared/ViewToggle";
 
 interface AddonForm {
   name: string;
@@ -51,8 +53,18 @@ export default function AddonsPage() {
   const [editing, setEditing] = React.useState<Addon | null>(null);
   const [form, setForm] = React.useState<AddonForm>(emptyForm);
   const [pendingDelete, setPendingDelete] = React.useState<Addon | null>(null);
+  const [view, setView] = React.useState<ViewMode>("grid");
+  const [search, setSearch] = React.useState("");
+  const [status, setStatus] = React.useState("");
 
   const items = query.data ?? [];
+  const filtered = items.filter((item) => {
+    const needle = search.trim().toLowerCase();
+    return (
+      [item.name, item.description ?? ""].some((value) => value.toLowerCase().includes(needle)) &&
+      (!status || (status === "active" ? item.is_active : !item.is_active))
+    );
+  });
 
   function openCreate() {
     setEditing(null);
@@ -155,11 +167,63 @@ export default function AddonsPage() {
                     a.is_active ? <Badge tone="ok">Aktif</Badge> : <Badge>Nonaktif</Badge>,
                 },
               ]}
-              rows={items}
+              rows={filtered}
               isLoading={query.isLoading}
               error={query.isError}
               errorDetail={query.error}
               onRetry={() => void query.refetch()}
+              search={{
+                value: search,
+                onChange: setSearch,
+                placeholder: "Cari add-on…",
+                ariaLabel: "Cari add-on",
+              }}
+              filters={[
+                {
+                  kind: "dropdown",
+                  ariaLabel: "Filter status add-on",
+                  placeholder: "Semua status",
+                  value: status,
+                  onChange: setStatus,
+                  options: [
+                    { value: "active", label: "Aktif" },
+                    { value: "inactive", label: "Nonaktif" },
+                  ],
+                },
+              ]}
+              onReset={
+                search.trim() || status
+                  ? () => {
+                      setSearch("");
+                      setStatus("");
+                    }
+                  : undefined
+              }
+              view={{ value: view, onChange: setView }}
+              onRowClick={openEdit}
+              grid={{
+                render: (a) => (
+                  <ListCard
+                    title={a.name}
+                    subtitle={a.description || "Tanpa deskripsi"}
+                    media={<Thumbnail seed={a.name} src={a.image_url || null} />}
+                    description={`${formatIDR(a.price)} / ${a.unit_label || "sesi"}`}
+                    badge={
+                      <Badge tone={a.is_active ? "ok" : "neutral"}>
+                        {a.is_active ? "Aktif" : "Nonaktif"}
+                      </Badge>
+                    }
+                    onClick={() => openEdit(a)}
+                    actions={[
+                      {
+                        label: "Edit add-on",
+                        icon: <IconEdit size={14} />,
+                        onClick: () => openEdit(a),
+                      },
+                    ]}
+                  />
+                ),
+              }}
               actions={(a) => [
                 {
                   label: "Ubah",
@@ -264,7 +328,6 @@ export default function AddonsPage() {
                 type="checkbox"
                 checked={form.is_active}
                 onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-                className="h-3.5 w-3.5 cursor-pointer accent-inkPrimary dark:accent-limeAccent"
               />
               Aktif
             </label>
@@ -272,6 +335,7 @@ export default function AddonsPage() {
           <div className="sm:col-span-2">
             <ImageField
               label="Foto opsional"
+              previewSize="large"
               hint="PNG/JPG/WebP maks 8 MB"
               value={form.image_url}
               alt={form.name || "Foto add-on"}

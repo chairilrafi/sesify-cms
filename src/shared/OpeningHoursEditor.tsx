@@ -81,7 +81,6 @@ export function OpeningHoursEditor({
               <label className="flex cursor-pointer select-none items-center gap-1.5 text-[12px] text-inkSecondary dark:text-darkSecondary">
                 <input
                   type="checkbox"
-                  className="h-3.5 w-3.5 accent-tealAccent"
                   checked={row.closed}
                   onChange={(e) => patchDay(d.key, { closed: e.target.checked })}
                 />

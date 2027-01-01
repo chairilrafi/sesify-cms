@@ -261,7 +261,7 @@ function PostsView({ scope }: { scope: "tenant" | "console" }) {
                       /{p.slug}
                     </span>
                   }
-                  actions={actionsFor(p)}
+                  actions={[actionsFor(p)[0]]}
                 />
               ),
             }}

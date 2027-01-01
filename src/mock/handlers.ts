@@ -481,6 +481,7 @@ export function handleMock(method: string, rawUrl: string, body: unknown): MockR
       phone: String(payload.phone ?? ""),
       is_primary: false,
       status: payload.status === "disabled" ? ("disabled" as const) : ("active" as const),
+      photos: Array.isArray(payload.photos) ? payload.photos : [],
     };
     sites.push(site);
     return ok(site, 201);

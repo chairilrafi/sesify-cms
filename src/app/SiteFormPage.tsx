@@ -1,353 +1,121 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { clsx } from "clsx";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import * as React from "react";
-import { fetchSites, type SitePhoto, type SiteStatus, saveSite } from "@/features/site/service";
-import { Badge } from "@/shared/Badge";
+import { SiteFields } from "@/features/site/SiteFields";
+import { SiteMap } from "@/features/site/SiteMap";
+import { createSite, type SitePayload } from "@/features/site/service";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { type GalleryRow, ImageListField } from "@/shared/ImageDropzone";
-import { Field, Input } from "@/shared/Input";
-import { IconCheck, IconExternal, IconMapPin } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { SegmentedControl } from "@/shared/SegmentedControl";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
-const MAX_PHOTOS = 10;
-
-function toRows(photos: SitePhoto[] | undefined): GalleryRow[] {
-  return (photos ?? []).map((p, i) => ({ id: `photo-${i}`, url: p.src, alt: p.alt }));
-}
-
 export default function SiteFormPage() {
-  const { id } = useParams({ strict: false }) as { id?: string };
-  const isEdit = Boolean(id);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { toast } = useToast();
-
-  const listQ = useQuery({ queryKey: ["sites"], queryFn: fetchSites });
-  const site = id ? listQ.data?.find((s) => s.id === id) : undefined;
-
-  const [slug, setSlug] = React.useState("");
-  const [name, setName] = React.useState("");
-  const [city, setCity] = React.useState("");
-  const [address, setAddress] = React.useState("");
-  const [phone, setPhone] = React.useState("");
-  const [status, setStatus] = React.useState<SiteStatus>("active");
+  const [draft, setDraft] = React.useState<SitePayload>({
+    name: "",
+    slug: "",
+    city: "",
+    address: "",
+    phone: "",
+    status: "active",
+    photos: [],
+  });
   const [photos, setPhotos] = React.useState<GalleryRow[]>([]);
-  const initializedFor = React.useRef<string | null>(null);
-
-  // Isi form sekali saat data edit tiba; refetch berikutnya tidak menimpa editan.
-  React.useEffect(() => {
-    if (!site || initializedFor.current === site.id) return;
-    initializedFor.current = site.id;
-    setSlug(site.slug);
-    setName(site.name);
-    setCity(site.city ?? "");
-    setAddress(site.address ?? "");
-    setPhone(site.phone ?? "");
-    setStatus(site.status ?? "active");
-    setPhotos(toRows(site.photos));
-  }, [site]);
-
+  const [uploading, setUploading] = React.useState(false);
   const save = useMutation({
     mutationFn: () =>
-      saveSite(id, {
-        slug: slug.trim(),
-        name: name.trim(),
-        city: city.trim() || undefined,
-        address: address.trim() || undefined,
-        phone: phone.trim() || undefined,
-        status,
+      createSite({
+        ...draft,
+        name: draft.name.trim(),
+        slug: draft.slug.trim(),
+        city: draft.city?.trim(),
+        address: draft.address?.trim(),
+        phone: draft.phone?.trim(),
         photos: photos
-          .filter((p) => p.url.trim())
-          .map((p) => ({ src: p.url.trim(), alt: p.alt.trim() })),
+          .filter((photo) => photo.url.trim())
+          .map((photo) => ({ src: photo.url.trim(), alt: photo.alt.trim() })),
       }),
-    onSuccess: () => {
-      toast({ title: isEdit ? "Cabang diperbarui" : "Cabang ditambahkan", tone: "ok" });
+    onSuccess: (site) => {
+      toast({ title: "Cabang ditambahkan", tone: "ok" });
       void qc.invalidateQueries({ queryKey: ["sites"] });
-      void navigate({ to: "/sites" });
+      void navigate({ to: "/sites/$id", params: { id: site.id } });
     },
-    onError: (err) => {
+    onError: (error) => {
       const message =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-        "Cek slug unik dan nama terisi.";
-      toast({ title: "Gagal menyimpan cabang", description: message, tone: "danger" });
+        (error as { response?: { data?: { message?: string } } }).response?.data?.message ??
+        "Periksa slug dan data cabang, lalu coba lagi.";
+      toast({ title: "Gagal membuat cabang", description: message, tone: "danger" });
     },
   });
-
-  const updatePhoto = (rowId: string, patch: Partial<GalleryRow>) => {
-    setPhotos((prev) => prev.map((p) => (p.id === rowId ? { ...p, ...patch } : p)));
-  };
-  const removePhoto = (rowId: string) => {
-    setPhotos((prev) => prev.filter((p) => p.id !== rowId));
-  };
-
-  const photoCount = photos.filter((p) => p.url.trim()).length;
-  const mapQuery = [address.trim(), city.trim()].filter(Boolean).join(", ");
-  const mapSrcQuery = React.useDeferredValue(mapQuery);
-  const mapsUrl = mapQuery
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`
-    : null;
-
-  if (isEdit && listQ.isLoading) {
-    return (
-      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
-        <Card>
-          <Card.Body>
-            <LoadingState rows={5} />
-          </Card.Body>
-        </Card>
-      </div>
-    );
-  }
-
-  if (isEdit && listQ.isError) {
-    return (
-      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
-        <ErrorState error={listQ.error} onRetry={() => void listQ.refetch()} />
-      </div>
-    );
-  }
-
-  if (isEdit && listQ.isSuccess && !site) {
-    return (
-      <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
-        <EmptyState
-          title="Cabang tidak ditemukan"
-          hint="Cabang mungkin sudah dihapus atau tautannya salah."
-          action={
-            <Button variant="secondary" onClick={() => void navigate({ to: "/sites" })}>
-              Kembali ke daftar
-            </Button>
-          }
-        />
-      </div>
-    );
-  }
-
   return (
-    <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
+    <div className="animate-page space-y-6">
       <PageHeader
-        title={isEdit ? "Ubah cabang" : "Cabang baru"}
-        description="Satu cabang punya jadwal, resource, dan halaman publik sendiri."
-      />
-
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-4">
-          <Card>
-            <Card.Header title="Identitas" />
-            <Card.Body className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Field label="Nama" required>
-                  <Input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Padel Kuningan"
-                    autoFocus
-                  />
-                </Field>
-              </div>
-              <div className="sm:col-span-2">
-                <Field
-                  label="Slug"
-                  hint="Dipakai di URL publik; huruf kecil dan tanda hubung."
-                  required
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span className="shrink-0 text-[12px] text-inkSecondary dark:text-darkSecondary">
-                      sesify.id/
-                    </span>
-                    <Input
-                      value={slug}
-                      onChange={(e) => setSlug(e.target.value)}
-                      placeholder="kuningan"
-                    />
-                  </div>
-                </Field>
-              </div>
-              <div className="sm:col-span-2">
-                <Field label="Status">
-                  <SegmentedControl<SiteStatus>
-                    ariaLabel="Status cabang"
-                    value={status}
-                    onChange={setStatus}
-                    options={[
-                      { value: "active", label: "Aktif" },
-                      { value: "disabled", label: "Nonaktif" },
-                    ]}
-                  />
-                </Field>
-              </div>
-            </Card.Body>
-          </Card>
-
-          <Card>
-            <Card.Header title="Lokasi" />
-            <Card.Body className="flex flex-col gap-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="Kota">
-                  <Input
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Jakarta"
-                  />
-                </Field>
-                <Field label="Telepon">
-                  <Input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="0812-…"
-                  />
-                </Field>
-              </div>
-              <Field label="Alamat">
-                <Input
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Jl. …"
-                />
-              </Field>
-
-              {mapsUrl ? (
-                <div className="overflow-hidden rounded-[14px] border border-hairline dark:border-darkHairline">
-                  <iframe
-                    title="Pratinjau peta lokasi"
-                    src={`https://www.google.com/maps?q=${encodeURIComponent(mapSrcQuery)}&output=embed`}
-                    loading="lazy"
-                    className="h-44 w-full border-0"
-                  />
-                  <div className="flex items-center justify-between gap-2 border-t border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3 py-2">
-                    <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-inkSecondary dark:text-darkSecondary">
-                      <IconMapPin size={12} className="shrink-0" />
-                      <span className="truncate">{mapQuery}</span>
-                    </span>
-                    <a
-                      href={mapsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-tealAccent hover:underline"
-                    >
-                      Buka di Maps
-                      <IconExternal size={11} />
-                    </a>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  className={clsx(
-                    "flex h-28 flex-col items-center justify-center gap-1 rounded-[14px]",
-                    "border border-dashed border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle text-[12px] text-inkSecondary dark:text-darkSecondary",
-                  )}
-                >
-                  <IconMapPin size={18} className="opacity-60" />
-                  Isi alamat atau kota untuk melihat peta.
-                </div>
-              )}
-            </Card.Body>
-          </Card>
-
-          <Card>
-            <Card.Header
-              title="Foto"
-              action={
-                <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary font-tabular">
-                  {photoCount}/{MAX_PHOTOS}
-                </span>
-              }
-            />
-            <Card.Body className="flex flex-col gap-2.5">
-              <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-                Foto pertama jadi sampul. Maks {MAX_PHOTOS} foto, PNG/JPG/WebP.
-              </p>
-              <ImageListField
-                items={photos}
-                onChange={updatePhoto}
-                onAdd={(row) => setPhotos((prev) => [...prev, row])}
-                onRemove={removePhoto}
-                onReorder={setPhotos}
-                folder={`sites/${slug.trim() || "baru"}`}
-                addLabel="Tambah foto"
-                max={MAX_PHOTOS}
-              />
-            </Card.Body>
-          </Card>
-
-          <div className="flex items-center justify-end gap-2 pb-2">
+        title="Cabang baru"
+        description="Isi informasi cabang, lalu buat cabang untuk mengelola resource dan booking."
+        actions={
+          <>
             <Button
               variant="ghost"
+              disabled={save.isPending || uploading}
               onClick={() => void navigate({ to: "/sites" })}
-              disabled={save.isPending}
             >
               Batal
             </Button>
             <Button
-              onClick={() => save.mutate()}
-              disabled={save.isPending || !name.trim() || !slug.trim()}
               loading={save.isPending}
-              loadingLabel="Menyimpan"
+              loadingLabel="Membuat cabang"
+              disabled={uploading || !draft.name.trim() || !draft.slug.trim()}
+              onClick={() => save.mutate()}
             >
-              {isEdit ? "Simpan perubahan" : "Simpan cabang"}
+              Buat cabang
             </Button>
-          </div>
+          </>
+        }
+      />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <Card>
+            <Card.Header title="Identitas" />
+            <dl className="divide-y divide-hairline dark:divide-darkHairline">
+              <SiteFields section="identity" value={draft} editing onChange={setDraft} />
+            </dl>
+            <p className="mt-3 text-xs text-inkSecondary dark:text-darkSecondary">
+              Nama dan slug wajib diisi. Slug memakai huruf kecil, angka, dan tanda hubung.
+            </p>
+          </Card>
+          <Card>
+            <Card.Header title="Lokasi & kontak" />
+            <dl className="divide-y divide-hairline dark:divide-darkHairline">
+              <SiteFields section="location" value={draft} editing onChange={setDraft} />
+            </dl>
+            <SiteMap address={draft.address} city={draft.city} />
+          </Card>
         </div>
-
-        <aside className="flex flex-col gap-4">
-          <Card>
-            <Card.Header title="Ringkasan" />
-            <Card.Body className="flex flex-col gap-3">
-              <div className="rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-3">
-                <p className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
-                  Nama
-                </p>
-                <p className="mt-1 text-[13px] font-medium text-inkPrimary dark:text-darkInk">
-                  {name.trim() || "Belum diisi"}
-                </p>
-              </div>
-              <div className="flex items-center justify-between gap-2 text-[12px] text-inkSecondary dark:text-darkSecondary">
-                <span>Slug</span>
-                <span className="truncate font-mono text-xs text-inkPrimary dark:text-darkInk">
-                  {slug.trim() ? `/${slug.trim()}` : "—"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2 text-[12px] text-inkSecondary dark:text-darkSecondary">
-                <span>Status</span>
-                {status === "disabled" ? (
-                  <Badge tone="danger">Nonaktif</Badge>
-                ) : (
-                  <Badge tone="ok">Aktif</Badge>
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-2 border-t border-hairline dark:border-darkHairline pt-2.5 text-[12px] text-inkSecondary dark:text-darkSecondary">
-                <span>Foto</span>
-                <span className="font-tabular text-inkPrimary dark:text-darkInk">
-                  {photoCount}/{MAX_PHOTOS}
-                </span>
-              </div>
-            </Card.Body>
-          </Card>
-
-          <Card>
-            <Card.Header title="Tips" />
-            <Card.Body>
-              <ul className="flex flex-col gap-2.5 text-[12px] text-inkSecondary dark:text-darkSecondary">
-                {[
-                  "Slug menjadi alamat publik. Ubah hanya bila perlu—tautan lama ikut berubah.",
-                  "Foto pertama dipakai sebagai sampul di halaman publik.",
-                  "Isi kota dan alamat agar peta lokasi muncul dan tamu mudah menemukan cabang.",
-                  "Cabang Utama tampil lebih dulu di halaman publik.",
-                ].map((tip) => (
-                  <li key={tip} className="flex gap-2">
-                    <IconCheck size={12} className="mt-0.5 shrink-0 text-tealAccent" />
-                    <span>{tip}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card.Body>
-          </Card>
-        </aside>
+        <Card>
+          <Card.Header title="Foto cabang" />
+          <p className="mb-3 text-xs text-inkSecondary dark:text-darkSecondary">
+            Foto pertama menjadi sampul. Maksimal 10 foto.
+          </p>
+          <ImageListField
+            items={photos}
+            onChange={(id, patch) =>
+              setPhotos((items) =>
+                items.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)),
+              )
+            }
+            onAdd={(photo) => setPhotos((items) => [...items, photo])}
+            onRemove={(id) => setPhotos((items) => items.filter((photo) => photo.id !== id))}
+            onReorder={setPhotos}
+            onUploadingChange={setUploading}
+            gridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3"
+            folder={`sites/${draft.slug.trim() || "baru"}`}
+            addLabel="Tambah foto"
+            max={10}
+          />
+        </Card>
       </div>
     </div>
   );

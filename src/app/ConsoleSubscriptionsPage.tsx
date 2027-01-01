@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { apiErrorMessage } from "@/features/content/service";
 import { OrderDetailSidePanel } from "@/features/subscription/OrderDetailSidePanel";
@@ -12,11 +12,11 @@ import {
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { DataTable } from "@/shared/DataTable";
 import { Field, Textarea } from "@/shared/Input";
+import { IconEye } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { SegmentedControl } from "@/shared/SegmentedControl";
 import { SidePanel } from "@/shared/SidePanel";
-import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 function formatRupiah(amount: number): string {
@@ -51,7 +51,8 @@ function statusBadgeTone(
 export default function ConsoleSubscriptionsPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [statusFilter, setStatusFilter] = React.useState("pending");
+  const [statusFilter, setStatusFilter] = React.useState("all");
+  const [search, setSearch] = React.useState("");
   const [selectedOrder, setSelectedOrder] = React.useState<SubscriptionOrder | null>(null);
   const [rejecting, setRejecting] = React.useState<SubscriptionOrder | null>(null);
   const [note, setNote] = React.useState("");
@@ -59,6 +60,7 @@ export default function ConsoleSubscriptionsPage() {
   const query = useQuery({
     queryKey: ["console-subscriptions", statusFilter],
     queryFn: () => listConsoleSubscriptions(statusFilter === "all" ? undefined : statusFilter),
+    placeholderData: keepPreviousData,
   });
 
   const approve = useMutation({
@@ -98,137 +100,128 @@ export default function ConsoleSubscriptionsPage() {
   });
 
   const items = query.data ?? [];
+  const needle = search.trim().toLowerCase();
+  const filtered = items.filter((order) =>
+    [
+      order.tenant_name,
+      order.tenant_slug,
+      order.tenant_id,
+      order.plan_snapshot?.name,
+      order.plan_code,
+      formatInvoiceNumber(order),
+    ].some((value) => value?.toLowerCase().includes(needle)),
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Order Langganan"
         description="Verifikasi bukti transfer tenant dan aktifkan paket langganan Sesify."
-        actions={
-          <SegmentedControl
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[
-              { value: "pending", label: "Pending" },
-              { value: "active", label: "Aktif" },
-              { value: "rejected", label: "Ditolak" },
-              { value: "expired", label: "Expired" },
-              { value: "all", label: "Semua" },
-            ]}
-          />
-        }
       />
 
-      {query.isLoading ? (
-        <LoadingState rows={4} />
-      ) : query.isError ? (
-        <ErrorState
-          error={query.error}
-          title="Gagal memuat order langganan"
-          hint={apiErrorMessage(query.error, "Coba muat ulang halaman.")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="Tidak ada order"
-          hint={
-            statusFilter === "all"
-              ? "Belum ada order langganan."
-              : "Tidak ada order pada filter status ini."
-          }
-          action={
-            statusFilter !== "all" ? (
-              <Button variant="secondary" onClick={() => setStatusFilter("all")}>
-                Lihat semua order
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <Card className="overflow-hidden p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-line bg-surface-muted text-xs text-ink-muted">
-                <tr>
-                  <th className="px-5 py-3">Tenant</th>
-                  <th className="px-5 py-3">Paket</th>
-                  <th className="px-5 py-3">Total (Snapshot)</th>
-                  <th className="px-5 py-3">Metode & Bukti</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {items.map((order) => (
-                  <tr
-                    key={order.id}
-                    onClick={() => setSelectedOrder(order)}
-                    className="cursor-pointer transition hover:bg-surface-muted/50"
-                  >
-                    <td className="px-5 py-3">
-                      <div className="font-medium text-ink">
-                        {order.tenant_name || order.tenant_id}
-                      </div>
-                      <div className="text-xs text-ink-muted">
-                        {order.tenant_slug} · {formatDate(order.created_at)}
-                      </div>
-                      <div className="font-mono text-[11px] text-ink-muted/80">
-                        {formatInvoiceNumber(order)}
-                      </div>
-                    </td>
-                    <td className="px-5 py-3">
-                      <div className="font-medium text-ink">
-                        {order.plan_snapshot.name || order.plan_code}
-                      </div>
-                      <div className="text-xs text-ink-muted">
-                        {order.billing_cycle === "annual" ? "Tahunan" : "Bulanan"}
-                        {order.promo_code ? ` · Promo ${order.promo_code}` : ""}
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 font-medium tabular-nums text-ink">
-                      {formatRupiah(order.total_amount)}
-                      {order.discount_amount > 0 && (
-                        <div className="text-[11px] font-normal text-ink-muted">
-                          Diskon {formatRupiah(order.discount_amount)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-5 py-3 text-xs">
-                      <div className="capitalize text-ink-muted">{order.payment_method}</div>
-                      {order.proof_url ? (
-                        <span className="font-medium text-accent">Ada bukti transfer</span>
-                      ) : (
-                        <span className="text-ink-muted">Belum ada bukti</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3">
-                      <Badge tone={statusBadgeTone(order.status)}>{order.status}</Badge>
-                      {order.ends_at && (
-                        <div className="mt-1 text-[11px] text-ink-muted">
-                          s/d {formatDate(order.ends_at)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-5 py-3">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedOrder(order);
-                        }}
-                      >
-                        Detail
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
+      <Card>
+        <Card.Body className="p-0">
+          <DataTable<SubscriptionOrder>
+            rows={filtered}
+            getRowId={(order) => order.id}
+            isLoading={query.isLoading}
+            error={query.isError}
+            errorDetail={query.error}
+            onRetry={() => void query.refetch()}
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: "Cari tenant, paket, atau invoice…",
+              ariaLabel: "Cari order langganan",
+            }}
+            filters={[
+              {
+                kind: "pills",
+                ariaLabel: "Filter status order",
+                value: statusFilter,
+                onChange: setStatusFilter,
+                options: [
+                  { value: "all", label: "Semua" },
+                  { value: "pending", label: "Pending" },
+                  { value: "active", label: "Aktif" },
+                  { value: "rejected", label: "Ditolak" },
+                  { value: "expired", label: "Expired" },
+                ],
+              },
+            ]}
+            onReset={
+              search.trim() || statusFilter !== "all"
+                ? () => {
+                    setSearch("");
+                    setStatusFilter("all");
+                  }
+                : undefined
+            }
+            columns={[
+              {
+                key: "tenant",
+                header: "Tenant",
+                cell: (order) => (
+                  <span className="font-medium">{order.tenant_name || order.tenant_id}</span>
+                ),
+              },
+              {
+                key: "plan",
+                header: "Paket",
+                cell: (order) => <span>{order.plan_snapshot?.name || order.plan_code}</span>,
+              },
+              {
+                key: "total",
+                header: "Total",
+                cell: (order) => (
+                  <span className="font-medium tabular-nums">
+                    {formatRupiah(order.total_amount)}
+                  </span>
+                ),
+              },
+              {
+                key: "payment",
+                header: "Metode",
+                cell: (order) => (
+                  <span>
+                    {order.payment_method === "manual"
+                      ? "Transfer manual"
+                      : order.payment_method === "gateway"
+                        ? "Otomatis"
+                        : order.payment_method}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (order) => (
+                  <Badge tone={statusBadgeTone(order.status)}>
+                    {(
+                      {
+                        pending: "Menunggu",
+                        active: "Aktif",
+                        rejected: "Ditolak",
+                        expired: "Kedaluwarsa",
+                      } as Record<string, string>
+                    )[order.status] ?? order.status}
+                  </Badge>
+                ),
+              },
+              { key: "created", header: "Tanggal", cell: (order) => formatDate(order.created_at) },
+            ]}
+            onRowClick={setSelectedOrder}
+            actions={(order) => [
+              {
+                label: "Lihat detail order",
+                icon: <IconEye size={14} />,
+                onClick: () => setSelectedOrder(order),
+              },
+            ]}
+            empty={{ title: "Tidak ada order", hint: "Belum ada order langganan." }}
+          />
+        </Card.Body>
+      </Card>
 
       <OrderDetailSidePanel
         order={selectedOrder}

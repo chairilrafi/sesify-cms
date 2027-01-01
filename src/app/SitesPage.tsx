@@ -1,16 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import * as React from "react";
-import { fetchTenantSlug } from "@/features/content/service";
 import { fetchOnboardingStatus } from "@/features/onboarding/service";
 import { fetchSites, type Site } from "@/features/site/service";
-import { publicSiteUrl } from "@/lib/public-site";
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { DataTable, type RowAction } from "@/shared/DataTable";
 import type { FilterDropdownOption } from "@/shared/FilterDropdown";
-import { IconBuilding, IconEdit, IconExternal, IconEye, IconPlus, IconTag } from "@/shared/icons";
+import { IconBuilding, IconEdit, IconPlus, IconTag } from "@/shared/icons";
 import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
 import { StatCard } from "@/shared/StatCard";
@@ -75,18 +73,12 @@ function SiteCover({ site, size = "card" }: { site: Site; size?: "card" | "sm" }
 export default function SitesPage() {
   const navigate = useNavigate();
   const query = useQuery({ queryKey: ["sites"], queryFn: fetchSites });
-  const tenantSlugQ = useQuery({
-    queryKey: ["tenant-slug"],
-    queryFn: fetchTenantSlug,
-    staleTime: 5 * 60_000,
-  });
   const onboardingQ = useQuery({ queryKey: ["onboarding"], queryFn: fetchOnboardingStatus });
   const onboardingDone =
     !!onboardingQ.data &&
     onboardingQ.data.checklist.resource &&
     onboardingQ.data.checklist.slot &&
     onboardingQ.data.checklist.payment;
-  const tenantSlug = tenantSlugQ.data ?? "";
   const [view, setView] = React.useState<ViewMode>("grid");
   const [q, setQ] = React.useState("");
   const [filter, setFilter] = React.useState<StatusFilter>("");
@@ -127,27 +119,13 @@ export default function SitesPage() {
 
   const hasFilters = Boolean(filter) || Boolean(q.trim());
 
-  const actionsFor = (s: Site): RowAction[] => {
-    const url = tenantSlug ? publicSiteUrl(tenantSlug, s.slug) : null;
-    return [
-      {
-        label: "Lihat detail",
-        icon: <IconEye size={14} />,
-        onClick: () => openDetail(s),
-      },
-      {
-        label: url ? "Pratinjau" : "Pratinjau (slug tenant belum ada)",
-        icon: <IconExternal size={14} />,
-        href: url ?? undefined,
-        disabled: !url,
-      },
-      {
-        label: "Ubah",
-        icon: <IconEdit size={14} />,
-        onClick: () => openEdit(s),
-      },
-    ];
-  };
+  const actionsFor = (s: Site): RowAction[] => [
+    {
+      label: "Ubah",
+      icon: <IconEdit size={14} />,
+      onClick: () => openEdit(s),
+    },
+  ];
 
   const activePct = items.length > 0 ? Math.round((counts.active / items.length) * 100) : 0;
   const pendingPct = items.length > 0 ? Math.round((counts.pending / items.length) * 100) : 0;

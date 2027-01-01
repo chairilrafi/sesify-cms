@@ -7,6 +7,7 @@ import {
   Outlet,
   type RouteComponent,
   redirect,
+  useParams,
 } from "@tanstack/react-router";
 import AccountSecurityPage from "@/app/AccountSecurityPage";
 import AddonsPage from "@/app/AddonsPage";
@@ -272,7 +273,13 @@ const onboardingRoute = tenantLeaf("/onboarding", OnboardingPage);
 const sitesRoute = tenantLeaf("/sites", SitesPage);
 const siteNewRoute = tenantLeaf("/sites/new", SiteFormPage);
 const siteDetailRoute = tenantLeaf("/sites/$id", SiteDetailPage);
-const siteEditRoute = tenantLeaf("/sites/$id/edit", SiteFormPage);
+function SiteEditRedirect() {
+  const { id } = useParams({ strict: false }) as { id: string };
+  return (
+    <Navigate to="/sites/$id" params={{ id }} search={{ edit: "identity" } as never} replace />
+  );
+}
+const siteEditRoute = tenantLeaf("/sites/$id/edit", SiteEditRedirect);
 const resourcesRoute = tenantLeaf("/resources", ResourcesPage);
 const addonsRoute = tenantLeaf("/addons", AddonsPage);
 const facilitiesRoute = tenantLeaf("/facilities", FacilitiesPage);

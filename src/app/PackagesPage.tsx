@@ -331,7 +331,6 @@ function CatalogTab() {
                 type="checkbox"
                 checked={Boolean(form.is_popular)}
                 onChange={(e) => setForm({ ...form, is_popular: e.target.checked })}
-                className="h-3.5 w-3.5 cursor-pointer accent-inkPrimary dark:accent-limeAccent"
               />
               Tandai populer
             </label>
