@@ -107,7 +107,7 @@ export default function SiteFormPage() {
   if (isEdit && listQ.isError) {
     return (
       <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
-        <ErrorState onRetry={() => void listQ.refetch()} />
+        <ErrorState error={listQ.error} onRetry={() => void listQ.refetch()} />
       </div>
     );
   }
@@ -286,8 +286,10 @@ export default function SiteFormPage() {
             <Button
               onClick={() => save.mutate()}
               disabled={save.isPending || !name.trim() || !slug.trim()}
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
             >
-              {save.isPending ? "Menyimpan…" : isEdit ? "Simpan perubahan" : "Simpan cabang"}
+              {isEdit ? "Simpan perubahan" : "Simpan cabang"}
             </Button>
           </div>
         </div>

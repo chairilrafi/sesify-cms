@@ -343,12 +343,18 @@ export default function WebhooksPage() {
         }
       />
 
-      {metricsQ.isLoading || !metrics ? (
+      {metricsQ.isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <StatSkeleton key={i} />
           ))}
         </div>
+      ) : metricsQ.isError || !metrics ? (
+        <ErrorState
+          error={metricsQ.error}
+          title="Statistik webhook gagal dimuat"
+          onRetry={() => void metricsQ.refetch()}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Total Request" value={metrics.summary.total} />
@@ -396,7 +402,7 @@ export default function WebhooksPage() {
               <LoadingState rows={3} />
             </div>
           ) : endpointsQ.isError ? (
-            <ErrorState onRetry={() => void endpointsQ.refetch()} />
+            <ErrorState error={endpointsQ.error} onRetry={() => void endpointsQ.refetch()} />
           ) : endpoints.length === 0 ? (
             <div className="p-6">
               <EmptyState
@@ -463,9 +469,11 @@ export default function WebhooksPage() {
             <Button
               size="sm"
               disabled={save.isPending || !url.trim() || events.length === 0}
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
               onClick={() => save.mutate()}
             >
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+              Simpan
             </Button>
           </div>
         }
@@ -551,9 +559,11 @@ export default function WebhooksPage() {
                 <Button
                   size="sm"
                   disabled={retry.isPending}
+                  loading={retry.isPending}
+                  loadingLabel="Mengirim"
                   onClick={() => retry.mutate(inspectDelivery.id)}
                 >
-                  {retry.isPending ? "Mengirim…" : "Retry Pengiriman"}
+                  Retry Pengiriman
                 </Button>
               ) : null}
             </div>
@@ -645,11 +655,9 @@ export default function WebhooksPage() {
         ) : deliveriesQ.isLoading ? (
           <LoadingState rows={4} />
         ) : deliveriesQ.isError ? (
-          <ErrorState onRetry={() => void deliveriesQ.refetch()} />
+          <ErrorState error={deliveriesQ.error} onRetry={() => void deliveriesQ.refetch()} />
         ) : (deliveriesQ.data ?? []).length === 0 ? (
-          <p className="py-6 text-center text-xs text-inkSecondary dark:text-darkSecondary">
-            Belum ada pengiriman untuk endpoint ini.
-          </p>
+          <EmptyState title="Belum ada pengiriman" hint="Pengiriman webhook akan muncul di sini." />
         ) : (
           <ul className="divide-y divide-hairline dark:divide-darkHairline">
             {(deliveriesQ.data ?? []).map((d) => (

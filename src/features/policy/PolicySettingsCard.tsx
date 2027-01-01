@@ -234,8 +234,10 @@ export function PolicySettingsCard() {
                 size="sm"
                 onClick={handleSave}
                 disabled={save.isPending || query.isLoading || query.isError}
+                loading={save.isPending}
+                loadingLabel="Menyimpan"
               >
-                {save.isPending ? "Menyimpan…" : "Simpan kebijakan"}
+                {"Simpan kebijakan"}
               </Button>
             ) : null}
           </div>
@@ -259,7 +261,7 @@ export function PolicySettingsCard() {
         {query.isLoading ? (
           <LoadingState rows={3} />
         ) : query.isError ? (
-          <ErrorState onRetry={() => void query.refetch()} />
+          <ErrorState error={query.error} onRetry={() => void query.refetch()} />
         ) : (
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <div className="flex flex-col gap-4">

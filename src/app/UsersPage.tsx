@@ -10,6 +10,7 @@ import { Field, Input, Select } from "@/shared/Input";
 import { IconEdit, IconPlus, IconSettings, IconTrash, IconUsers } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
+import { ErrorState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 interface StaffUser {
@@ -133,9 +134,19 @@ export default function UsersPage() {
           </Button>
         }
       />
+      {sitesQ.isError ? (
+        <ErrorState
+          error={sitesQ.error}
+          title="Daftar cabang gagal dimuat"
+          onRetry={() => void sitesQ.refetch()}
+        />
+      ) : null}
 
       <Card>
-        <Card.Header title="Daftar user" meta={`${items.length} user`} />
+        <Card.Header
+          title="Daftar user"
+          meta={query.isLoading || query.isError ? undefined : `${items.length} user`}
+        />
         <Card.Body className="p-0">
           <DataTable<StaffUser>
             columns={[
@@ -162,6 +173,7 @@ export default function UsersPage() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             actions={(u) => [
               {
@@ -221,8 +233,10 @@ export default function UsersPage() {
                 !form.name ||
                 (!isEdit && (!form.email || form.password.length < 8))
               }
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
             >
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+              {"Simpan"}
             </Button>
           </>
         }
@@ -288,8 +302,10 @@ export default function UsersPage() {
             <Button
               onClick={() => reset.mutate()}
               disabled={reset.isPending || newPassword.length < 8}
+              loading={reset.isPending}
+              loadingLabel="Menyimpan"
             >
-              {reset.isPending ? "Menyimpan…" : "Reset"}
+              {"Reset"}
             </Button>
           </>
         }

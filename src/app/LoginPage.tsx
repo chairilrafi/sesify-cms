@@ -232,10 +232,12 @@ export default function LoginPage() {
           size="lg"
           block
           className="auth-primary"
-          disabled={busy || email.length === 0 || password.length === 0}
+          loading={busy}
+          loadingLabel="Memproses login"
+          disabled={email.length === 0 || password.length === 0}
           trailingIcon={<IconArrowUpRight size={13} />}
         >
-          {busy ? "Memproses…" : "Masuk"}
+          Masuk
         </Button>
       </form>
 

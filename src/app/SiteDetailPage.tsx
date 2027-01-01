@@ -28,6 +28,7 @@ import {
   IconTicket,
 } from "@/shared/icons";
 import { StatCard } from "@/shared/StatCard";
+import { StateArtwork } from "@/shared/StateArtwork";
 import { EmptyState, ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
@@ -207,6 +208,7 @@ export default function SiteDetailPage() {
         <Card>
           <Card.Body>
             <ErrorState
+              error={sitesQ.error}
               title="Gagal memuat cabang"
               hint="Data cabang tidak dapat diambil saat ini."
               onRetry={() => void sitesQ.refetch()}
@@ -341,12 +343,33 @@ export default function SiteDetailPage() {
       </div>
 
       {/* KPI ringkasan cabang — SSOT StatCard */}
+      {resourcesQ.isError ? (
+        <ErrorState
+          error={resourcesQ.error}
+          title="Resource gagal dimuat"
+          onRetry={() => void resourcesQ.refetch()}
+        />
+      ) : null}
+      {slotsQ.isError ? (
+        <ErrorState
+          error={slotsQ.error}
+          title="Slot gagal dimuat"
+          onRetry={() => void slotsQ.refetch()}
+        />
+      ) : null}
+      {bookingsQ.isError ? (
+        <ErrorState
+          error={bookingsQ.error}
+          title="Booking gagal dimuat"
+          onRetry={() => void bookingsQ.refetch()}
+        />
+      ) : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Resources"
-          value={resourcesQ.isLoading ? "—" : siteResources.length}
+          value={resourcesQ.isLoading || resourcesQ.isError ? "—" : siteResources.length}
           pill={
-            resourcesQ.isLoading
+            resourcesQ.isLoading || resourcesQ.isError
               ? undefined
               : siteResources.length > 0
                 ? `${activeResources} aktif`
@@ -355,13 +378,13 @@ export default function SiteDetailPage() {
         />
         <StatCard
           label="Total booking"
-          value={bookingsQ.isLoading ? "—" : totalBookings}
+          value={bookingsQ.isLoading || bookingsQ.isError ? "—" : totalBookings}
           pill="seluruh periode"
         />
         <StatCard
           label="Slot hari ini"
-          value={slotsQ.isLoading ? "—" : openSlotsToday}
-          pill={capTotal > 0 ? `${capBooked}/${capTotal} kapasitas` : undefined}
+          value={slotsQ.isLoading || slotsQ.isError ? "—" : openSlotsToday}
+          pill={!slotsQ.isError && capTotal > 0 ? `${capBooked}/${capTotal} kapasitas` : undefined}
         />
         <StatCard
           label="Foto galeri"
@@ -424,10 +447,7 @@ export default function SiteDetailPage() {
             ) : (
               <div className="p-4">
                 <div className="flex flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-hairline dark:border-darkHairline bg-canvas dark:bg-darkCanvas px-4 py-10 text-center">
-                  <IconBuilding
-                    size={24}
-                    className="text-inkSecondary dark:text-darkSecondary opacity-45"
-                  />
+                  <StateArtwork kind="empty" compact />
                   <p className="text-xs font-medium text-inkPrimary dark:text-darkInk">
                     Belum ada foto cabang
                   </p>
@@ -534,6 +554,7 @@ export default function SiteDetailPage() {
                 rows={siteResources}
                 isLoading={resourcesQ.isLoading}
                 error={resourcesQ.isError}
+                errorDetail={resourcesQ.error}
                 onRetry={() => void resourcesQ.refetch()}
                 onRowClick={(r) => {
                   setResTarget({
@@ -630,6 +651,7 @@ export default function SiteDetailPage() {
                 rows={recentBookings}
                 isLoading={bookingsQ.isLoading}
                 error={bookingsQ.isError}
+                errorDetail={bookingsQ.error}
                 onRetry={() => void bookingsQ.refetch()}
                 onRowClick={(b) => void navigate({ to: "/bookings/$id", params: { id: b.id } })}
                 empty={{

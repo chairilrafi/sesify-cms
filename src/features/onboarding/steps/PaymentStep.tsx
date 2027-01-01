@@ -105,7 +105,7 @@ export function PaymentStep({ done, onDone }: { done: boolean; onDone: () => voi
           disabled={save.isPending || !label.trim()}
           trailingIcon={<span aria-hidden="true">→</span>}
         >
-          {save.isPending ? "Menyimpan…" : "Simpan & lanjut"}
+          Simpan & lanjut
         </Button>
       </div>
     </form>

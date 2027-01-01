@@ -223,6 +223,7 @@ export default function InvoicesPage() {
           rows={items}
           isLoading={query.isLoading}
           error={query.isError}
+          errorDetail={query.error}
           onRetry={() => void query.refetch()}
           actions={(inv) => [
             {

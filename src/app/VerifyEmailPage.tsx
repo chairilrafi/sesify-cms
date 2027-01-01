@@ -1,12 +1,23 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import * as React from "react";
+import { classifyVerifyError } from "@/features/registration/verifyState";
 import { AuthCard } from "@/layout/AuthLayout";
 import { type ApiError, homeForRole, useAuth } from "@/lib/auth";
 import { Button, buttonClass } from "@/shared/Button";
 import { Field, Input } from "@/shared/Input";
-import { IconArrowUpRight } from "@/shared/icons";
+import { IconArrowUpRight, IconCheck } from "@/shared/icons";
+import { StatePanel } from "@/shared/StatePanel";
+import { LoadingState } from "@/shared/States";
 
-type State = "loading" | "invalid" | "used" | "already" | "fallback" | "resend-form" | "sent";
+type State =
+  | "loading"
+  | "invalid"
+  | "used"
+  | "failure"
+  | "already"
+  | "fallback"
+  | "resend-form"
+  | "sent";
 
 export default function VerifyEmailPage() {
   const { verifyEmail, resendVerification, user } = useAuth();
@@ -46,24 +57,17 @@ export default function VerifyEmailPage() {
         void navigate({ to: "/onboarding", replace: true });
       })
       .catch((err: unknown) => {
-        const { status, code, message } = (err ?? {}) as ApiError;
-        if (status === 403) {
+        const kind = classifyVerifyError((err ?? {}) as ApiError);
+        if (kind === "access") {
           setInactive(true);
           setState("invalid");
-        } else if (code === "REGISTRATION_PROMO_UNAVAILABLE") {
+        } else if (kind === "fallback") {
           const fallback = (err as ApiError & { data?: { fallback?: { trial_days?: number } } })
             .data?.fallback;
           setFallbackDays(fallback?.trial_days ?? null);
           setState("fallback");
-        } else if (status === 409) {
-          setState("already");
-        } else if (
-          code === "EMAIL_VERIFICATION_USED" ||
-          /already (been )?used|sudah dipakai/i.test(message ?? "")
-        ) {
-          setState("used");
         } else {
-          setState("invalid");
+          setState(kind);
         }
       });
   }, [token, verifyEmail, navigate]);
@@ -111,41 +115,59 @@ export default function VerifyEmailPage() {
       </h1>
 
       {state === "loading" ? (
-        <p className="mt-4 text-[13px] text-inkSecondary dark:text-darkSecondary">
-          Memverifikasi tautan email Anda…
-        </p>
+        <div className="mt-4">
+          <p className="sr-only" role="status">
+            Memverifikasi tautan email
+          </p>
+          <LoadingState rows={2} />
+        </div>
       ) : null}
 
       {state === "invalid" ? (
-        <div
+        <StatePanel
+          kind={inactive ? "access" : "expired"}
+          compact
           role="alert"
-          className="mt-4 rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
-          style={{ background: "var(--status-danger-bg)", color: "var(--status-danger-fg)" }}
-        >
-          {inactive
-            ? "Akun Anda nonaktif. Hubungi admin untuk bantuan."
-            : "Tautan tidak valid atau sudah kedaluwarsa. Minta email verifikasi baru di bawah ini."}
-        </div>
+          className="mt-4"
+          title={inactive ? "Akses dibatasi" : "Tautan tidak valid"}
+          description={
+            inactive
+              ? "Verifikasi tidak diizinkan. Hubungi admin untuk bantuan."
+              : "Tautan tidak valid atau sudah kedaluwarsa. Minta email verifikasi baru di bawah ini."
+          }
+        />
       ) : null}
 
       {state === "used" ? (
-        <div
+        <StatePanel
+          kind="expired"
+          compact
           role="alert"
-          className="mt-4 rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
-          style={{ background: "var(--status-danger-bg)", color: "var(--status-danger-fg)" }}
-        >
-          Tautan ini sudah dipakai. Minta tautan verifikasi baru di bawah ini.
-        </div>
+          className="mt-4"
+          title="Tautan sudah dipakai"
+          description="Minta tautan verifikasi baru di bawah ini."
+        />
+      ) : null}
+      {state === "failure" ? (
+        <StatePanel
+          kind="error"
+          compact
+          role="alert"
+          className="mt-4"
+          title="Verifikasi belum dapat dipastikan"
+          description="Periksa koneksi atau coba masuk. Jika perlu, minta tautan verifikasi baru di bawah ini."
+        />
       ) : null}
 
       {state === "already" ? (
         <>
           <div
             role="status"
-            className="mt-4 rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
+            className="mt-4 flex items-start gap-2 rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
             style={{ background: "var(--status-ok-bg)", color: "var(--status-ok-fg)" }}
           >
-            Email ini sudah terverifikasi. Silakan masuk.
+            <IconCheck size={16} aria-hidden="true" />
+            <span>Email ini sudah terverifikasi. Silakan masuk.</span>
           </div>
           <Link to="/login" className={buttonClass({ size: "lg", block: true, className: "mt-6" })}>
             Masuk
@@ -158,7 +180,12 @@ export default function VerifyEmailPage() {
             Promo yang dipilih sudah tidak tersedia. Trial default {fallbackDays ?? ""} hari dapat
             diaktifkan dengan persetujuan Anda.
           </p>
-          <Button type="button" disabled={busy} onClick={() => void acceptFallback()}>
+          <Button
+            type="button"
+            loading={busy}
+            loadingLabel="Mengaktifkan trial"
+            onClick={() => void acceptFallback()}
+          >
             Lanjut dengan trial default
           </Button>
           {error && (
@@ -172,15 +199,18 @@ export default function VerifyEmailPage() {
       {state === "sent" ? (
         <div
           role="status"
-          className="mt-4 rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
+          className="mt-4 flex items-start gap-2 rounded-[14px] px-3 py-2.5 text-[12px] leading-relaxed"
           style={{ background: "var(--status-ok-bg)", color: "var(--status-ok-fg)" }}
         >
-          Jika email tersebut terdaftar dan belum terverifikasi, email verifikasi sudah dikirim.
-          Periksa kotak masuk Anda (tautan berlaku 24 jam).
+          <IconCheck size={16} aria-hidden="true" />
+          <span>
+            Jika email tersebut terdaftar dan belum terverifikasi, email verifikasi sudah dikirim.
+            Periksa kotak masuk Anda (tautan berlaku 24 jam).
+          </span>
         </div>
       ) : null}
 
-      {state === "invalid" || state === "used" || state === "resend-form" ? (
+      {state === "invalid" || state === "used" || state === "failure" || state === "resend-form" ? (
         <>
           <p className="mt-1 text-[13px] text-inkSecondary dark:text-darkSecondary">
             Masukkan email akun Anda untuk menerima tautan verifikasi baru.
@@ -210,10 +240,12 @@ export default function VerifyEmailPage() {
               type="submit"
               size="lg"
               block
-              disabled={busy || email.length === 0}
+              loading={busy}
+              loadingLabel="Mengirim email verifikasi"
+              disabled={email.length === 0}
               trailingIcon={<IconArrowUpRight size={13} />}
             >
-              {busy ? "Mengirim…" : "Kirim ulang email verifikasi"}
+              Kirim ulang email verifikasi
             </Button>
           </form>
         </>

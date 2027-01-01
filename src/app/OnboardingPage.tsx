@@ -11,11 +11,10 @@ import { PaymentStep } from "@/features/onboarding/steps/PaymentStep";
 import { PreviewStep } from "@/features/onboarding/steps/PreviewStep";
 import { ResourceStep } from "@/features/onboarding/steps/ResourceStep";
 import { SlotStep } from "@/features/onboarding/steps/SlotStep";
-import { Banner } from "@/shared/Banner";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { PageHeader } from "@/shared/PageHeader";
-import { LoadingState } from "@/shared/States";
+import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 
 const STEPS = [
   { title: "Resource pertama", hint: "Apa yang bisa dipesan tamu (lapangan, ruangan, kelas)." },
@@ -79,7 +78,7 @@ export default function OnboardingPage() {
     void navigate({ to: "/overview" });
   }
 
-  if (statusQ.isLoading) {
+  if (statusQ.isLoading || sitesQ.isLoading) {
     return (
       <div className="animate-page space-y-6">
         <PageHeader title="Siapkan venue Anda" />
@@ -88,13 +87,32 @@ export default function OnboardingPage() {
     );
   }
 
-  if (statusQ.isError || !status) {
+  if (statusQ.isError || !status || sitesQ.isError) {
     return (
       <div className="animate-page space-y-6">
         <PageHeader title="Siapkan venue Anda" />
-        <Banner tone="danger" title="Status onboarding tidak dapat dimuat">
-          Muat ulang halaman atau coba beberapa saat lagi.
-        </Banner>
+        <ErrorState
+          title="Data onboarding tidak dapat dimuat"
+          onRetry={() => {
+            if (statusQ.isError || !status) void statusQ.refetch();
+            if (sitesQ.isError) void sitesQ.refetch();
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (sites.length === 0) {
+    return (
+      <div className="animate-page space-y-6">
+        <PageHeader title="Siapkan venue Anda" />
+        <EmptyState
+          title="Belum ada cabang"
+          hint="Tambahkan cabang sebelum menyiapkan resource."
+          action={
+            <Button onClick={() => void navigate({ to: "/sites/new" })}>Tambah cabang</Button>
+          }
+        />
       </div>
     );
   }

@@ -23,7 +23,7 @@ import {
 import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
 import { StatCard } from "@/shared/StatCard";
-import { StatSkeleton } from "@/shared/States";
+import { ErrorState, StatSkeleton } from "@/shared/States";
 import { Thumbnail } from "@/shared/Thumbnail";
 import { useToast } from "@/shared/Toast";
 import type { ViewMode } from "@/shared/ViewToggle";
@@ -133,6 +133,7 @@ export default function ResourcesPage() {
   };
 
   const openCreate = () => {
+    if (sitesQ.isLoading || sitesQ.isError) return;
     setEditTarget(null);
     setPanelOpen(true);
   };
@@ -181,6 +182,13 @@ export default function ResourcesPage() {
           </Button>
         }
       />
+      {sitesQ.isError ? (
+        <ErrorState
+          error={sitesQ.error}
+          title="Daftar cabang gagal dimuat"
+          onRetry={() => void sitesQ.refetch()}
+        />
+      ) : null}
 
       {/* KPI SSOT SESIFY */}
       {query.isLoading ? (
@@ -189,9 +197,13 @@ export default function ResourcesPage() {
             <StatSkeleton key={i} />
           ))}
         </div>
-      ) : (
+      ) : query.isError ? null : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Total resource" value={items.length} pill={`${sites.length} cabang`} />
+          <StatCard
+            label="Total resource"
+            value={items.length}
+            pill={sitesQ.isLoading || sitesQ.isError ? undefined : `${sites.length} cabang`}
+          />
           <StatCard
             label="Aktif"
             value={activeCount}
@@ -284,6 +296,7 @@ export default function ResourcesPage() {
             rows={filtered}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             search={{
               value: search,

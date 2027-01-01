@@ -159,7 +159,10 @@ export default function ConsoleTenantsPage() {
       />
 
       <Card>
-        <Card.Header title="Daftar tenant" meta={`${items.length} tenant`} />
+        <Card.Header
+          title="Daftar tenant"
+          meta={query.data ? `${items.length} tenant` : undefined}
+        />
         <Card.Body className="p-0">
           <DataTable
             columns={[
@@ -204,6 +207,7 @@ export default function ConsoleTenantsPage() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             search={{
               value: q,
@@ -218,14 +222,18 @@ export default function ConsoleTenantsPage() {
                 value: filter,
                 onChange: (v) => setFilter(v as Filter),
                 options: [
-                  { value: "semua", label: `Semua ${all.length}` },
+                  { value: "semua", label: query.data ? `Semua ${all.length}` : "Semua" },
                   {
                     value: "trial",
-                    label: `Trial ${all.filter((t) => t.status === "trial").length}`,
+                    label: query.data
+                      ? `Trial ${all.filter((t) => t.status === "trial").length}`
+                      : "Trial",
                   },
                   {
                     value: "active",
-                    label: `Aktif ${all.filter((t) => t.status === "active").length}`,
+                    label: query.data
+                      ? `Aktif ${all.filter((t) => t.status === "active").length}`
+                      : "Aktif",
                   },
                   { value: "suspended", label: "Suspended" },
                 ],
@@ -325,9 +333,11 @@ export default function ConsoleTenantsPage() {
               onClick={() =>
                 pendingHard && hardDelete.mutate({ id: pendingHard.id, confirm: hardConfirm })
               }
-              disabled={hardDelete.isPending || !pendingHard || hardConfirm !== pendingHard.slug}
+              loading={hardDelete.isPending}
+              loadingLabel="Menghapus tenant"
+              disabled={!pendingHard || hardConfirm !== pendingHard.slug}
             >
-              {hardDelete.isPending ? "Memproses…" : "Hapus permanen"}
+              Hapus permanen
             </Button>
           </>
         }
@@ -361,9 +371,11 @@ export default function ConsoleTenantsPage() {
             </Button>
             <Button
               onClick={() => saveEdit.mutate()}
-              disabled={saveEdit.isPending || !editForm.name.trim()}
+              loading={saveEdit.isPending}
+              loadingLabel="Menyimpan tenant"
+              disabled={!editForm.name.trim()}
             >
-              {saveEdit.isPending ? "Menyimpan…" : "Simpan"}
+              Simpan
             </Button>
           </>
         }

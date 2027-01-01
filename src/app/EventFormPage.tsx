@@ -222,7 +222,7 @@ export default function EventFormPage() {
   if (isEdit && listQ.isError) {
     return (
       <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
-        <ErrorState onRetry={() => void listQ.refetch()} />
+        <ErrorState error={listQ.error} onRetry={() => void listQ.refetch()} />
       </div>
     );
   }
@@ -252,6 +252,13 @@ export default function EventFormPage() {
         title={isEdit ? "Kelola Event" : "Buat Event Baru"}
         description="Turnamen, workshop, atau clinic dengan kuota peserta & tiket check-in QR."
       />
+      {sitesQ.isError ? (
+        <ErrorState
+          error={sitesQ.error}
+          title="Daftar cabang gagal dimuat"
+          onRetry={() => void sitesQ.refetch()}
+        />
+      ) : null}
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
@@ -433,10 +440,14 @@ export default function EventFormPage() {
           <Card.Body>
             {regsQ.isLoading ? (
               <LoadingState rows={3} />
+            ) : regsQ.isError ? (
+              <ErrorState
+                error={regsQ.error}
+                title="Pendaftaran gagal dimuat"
+                onRetry={() => void regsQ.refetch()}
+              />
             ) : regs.length === 0 ? (
-              <p className="py-4 text-center text-xs text-inkSecondary dark:text-darkSecondary">
-                Belum ada peserta terdaftar.
-              </p>
+              <EmptyState title="Belum ada peserta terdaftar" />
             ) : (
               <ul className="divide-y divide-hairline dark:divide-darkHairline">
                 {regs.map((r) => {
@@ -510,10 +521,19 @@ export default function EventFormPage() {
             <Button
               type="button"
               size="sm"
-              disabled={save.isPending || !title.trim() || !startAt || !endAt}
+              disabled={
+                save.isPending ||
+                sitesQ.isLoading ||
+                sitesQ.isError ||
+                !title.trim() ||
+                !startAt ||
+                !endAt
+              }
+              loading={save.isPending}
+              loadingLabel="Menyimpan event"
               onClick={() => save.mutate()}
             >
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+              Simpan
             </Button>
           ) : null}
         </div>

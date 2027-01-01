@@ -32,6 +32,8 @@ import { Dialog } from "@/shared/Dialog";
 import { GOOGLE_ENABLED, GoogleButton } from "@/shared/GoogleButton";
 import { Field, Input } from "@/shared/Input";
 import { IconEye, IconGoogle } from "@/shared/icons";
+import { StatePanel } from "@/shared/StatePanel";
+import { LoadingState } from "@/shared/States";
 import { TURNSTILE_ENABLED, TurnstileWidget } from "@/shared/TurnstileWidget";
 
 const STEPS = ["Akun", "Perusahaan", "Template", "Aktivasi"];
@@ -753,14 +755,30 @@ export default function RegisterPage() {
                 <span className="auth-description shrink-0">6 gaya visual</span>
               </div>
               {templates.isPending ? (
-                <p role="status">Memuat katalog template…</p>
-              ) : templates.isError || !items.length ? (
-                <div className="auth-card">
-                  <p>Katalog belum tersedia.</p>
-                  <Button type="button" onClick={() => void templates.refetch()}>
-                    Coba lagi
-                  </Button>
-                </div>
+                <LoadingState rows={3} />
+              ) : templates.isError ? (
+                <StatePanel
+                  kind="error"
+                  title="Katalog gagal dimuat"
+                  description="Periksa koneksi lalu coba lagi."
+                  role="alert"
+                  action={
+                    <Button type="button" onClick={() => void templates.refetch()}>
+                      Coba lagi
+                    </Button>
+                  }
+                />
+              ) : !items.length ? (
+                <StatePanel
+                  kind="empty"
+                  title="Template belum tersedia"
+                  description="Saat ini belum ada template yang dapat dipilih. Silakan periksa kembali nanti."
+                  action={
+                    <Button type="button" onClick={() => void templates.refetch()}>
+                      Muat ulang
+                    </Button>
+                  }
+                />
               ) : (
                 <div className="auth-template-grid">
                   {items.map((t) => (
@@ -990,15 +1008,16 @@ export default function RegisterPage() {
                   <Button
                     type="submit"
                     className="auth-primary"
+                    loading={busy}
+                    loadingLabel="Mengaktifkan workspace"
                     disabled={
-                      busy ||
                       !agree ||
                       !validatedPromo ||
                       promoInput.trim().toUpperCase() !== draft.promo ||
                       !!promoFallback
                     }
                   >
-                    {busy ? "Mengaktifkan…" : "Aktifkan Workspace & Mulai Trial"}
+                    Aktifkan Workspace & Mulai Trial
                   </Button>
                   <button type="button" className="auth-back" onClick={() => goTo(3)}>
                     ← Kembali ke Pilih Template

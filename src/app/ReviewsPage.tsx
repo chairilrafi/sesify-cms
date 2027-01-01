@@ -65,6 +65,7 @@ export default function ReviewsPage() {
         <LoadingState rows={4} />
       ) : query.isError ? (
         <ErrorState
+          error={query.error}
           title="Gagal memuat ulasan"
           hint={apiErrorMessage(query.error, "Coba muat ulang.")}
           onRetry={() => void query.refetch()}

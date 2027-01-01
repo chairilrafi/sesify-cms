@@ -22,6 +22,8 @@ import { Card } from "@/shared/Card";
 import { ImageField } from "@/shared/ImageDropzone";
 import { Field, Input, Textarea } from "@/shared/Input";
 import { IconChevronDown, IconEye, IconPlus, IconTrash } from "@/shared/icons";
+import { StateArtwork } from "@/shared/StateArtwork";
+import { EmptyState } from "@/shared/States";
 
 function SectionHeaderActions({
   hint,
@@ -250,9 +252,7 @@ function InstrukturCard({
           />
         </Field>
         {data.items.length === 0 ? (
-          <p className="rounded-[14px] border border-dashed border-hairline dark:border-darkHairline px-3 py-4 text-center text-[12px] text-inkSecondary dark:text-darkSecondary">
-            Belum ada instruktur. Section ini tidak akan tampil sampai diisi.
-          </p>
+          <EmptyState title={"Belum ada instruktur. Section ini tidak akan tampil sampai diisi."} />
         ) : null}
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {data.items.map((item, index) => (
@@ -464,9 +464,9 @@ function KelasCard({
           />
         </Field>
         {data.items.length === 0 ? (
-          <p className="rounded-[14px] border border-dashed border-hairline dark:border-darkHairline px-3 py-4 text-center text-[12px] text-inkSecondary dark:text-darkSecondary">
-            Belum ada jenis kelas. Tambahkan bila studio memiliki beberapa tipe sesi.
-          </p>
+          <EmptyState
+            title={"Belum ada jenis kelas. Tambahkan bila studio memiliki beberapa tipe sesi."}
+          />
         ) : null}
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {data.items.map((item, index) => (
@@ -706,11 +706,7 @@ function TestimoniCard({
             />
           </Field>
         </div>
-        {data.items.length === 0 ? (
-          <p className="rounded-[14px] border border-dashed border-hairline dark:border-darkHairline px-3 py-4 text-center text-[12px] text-inkSecondary dark:text-darkSecondary">
-            Belum ada testimoni.
-          </p>
-        ) : null}
+        {data.items.length === 0 ? <EmptyState title={"Belum ada testimoni."} /> : null}
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {data.items.map((item, index) => (
             <div
@@ -887,6 +883,7 @@ function KebijakanCard({
       <Card.Body className="flex flex-col gap-2.5">
         {items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-[12px] border border-dashed border-hairline dark:border-darkHairline px-4 py-8 text-center">
+            <StateArtwork kind="empty" compact />
             <p className="text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
               Belum ada kebijakan
             </p>
@@ -1128,6 +1125,7 @@ function PanduanPemulaCard({
           </span>
           {data.langkah.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-[12px] border border-dashed border-hairline dark:border-darkHairline px-4 py-8 text-center">
+              <StateArtwork kind="empty" compact />
               <p className="text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
                 Belum ada langkah panduan
               </p>

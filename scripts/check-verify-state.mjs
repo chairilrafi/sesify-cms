@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+const source = await readFile(new URL("../src/features/registration/verifyState.ts", import.meta.url), "utf8");
+const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
+const { classifyVerifyError } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+assert.equal(classifyVerifyError({}), "failure");
+assert.equal(classifyVerifyError({ status: 500 }), "failure");
+assert.equal(classifyVerifyError({ status: 403 }), "access");
+assert.equal(classifyVerifyError({ status: 400 }), "invalid");
+assert.equal(classifyVerifyError({ status: 409 }), "already");
+assert.equal(classifyVerifyError({ status: 409, code: "EMAIL_VERIFICATION_USED" }), "used");
+assert.equal(classifyVerifyError({ status: 409, code: "REGISTRATION_PROMO_UNAVAILABLE" }), "fallback");
+console.log("Verification error state checks passed.");

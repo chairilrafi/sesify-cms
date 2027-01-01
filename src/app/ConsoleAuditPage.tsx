@@ -52,7 +52,7 @@ export default function ConsoleAuditPage() {
       />
 
       <Card>
-        <Card.Header title="Riwayat" meta={`${items.length} entri`} />
+        <Card.Header title="Riwayat" meta={query.data ? `${items.length} entri` : undefined} />
         <Card.Body className="p-0">
           <DataTable
             columns={[
@@ -113,6 +113,7 @@ export default function ConsoleAuditPage() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             search={{
               value: q,

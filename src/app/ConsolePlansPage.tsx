@@ -143,6 +143,7 @@ export default function ConsolePlansPage() {
         <LoadingState rows={4} />
       ) : query.isError ? (
         <ErrorState
+          error={query.error}
           title="Gagal memuat paket"
           hint={apiErrorMessage(query.error, "Coba muat ulang halaman.")}
           onRetry={() => void query.refetch()}
@@ -251,10 +252,12 @@ export default function ConsolePlansPage() {
             </Button>
             <Button
               type="button"
-              disabled={save.isPending || !form.name.trim() || (!editing && !form.code.trim())}
+              loading={save.isPending}
+              loadingLabel="Menyimpan paket"
+              disabled={!form.name.trim() || (!editing && !form.code.trim())}
               onClick={() => save.mutate()}
             >
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+              Simpan
             </Button>
           </div>
         }

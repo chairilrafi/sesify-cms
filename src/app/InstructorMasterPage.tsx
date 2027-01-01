@@ -161,11 +161,19 @@ export default function InstructorMasterPage() {
           </Button>
         }
       />
+      {sitesQ.isError ? (
+        <ErrorState
+          error={sitesQ.error}
+          title="Daftar cabang gagal dimuat"
+          onRetry={() => void sitesQ.refetch()}
+        />
+      ) : null}
 
       {query.isLoading ? (
         <LoadingState rows={4} />
       ) : query.isError ? (
         <ErrorState
+          error={query.error}
           title="Gagal memuat instruktur"
           hint={apiErrorMessage(query.error, "Coba muat ulang halaman.")}
           onRetry={() => void query.refetch()}
@@ -271,8 +279,10 @@ export default function InstructorMasterPage() {
                 type="button"
                 disabled={save.isPending || !form.name.trim()}
                 onClick={() => save.mutate()}
+                loading={save.isPending}
+                loadingLabel="Menyimpan"
               >
-                {save.isPending ? "Menyimpan…" : "Simpan"}
+                {"Simpan"}
               </Button>
             </div>
           </div>

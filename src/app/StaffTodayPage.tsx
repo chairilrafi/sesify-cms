@@ -7,6 +7,7 @@ import { DataTable } from "@/shared/DataTable";
 import { IconCalendar } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { StatCard } from "@/shared/StatCard";
+import { StatSkeleton } from "@/shared/States";
 
 interface Booking {
   id: string;
@@ -51,13 +52,26 @@ export default function StaffTodayPage() {
       <PageHeader title="Jadwal hari ini" description="Cabang dikunci dari sesi Anda." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total booking" value={items.length} />
-        <StatCard label="Belum check-in" value={upcoming} />
-        <StatCard label="Sudah check-in" value={arrived} />
+        {query.isLoading ? (
+          <>
+            <StatSkeleton />
+            <StatSkeleton />
+            <StatSkeleton />
+          </>
+        ) : query.isError ? null : (
+          <>
+            <StatCard label="Total booking" value={items.length} />
+            <StatCard label="Belum check-in" value={upcoming} />
+            <StatCard label="Sudah check-in" value={arrived} />
+          </>
+        )}
       </div>
 
       <Card>
-        <Card.Header title="Daftar jadwal" meta={`${items.length} booking`} />
+        <Card.Header
+          title="Daftar jadwal"
+          meta={query.isLoading || query.isError ? undefined : `${items.length} booking`}
+        />
         <Card.Body className="p-0">
           <DataTable
             columns={[
@@ -83,6 +97,7 @@ export default function StaffTodayPage() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             empty={{
               icon: <IconCalendar size={16} />,

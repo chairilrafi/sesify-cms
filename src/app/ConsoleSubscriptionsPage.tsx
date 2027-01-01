@@ -116,6 +116,7 @@ export default function ConsoleSubscriptionsPage() {
         <LoadingState rows={4} />
       ) : query.isError ? (
         <ErrorState
+          error={query.error}
           title="Gagal memuat order langganan"
           hint={apiErrorMessage(query.error, "Coba muat ulang halaman.")}
           onRetry={() => void query.refetch()}
@@ -123,7 +124,18 @@ export default function ConsoleSubscriptionsPage() {
       ) : items.length === 0 ? (
         <EmptyState
           title="Tidak ada order"
-          hint="Belum ada order langganan pada filter status ini."
+          hint={
+            statusFilter === "all"
+              ? "Belum ada order langganan."
+              : "Tidak ada order pada filter status ini."
+          }
+          action={
+            statusFilter !== "all" ? (
+              <Button variant="secondary" onClick={() => setStatusFilter("all")}>
+                Lihat semua order
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
         <Card className="overflow-hidden p-0">
@@ -196,6 +208,8 @@ export default function ConsoleSubscriptionsPage() {
                           <Button
                             type="button"
                             size="sm"
+                            loading={approve.isPending && approve.variables === order.id}
+                            loadingLabel="Menyetujui order"
                             disabled={approve.isPending}
                             onClick={() => approve.mutate(order.id)}
                           >
@@ -238,10 +252,11 @@ export default function ConsoleSubscriptionsPage() {
             <Button
               type="button"
               variant="danger"
-              disabled={reject.isPending}
+              loading={reject.isPending}
+              loadingLabel="Menolak order"
               onClick={() => rejecting && reject.mutate({ id: rejecting.id, reason: note })}
             >
-              {reject.isPending ? "Menolak…" : "Tolak Order"}
+              Tolak Order
             </Button>
           </div>
         }

@@ -44,6 +44,7 @@ export interface DataTableProps<T extends object> {
   getRowId?: (row: T) => string;
   isLoading?: boolean;
   error?: boolean;
+  errorDetail?: unknown;
   onRetry?: () => void;
   search?: {
     value: string;
@@ -91,6 +92,7 @@ export function DataTable<T extends object>({
   getRowId,
   isLoading,
   error,
+  errorDetail,
   onRetry,
   search,
   filters,
@@ -180,15 +182,23 @@ export function DataTable<T extends object>({
       ) : null}
 
       {error ? (
-        <ErrorState onRetry={onRetry} />
+        <ErrorState error={errorDetail} onRetry={onRetry} />
       ) : isLoading ? (
         <LoadingState rows={5} />
       ) : rows.length === 0 ? (
         <EmptyState
-          icon={empty?.icon}
-          title={empty?.title ?? "Belum ada data"}
-          hint={empty?.hint}
-          action={empty?.action}
+          icon={onReset ? undefined : empty?.icon}
+          title={onReset ? "Tidak ada hasil" : (empty?.title ?? "Belum ada data")}
+          hint={onReset ? "Coba ubah pencarian atau reset filter." : empty?.hint}
+          action={
+            onReset ? (
+              <Button variant="secondary" onClick={onReset}>
+                Reset filter
+              </Button>
+            ) : (
+              empty?.action
+            )
+          }
         />
       ) : showGrid && grid ? (
         <div

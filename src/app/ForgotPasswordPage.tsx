@@ -189,8 +189,13 @@ export default function ForgotPasswordPage() {
                 />
               </Field>
               <TurnstileWidget onToken={setTurnstile} resetKey={resetKey} />
-              <Button type="submit" className="auth-primary" disabled={busy}>
-                {busy ? "Mengirim…" : "Kirim kode verifikasi →"}
+              <Button
+                type="submit"
+                className="auth-primary"
+                loading={busy}
+                loadingLabel="Mengirim kode verifikasi"
+              >
+                Kirim kode verifikasi →
               </Button>
             </form>
           </>
@@ -264,7 +269,12 @@ export default function ForgotPasswordPage() {
                   label="Konfirmasi Kata Sandi Baru"
                   meter={false}
                 />
-                <Button type="submit" className="auth-primary" disabled={busy}>
+                <Button
+                  type="submit"
+                  className="auth-primary"
+                  loading={busy}
+                  loadingLabel="Menyimpan kata sandi"
+                >
                   Simpan kata sandi baru
                 </Button>
               </form>

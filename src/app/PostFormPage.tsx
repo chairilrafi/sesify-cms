@@ -137,7 +137,7 @@ function PostFormView({ scope }: { scope: "tenant" | "console" }) {
   if (isEdit && listQ.isError) {
     return (
       <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
-        <ErrorState onRetry={() => void listQ.refetch()} />
+        <ErrorState error={listQ.error} onRetry={() => void listQ.refetch()} />
       </div>
     );
   }
@@ -298,8 +298,10 @@ function PostFormView({ scope }: { scope: "tenant" | "console" }) {
             size="sm"
             disabled={save.isPending || !title.trim()}
             onClick={() => save.mutate()}
+            loading={save.isPending}
+            loadingLabel="Menyimpan"
           >
-            {save.isPending ? "Menyimpan…" : "Simpan"}
+            {"Simpan"}
           </Button>
         </div>
       </div>

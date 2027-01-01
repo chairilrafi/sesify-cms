@@ -262,6 +262,7 @@ export default function BookingFormPage() {
     return (
       <div className="animate-page mx-auto flex w-full max-w-[1000px] flex-col gap-6">
         <ErrorState
+          error={bookingQ.error}
           title="Booking tidak ditemukan"
           hint="Data mungkin sudah dihapus atau tautan tidak valid."
           onRetry={() => void bookingQ.refetch()}
@@ -318,7 +319,7 @@ export default function BookingFormPage() {
               {resourcesQ.isLoading ? (
                 <LoadingState rows={2} />
               ) : resourcesQ.isError ? (
-                <ErrorState onRetry={() => void resourcesQ.refetch()} />
+                <ErrorState error={resourcesQ.error} onRetry={() => void resourcesQ.refetch()} />
               ) : resources.length === 0 ? (
                 <EmptyState
                   title="Belum ada resource"
@@ -393,7 +394,7 @@ export default function BookingFormPage() {
                     ariaLabel="Pilih tanggal booking"
                   />
                   {slotsQ.isError ? (
-                    <ErrorState onRetry={() => void slotsQ.refetch()} />
+                    <ErrorState error={slotsQ.error} onRetry={() => void slotsQ.refetch()} />
                   ) : slotsQ.isLoading ? (
                     <LoadingState rows={2} />
                   ) : !date ? (
@@ -551,8 +552,13 @@ export default function BookingFormPage() {
             >
               Batal
             </Button>
-            <Button onClick={submit} disabled={save.isPending || !valid || cancelled}>
-              {save.isPending ? "Menyimpan…" : isEdit ? "Simpan perubahan" : "Simpan booking"}
+            <Button
+              onClick={submit}
+              disabled={save.isPending || !valid || cancelled}
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
+            >
+              {isEdit ? "Simpan perubahan" : "Simpan booking"}
             </Button>
           </div>
         </div>

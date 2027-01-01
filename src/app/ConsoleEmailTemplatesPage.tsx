@@ -124,12 +124,15 @@ export default function ConsoleEmailTemplatesPage() {
       ) : null}
 
       {listQ.isError ? (
-        <ErrorState onRetry={() => void listQ.refetch()} />
+        <ErrorState error={listQ.error} onRetry={() => void listQ.refetch()} />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Sidebar list 10 template */}
           <Card className="lg:col-span-4">
-            <Card.Header title="Daftar Template" meta={`${items.length} state SSOT`} />
+            <Card.Header
+              title="Daftar Template"
+              meta={listQ.data ? `${items.length} template` : undefined}
+            />
             <Card.Body className="space-y-4 p-3">
               {listQ.isLoading ? (
                 <LoadingState rows={6} />
@@ -232,11 +235,13 @@ export default function ConsoleEmailTemplatesPage() {
                     />
                     <Button
                       size="sm"
-                      disabled={testSend.isPending || !testTo.trim() || !mailerEnabled}
+                      loading={testSend.isPending}
+                      loadingLabel="Mengirim email tes"
+                      disabled={!testTo.trim() || !mailerEnabled}
                       leadingIcon={<IconArrowUpRight size={14} />}
                       onClick={() => testSend.mutate()}
                     >
-                      {testSend.isPending ? "Mengirim…" : "Kirim Tes"}
+                      Kirim Tes
                     </Button>
                   </div>
 
@@ -253,7 +258,7 @@ export default function ConsoleEmailTemplatesPage() {
                   </div>
                 </>
               ) : previewQ.isError ? (
-                <ErrorState onRetry={() => void previewQ.refetch()} />
+                <ErrorState error={previewQ.error} onRetry={() => void previewQ.refetch()} />
               ) : (
                 <LoadingState rows={6} />
               )}

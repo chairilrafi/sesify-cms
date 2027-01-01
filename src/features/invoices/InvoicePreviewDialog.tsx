@@ -2,7 +2,7 @@ import * as React from "react";
 import { Button } from "@/shared/Button";
 import { Dialog } from "@/shared/Dialog";
 import { IconExternal, IconPrinter } from "@/shared/icons";
-import { LoadingState } from "@/shared/States";
+import { ErrorState, LoadingState } from "@/shared/States";
 
 export function InvoicePreviewDialog({
   open,
@@ -67,7 +67,10 @@ export function InvoicePreviewDialog({
       {loading ? (
         <LoadingState rows={6} />
       ) : error ? (
-        <p className="py-8 text-center text-[13px] text-[var(--status-danger-fg)]">{error}</p>
+        <ErrorState
+          title="Pratinjau invoice gagal dimuat"
+          hint="Tutup dan coba buka kembali invoice."
+        />
       ) : html ? (
         <div className="overflow-hidden rounded-[14px] border border-hairline dark:border-darkHairline bg-white">
           <iframe

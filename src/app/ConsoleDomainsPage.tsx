@@ -6,6 +6,7 @@ import { Card } from "@/shared/Card";
 import { DataTable } from "@/shared/DataTable";
 import { IconCheck, IconGlobe } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
+import { ErrorState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 interface Domain {
@@ -65,8 +66,19 @@ export default function ConsoleDomainsPage() {
         description="Custom domain lintas tenant. Verifikasi setelah DNS mengarah ke cname.chairil.net."
       />
 
+      {tenantsQ.isError && !tenantsQ.data ? (
+        <ErrorState
+          error={tenantsQ.error}
+          title="Nama tenant gagal dimuat"
+          hint="Domain tetap ditampilkan dengan ID tenant."
+          onRetry={() => void tenantsQ.refetch()}
+        />
+      ) : null}
       <Card>
-        <Card.Header title="Domain terdaftar" meta={`${items.length} domain`} />
+        <Card.Header
+          title="Domain terdaftar"
+          meta={query.data ? `${items.length} domain` : undefined}
+        />
         <Card.Body className="p-0">
           <DataTable
             columns={[
@@ -99,6 +111,7 @@ export default function ConsoleDomainsPage() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             actions={(d) => [
               {

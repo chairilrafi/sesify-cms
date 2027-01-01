@@ -2,6 +2,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Navigate,
   Outlet,
   type RouteComponent,
@@ -69,6 +70,7 @@ import { AuthLayout } from "@/layout/AuthLayout";
 import { getAccessToken } from "@/lib/api";
 import { homeForRole, type Role, useAuth } from "@/lib/auth";
 import { getAuthSnapshot } from "@/lib/auth-snapshot";
+import { RouteErrorState, RouteNotFoundState } from "@/shared/RouteState";
 
 /** Guard dasar: wajib memiliki token. */
 function requireAuth() {
@@ -172,6 +174,15 @@ const protectedRoute = createRoute({
   beforeLoad: () => requireAuth(),
   component: AppLayout,
 });
+const devStateRoutes = import.meta.env.DEV
+  ? [
+      createRoute({
+        getParentRoute: () => protectedRoute,
+        path: "/dev/states",
+        component: lazyRouteComponent(() => import("@/app/DevStatePreview")),
+      }),
+    ]
+  : [];
 const accountSecurityRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/account/security",
@@ -320,6 +331,7 @@ const routeTree = rootRoute.addChildren([
   verifyEmailRoute,
   billingPortalRoute,
   protectedRoute.addChildren([
+    ...devStateRoutes,
     indexRoute,
     accountSecurityRoute,
     pricingRulesRoute,
@@ -386,7 +398,11 @@ const routeTree = rootRoute.addChildren([
   ]),
 ]);
 
-export const router = createRouter({ routeTree });
+export const router = createRouter({
+  routeTree,
+  defaultErrorComponent: RouteErrorState,
+  defaultNotFoundComponent: RouteNotFoundState,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

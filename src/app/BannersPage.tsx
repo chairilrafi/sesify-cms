@@ -151,6 +151,7 @@ function BannersView({ scope }: { scope: "tenant" | "console" }) {
         <LoadingState rows={3} />
       ) : query.isError ? (
         <ErrorState
+          error={query.error}
           title="Gagal memuat banner"
           hint={apiErrorMessage(query.error, "Coba muat ulang.")}
           onRetry={() => void query.refetch()}
@@ -228,8 +229,10 @@ function BannersView({ scope }: { scope: "tenant" | "console" }) {
                 type="button"
                 disabled={save.isPending || !form.title.trim()}
                 onClick={() => save.mutate()}
+                loading={save.isPending}
+                loadingLabel="Menyimpan"
               >
-                {save.isPending ? "Menyimpan…" : "Simpan"}
+                {"Simpan"}
               </Button>
             </div>
           </div>

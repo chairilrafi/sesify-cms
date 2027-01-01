@@ -96,7 +96,10 @@ export default function DomainsPage() {
       />
 
       <Card>
-        <Card.Header title="Domain terdaftar" meta={`${items.length} domain`} />
+        <Card.Header
+          title="Domain terdaftar"
+          meta={query.isLoading || query.isError ? undefined : `${items.length} domain`}
+        />
         <Card.Body className="p-0">
           <DataTable<Domain>
             columns={[
@@ -124,6 +127,7 @@ export default function DomainsPage() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             actions={(d) => [
               {
@@ -163,8 +167,10 @@ export default function DomainsPage() {
             <Button
               onClick={() => add.mutate()}
               disabled={add.isPending || domain.trim().length === 0}
+              loading={add.isPending}
+              loadingLabel="Menyimpan"
             >
-              {add.isPending ? "Menyimpan…" : "Tambah"}
+              {"Tambah"}
             </Button>
           </>
         }

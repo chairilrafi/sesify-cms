@@ -24,7 +24,7 @@ import {
 import { PageHeader } from "@/shared/PageHeader";
 import { SegmentedControl } from "@/shared/SegmentedControl";
 import { SidePanel } from "@/shared/SidePanel";
-import { ErrorState, LoadingState } from "@/shared/States";
+import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 interface Slot {
@@ -591,7 +591,34 @@ export default function CalendarPage() {
         description="Pantau okupansi tiap resource lintas cabang dan kelola slot langsung per jam."
       />
 
-      {query.isError ? <ErrorState onRetry={() => void query.refetch()} /> : null}
+      {query.isError && query.data ? (
+        <ErrorState
+          error={query.error}
+          title="Sebagian jadwal gagal diperbarui"
+          onRetry={() => void query.refetch()}
+        />
+      ) : null}
+      {sitesQ.isError ? (
+        <ErrorState
+          error={sitesQ.error}
+          title="Daftar cabang gagal dimuat"
+          onRetry={() => void sitesQ.refetch()}
+        />
+      ) : null}
+      {resourcesQ.isError ? (
+        <ErrorState
+          error={resourcesQ.error}
+          title="Daftar resource gagal dimuat"
+          onRetry={() => void resourcesQ.refetch()}
+        />
+      ) : null}
+      {instructorsQ.isError ? (
+        <ErrorState
+          error={instructorsQ.error}
+          title="Daftar instruktur gagal dimuat"
+          onRetry={() => void instructorsQ.refetch()}
+        />
+      ) : null}
 
       <Card>
         {/* Header card terpadu: filter SSOT di kiri, ringkasan & navigasi di kanan */}
@@ -634,10 +661,14 @@ export default function CalendarPage() {
             <span className="hidden items-baseline gap-1.5 text-[12px] text-inkSecondary dark:text-darkSecondary sm:flex">
               <span>Terisi</span>
               <strong className="font-display text-xs font-semibold font-tabular text-inkPrimary dark:text-darkInk">
-                {Math.round(occupancy * 100)}%
+                {query.isLoading || (query.isError && !query.data)
+                  ? "—"
+                  : `${Math.round(occupancy * 100)}%`}
               </strong>
               <span className="font-tabular">
-                ({stats.booked}/{stats.capacity})
+                {query.isLoading || (query.isError && !query.data)
+                  ? ""
+                  : `(${stats.booked}/${stats.capacity})`}
               </span>
             </span>
 
@@ -672,10 +703,30 @@ export default function CalendarPage() {
             <div className="p-4">
               <LoadingState rows={5} />
             </div>
+          ) : query.isError && !query.data ? (
+            <ErrorState
+              error={query.error}
+              title="Kalender gagal dimuat"
+              onRetry={() => void query.refetch()}
+            />
           ) : rows.length === 0 ? (
-            <p className="py-12 text-center text-xs text-inkSecondary dark:text-darkSecondary">
-              Belum ada slot pada rentang atau filter ini.
-            </p>
+            <EmptyState
+              title={hasFilters ? "Tidak ada hasil" : "Belum ada slot"}
+              hint={hasFilters ? "Tidak ada slot untuk filter ini." : "Slot akan muncul di sini."}
+              action={
+                hasFilters ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setSiteFilter("");
+                      setResourceFilter("");
+                    }}
+                  >
+                    Reset filter
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
             <ResourceTimeline
               rows={rows}
@@ -763,9 +814,7 @@ export default function CalendarPage() {
               </div>
             </>
           ) : !canEdit ? (
-            <p className="py-6 text-center text-xs text-inkSecondary dark:text-darkSecondary">
-              Belum ada slot pada tanggal ini.
-            </p>
+            <EmptyState title="Belum ada slot" hint="Tidak ada slot pada tanggal ini." />
           ) : null}
 
           {/* Form generate slot inline */}
@@ -804,9 +853,11 @@ export default function CalendarPage() {
                 block
                 className="mt-3"
                 disabled={generate.isPending}
+                loading={generate.isPending}
+                loadingLabel="Membuat slot"
                 onClick={() => generate.mutate({ resource_id: detail.rowId, date: detail.colId })}
               >
-                {generate.isPending ? "Membuat slot…" : "Buat slot"}
+                Buat slot
               </Button>
             </div>
           ) : null}
@@ -1022,9 +1073,11 @@ export default function CalendarPage() {
             <Button
               size="sm"
               disabled={assignSubstitute.isPending || !subInstructorId}
+              loading={assignSubstitute.isPending}
+              loadingLabel="Menyimpan"
               onClick={() => assignSubstitute.mutate()}
             >
-              {assignSubstitute.isPending ? "Menyimpan…" : "Simpan pengganti"}
+              Simpan pengganti
             </Button>
           </div>
         }

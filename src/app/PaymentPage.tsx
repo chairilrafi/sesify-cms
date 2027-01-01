@@ -32,7 +32,7 @@ import { Field, Input, Select, Textarea } from "@/shared/Input";
 import { IconCard, IconCheck, IconEdit, IconPlus, IconTrash } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
-import { ErrorState, LoadingState } from "@/shared/States";
+import { ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
 import { Tabs } from "@/shared/Tabs";
 import { useToast } from "@/shared/Toast";
 
@@ -120,7 +120,7 @@ function SettingsTab() {
     onError: () => toast({ title: "Gagal menyimpan", tone: "danger" }),
   });
 
-  if (query.isError) return <ErrorState onRetry={() => void query.refetch()} />;
+  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (query.isLoading) return <LoadingState rows={3} />;
 
   const settings = query.data;
@@ -277,8 +277,13 @@ function SettingsTab() {
           </div>
 
           <div className="flex gap-2">
-            <Button onClick={() => save.mutate()} disabled={save.isPending}>
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+            <Button
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
+              onClick={() => save.mutate()}
+              disabled={save.isPending}
+            >
+              Simpan
             </Button>
           </div>
         </Card.Body>
@@ -402,7 +407,14 @@ function TaxInvoiceSettingsCard() {
     },
   });
 
-  if (query.isError) return null;
+  if (query.isError)
+    return (
+      <ErrorState
+        error={query.error}
+        title="Pajak dan invoice gagal dimuat"
+        onRetry={() => void query.refetch()}
+      />
+    );
 
   return (
     <Card>
@@ -562,8 +574,13 @@ function TaxInvoiceSettingsCard() {
 
             {canEdit ? (
               <div className="flex gap-2">
-                <Button onClick={() => save.mutate()} disabled={save.isPending}>
-                  {save.isPending ? "Menyimpan…" : "Simpan Pajak & Invoice"}
+                <Button
+                  loading={save.isPending}
+                  loadingLabel="Menyimpan"
+                  onClick={() => save.mutate()}
+                  disabled={save.isPending}
+                >
+                  Simpan Pajak & Invoice
                 </Button>
               </div>
             ) : (
@@ -691,6 +708,7 @@ function InstructionsTab() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             actions={(i) => [
               {
@@ -725,8 +743,13 @@ function InstructionsTab() {
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={save.isPending}>
               Batal
             </Button>
-            <Button onClick={() => save.mutate()} disabled={save.isPending || !form.label}>
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+            <Button
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
+              onClick={() => save.mutate()}
+              disabled={save.isPending || !form.label}
+            >
+              Simpan
             </Button>
           </>
         }
@@ -832,6 +855,7 @@ function LedgerTab() {
             rows={data?.items ?? []}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             empty={{
               icon: <IconCard size={16} />,
@@ -917,7 +941,17 @@ function PayoutsTab() {
   return (
     <div className="animate-page space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
-        <BalanceCard label="Saldo tersedia" value={net} highlight />
+        {ledger.isLoading ? (
+          <StatSkeleton />
+        ) : ledger.isError ? (
+          <ErrorState
+            error={ledger.error}
+            title="Saldo gagal dimuat"
+            onRetry={() => void ledger.refetch()}
+          />
+        ) : (
+          <BalanceCard label="Saldo tersedia" value={net} highlight />
+        )}
         <Card className="p-5">
           <div className="flex h-full flex-col justify-between">
             <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
@@ -927,28 +961,45 @@ function PayoutsTab() {
               <Button
                 size="sm"
                 onClick={() => setOpen(true)}
-                disabled={!canWithdraw}
-                title={canWithdraw ? undefined : "Saldo minimal Rp10.000"}
+                disabled={ledger.isLoading || ledger.isError || !canWithdraw}
+                title={
+                  ledger.isLoading || ledger.isError || canWithdraw
+                    ? undefined
+                    : "Saldo minimal Rp10.000"
+                }
               >
                 Ajukan penarikan
               </Button>
             </div>
           </div>
         </Card>
-        <Card className="p-5">
-          <div>
-            <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
-              Total payout
-            </span>
-            <p className="mt-1.5 font-display text-xl font-semibold tracking-[-0.03em] font-tabular text-inkPrimary dark:text-darkInk">
-              {items.length}
-            </p>
-          </div>
-        </Card>
+        {payouts.isLoading ? (
+          <StatSkeleton />
+        ) : payouts.isError ? (
+          <ErrorState
+            error={payouts.error}
+            title="Total payout gagal dimuat"
+            onRetry={() => void payouts.refetch()}
+          />
+        ) : (
+          <Card className="p-5">
+            <div>
+              <span className="text-[12px] font-medium text-inkSecondary dark:text-darkSecondary">
+                Total payout
+              </span>
+              <p className="mt-1.5 font-display text-xl font-semibold tracking-[-0.03em] font-tabular text-inkPrimary dark:text-darkInk">
+                {items.length}
+              </p>
+            </div>
+          </Card>
+        )}
       </div>
 
       <Card>
-        <Card.Header title="Riwayat penarikan" meta={`${items.length} permintaan`} />
+        <Card.Header
+          title="Riwayat penarikan"
+          meta={payouts.isLoading || payouts.isError ? undefined : `${items.length} permintaan`}
+        />
         <Card.Body className="p-0">
           <DataTable
             columns={[
@@ -975,6 +1026,7 @@ function PayoutsTab() {
             rows={items}
             isLoading={payouts.isLoading}
             error={payouts.isError}
+            errorDetail={payouts.error}
             onRetry={() => void payouts.refetch()}
             empty={{
               icon: <IconCard size={16} />,
@@ -995,8 +1047,13 @@ function PayoutsTab() {
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={request.isPending}>
               Batal
             </Button>
-            <Button onClick={() => request.mutate()} disabled={request.isPending}>
-              {request.isPending ? "Mengajukan…" : "Ajukan"}
+            <Button
+              loading={request.isPending}
+              loadingLabel="Mengajukan"
+              onClick={() => request.mutate()}
+              disabled={request.isPending || ledger.isLoading || ledger.isError || !canWithdraw}
+            >
+              Ajukan
             </Button>
           </>
         }

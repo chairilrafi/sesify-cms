@@ -160,7 +160,7 @@ export default function SettingsPage() {
       <div className="animate-page space-y-6">
         <PageHeader title="Pengaturan" description="Profil tenant dan jam operasional." />
         <Card>
-          <ErrorState onRetry={() => void query.refetch()} />
+          <ErrorState error={query.error} onRetry={() => void query.refetch()} />
         </Card>
       </div>
     );
@@ -192,8 +192,14 @@ export default function SettingsPage() {
                 Lihat halaman
               </Button>
             ) : null}
-            <Button size="sm" onClick={submit} disabled={save.isPending}>
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+            <Button
+              size="sm"
+              onClick={submit}
+              disabled={save.isPending}
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
+            >
+              {"Simpan"}
             </Button>
           </div>
         }

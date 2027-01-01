@@ -176,7 +176,7 @@ export default function SitesPage() {
             <StatSkeleton key={i} />
           ))}
         </div>
-      ) : (
+      ) : query.isError ? null : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Total cabang" value={items.length} />
           <StatCard
@@ -244,6 +244,7 @@ export default function SitesPage() {
             rows={filtered}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             search={{
               value: q,

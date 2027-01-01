@@ -153,7 +153,7 @@ export default function EventsPage() {
             <StatSkeleton key={i} />
           ))}
         </div>
-      ) : (
+      ) : query.isError ? null : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard label="Total event" value={items.length} />
           <StatCard label="Tayang" value={publishedCount} pillTone="sage" />
@@ -228,6 +228,7 @@ export default function EventsPage() {
             rows={filtered}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             search={{
               value: q,

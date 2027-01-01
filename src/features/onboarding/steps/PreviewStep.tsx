@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiErrorMessage, fetchTenantSlug } from "@/features/content/service";
+import { fetchTenantSlug } from "@/features/content/service";
 import type { OnboardingChecklist, SiteOption } from "@/features/onboarding/service";
 import { publicSiteUrl } from "@/lib/public-site";
 import { Banner } from "@/shared/Banner";
 import { buttonClass } from "@/shared/Button";
 import { IconExternal } from "@/shared/icons";
+import { ErrorState, LoadingState } from "@/shared/States";
 
 const ITEMS: { key: keyof OnboardingChecklist; label: string; href: string }[] = [
   { key: "resource", label: "Resource pertama", href: "/resources" },
@@ -73,12 +74,20 @@ export function PreviewStep({
             Buka halaman publik
             <IconExternal size={13} />
           </a>
+        ) : slugQ.isError ? (
+          <ErrorState
+            error={slugQ.error}
+            title="Link publik gagal dimuat"
+            onRetry={() => void slugQ.refetch()}
+          />
+        ) : slugQ.isLoading ? (
+          <LoadingState rows={1} />
         ) : (
-          <span className="text-xs text-inkSecondary dark:text-darkSecondary">
-            {slugQ.isError
-              ? apiErrorMessage(slugQ.error, "Slug tenant gagal dimuat")
-              : "Memuat URL publik…"}
-          </span>
+          <ErrorState
+            error={slugQ.error}
+            title="Link publik belum tersedia"
+            onRetry={() => void slugQ.refetch()}
+          />
         )}
       </div>
     </div>

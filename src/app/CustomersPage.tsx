@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { api } from "@/lib/api";
 import { formatDateTime, formatIDR } from "@/lib/format";
@@ -10,7 +10,7 @@ import { IconExternal, IconUsers } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
 import { StatCard } from "@/shared/StatCard";
-import { StatSkeleton } from "@/shared/States";
+import { ErrorState, StatSkeleton } from "@/shared/States";
 
 interface CustomerSummary {
   key: string;
@@ -96,7 +96,6 @@ export default function CustomersPage() {
       const meta = (res as unknown as { meta?: { total?: number } }).meta;
       return { items, total: typeof meta?.total === "number" ? meta.total : items.length };
     },
-    placeholderData: keepPreviousData,
   });
 
   const items = listQ.data?.items ?? [];
@@ -123,12 +122,18 @@ export default function CustomersPage() {
         description="Daftar tamu & member aktif, segmen retensi, total belanja, dan follow-up WhatsApp."
       />
 
-      {statsQ.isLoading || !statsQ.data ? (
+      {statsQ.isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <StatSkeleton key={i} />
           ))}
         </div>
+      ) : statsQ.isError || !statsQ.data ? (
+        <ErrorState
+          error={statsQ.error}
+          title="Statistik member gagal dimuat"
+          onRetry={() => void statsQ.refetch()}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Total member" value={statsQ.data.total} />
@@ -147,11 +152,17 @@ export default function CustomersPage() {
                 : "opacity-100 transition-opacity duration-200"
             }
           >
+            {listQ.isFetching && !listQ.isLoading ? (
+              <p role="status" className="text-xs text-inkSecondary dark:text-darkSecondary">
+                Memperbarui member…
+              </p>
+            ) : null}
             <DataTable<CustomerSummary>
               getRowId={(c) => c.key}
               rows={items}
               isLoading={listQ.isLoading}
               error={listQ.isError}
+              errorDetail={listQ.error}
               onRetry={() => void listQ.refetch()}
               search={{
                 value: search,

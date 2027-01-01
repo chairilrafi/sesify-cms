@@ -60,8 +60,10 @@ export function CheckinDialog({
           <Button
             onClick={() => checkin.mutate(code.trim())}
             disabled={checkin.isPending || code.trim().length === 0}
+            loading={checkin.isPending}
+            loadingLabel="Memproses"
           >
-            {checkin.isPending ? "Memproses…" : "Check-in"}
+            {"Check-in"}
           </Button>
         </>
       }

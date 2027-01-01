@@ -164,7 +164,7 @@ export default function ConsoleTemplatesPage() {
       {query.isLoading ? (
         <LoadingState rows={4} />
       ) : query.isError ? (
-        <ErrorState onRetry={() => void query.refetch()} />
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : items.length === 0 ? (
         <EmptyState
           icon={<IconGrid size={16} />}
@@ -294,8 +294,13 @@ export default function ConsoleTemplatesPage() {
             <Button variant="ghost" onClick={() => setEditing(null)} disabled={save.isPending}>
               Batal
             </Button>
-            <Button onClick={() => save.mutate()} disabled={!canSave}>
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+            <Button
+              onClick={() => save.mutate()}
+              loading={save.isPending}
+              loadingLabel="Menyimpan template"
+              disabled={!canSave}
+            >
+              Simpan
             </Button>
           </>
         }

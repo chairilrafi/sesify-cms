@@ -181,8 +181,14 @@ export function ResourceSidePanel({
               <Button variant="secondary" size="sm" onClick={onClose} disabled={save.isPending}>
                 Batal
               </Button>
-              <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending || !valid}>
-                {save.isPending ? "Menyimpan…" : "Simpan"}
+              <Button
+                size="sm"
+                onClick={() => save.mutate()}
+                disabled={save.isPending || !valid}
+                loading={save.isPending}
+                loadingLabel="Menyimpan"
+              >
+                {"Simpan"}
               </Button>
             </div>
           </div>

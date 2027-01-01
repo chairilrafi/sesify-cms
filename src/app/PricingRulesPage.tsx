@@ -37,6 +37,7 @@ import {
 } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { StatCard } from "@/shared/StatCard";
+import { ErrorState, StatSkeleton } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 function defaultSimDate(): string {
@@ -228,6 +229,13 @@ export default function PricingRulesPage() {
   ];
 
   function openCreate() {
+    if (
+      sitesQuery.isLoading ||
+      sitesQuery.isError ||
+      resourcesQuery.isLoading ||
+      resourcesQuery.isError
+    )
+      return;
     setEditing(null);
     setDialogOpen(true);
   }
@@ -244,7 +252,16 @@ export default function PricingRulesPage() {
         description="Atur markup jam sibuk, diskon off-peak, tarif akhir pekan, tanggal spesial, atau harga khusus member."
         actions={
           isOwner ? (
-            <Button leadingIcon={<IconPlus size={14} />} onClick={openCreate}>
+            <Button
+              leadingIcon={<IconPlus size={14} />}
+              onClick={openCreate}
+              disabled={
+                sitesQuery.isLoading ||
+                sitesQuery.isError ||
+                resourcesQuery.isLoading ||
+                resourcesQuery.isError
+              }
+            >
               Tambah aturan
             </Button>
           ) : (
@@ -253,18 +270,42 @@ export default function PricingRulesPage() {
         }
       />
 
-      {/* Summary KPI */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Total Aturan" value={stats.total} />
-        <StatCard
-          label="Aktif"
-          value={stats.active}
-          pill={stats.total > 0 ? `${Math.round((stats.active / stats.total) * 100)}%` : undefined}
-          pillTone="sage"
+      {sitesQuery.isError ? (
+        <ErrorState
+          error={sitesQuery.error}
+          title="Daftar cabang gagal dimuat"
+          onRetry={() => void sitesQuery.refetch()}
         />
-        <StatCard label="Peak / Markup" value={stats.markup} pill="Naik" pillTone="lime" />
-        <StatCard label="Off-Peak / Diskon" value={stats.discount} pill="Hemat" pillTone="info" />
-      </div>
+      ) : null}
+      {resourcesQuery.isError ? (
+        <ErrorState
+          error={resourcesQuery.error}
+          title="Daftar resource gagal dimuat"
+          onRetry={() => void resourcesQuery.refetch()}
+        />
+      ) : null}
+      {/* Summary KPI */}
+      {rulesQuery.isLoading ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <StatSkeleton key={i} />
+          ))}
+        </div>
+      ) : rulesQuery.isError ? null : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard label="Total Aturan" value={stats.total} />
+          <StatCard
+            label="Aktif"
+            value={stats.active}
+            pill={
+              stats.total > 0 ? `${Math.round((stats.active / stats.total) * 100)}%` : undefined
+            }
+            pillTone="sage"
+          />
+          <StatCard label="Peak / Markup" value={stats.markup} pill="Naik" pillTone="lime" />
+          <StatCard label="Off-Peak / Diskon" value={stats.discount} pill="Hemat" pillTone="info" />
+        </div>
+      )}
 
       {/* Simulator Cek Harga */}
       <Card>
@@ -323,7 +364,14 @@ export default function PricingRulesPage() {
 
             <Button
               onClick={() => simulate.mutate()}
-              disabled={!simResourceId || !simDate || !simTime || simulate.isPending}
+              disabled={
+                resourcesQuery.isLoading ||
+                resourcesQuery.isError ||
+                !simResourceId ||
+                !simDate ||
+                !simTime ||
+                simulate.isPending
+              }
               className="h-10"
             >
               {simulate.isPending ? "Mengecek…" : "Cek Harga"}
@@ -401,6 +449,7 @@ export default function PricingRulesPage() {
             getRowId={(r) => r.id}
             isLoading={rulesQuery.isLoading}
             error={rulesQuery.isError}
+            errorDetail={rulesQuery.error}
             onRetry={() => void rulesQuery.refetch()}
             filters={tableFilters}
             onReset={

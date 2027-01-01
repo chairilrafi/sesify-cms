@@ -88,21 +88,41 @@ export default function ConsoleSettingsPage() {
       />
 
       <Card>
-        <Card.Header title="Pilih tenant" meta={`${tenantsQ.data?.length ?? 0} tenant`} />
+        <Card.Header
+          title="Pilih tenant"
+          meta={tenantsQ.data ? `${tenantsQ.data.length} tenant` : undefined}
+        />
         <Card.Body>
-          <Field label="Tenant" required hint="Hanya superadmin yang boleh mengaktifkan direct.">
-            <Select
-              className="w-full sm:w-96"
-              value={tenantId}
-              onChange={setTenantId}
-              placeholder="Pilih tenant…"
-              options={(tenantsQ.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+          {tenantsQ.isLoading ? (
+            <LoadingState rows={1} />
+          ) : tenantsQ.isError && !tenantsQ.data ? (
+            <ErrorState
+              error={tenantsQ.error}
+              title="Daftar tenant gagal dimuat"
+              onRetry={() => void tenantsQ.refetch()}
             />
-          </Field>
+          ) : !tenantsQ.data?.length ? (
+            <EmptyState
+              title="Belum ada tenant"
+              hint="Tenant akan muncul di sini setelah ditambahkan."
+            />
+          ) : (
+            <Field label="Tenant" required hint="Hanya superadmin yang boleh mengaktifkan direct.">
+              <Select
+                className="w-full sm:w-96"
+                value={tenantId}
+                onChange={setTenantId}
+                placeholder="Pilih tenant…"
+                options={(tenantsQ.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+              />
+            </Field>
+          )}
         </Card.Body>
       </Card>
 
-      {tenantId === "" ? (
+      {tenantsQ.isLoading ||
+      (tenantsQ.isError && !tenantsQ.data) ||
+      !tenantsQ.data?.length ? null : tenantId === "" ? (
         <Card>
           <EmptyState
             icon={<IconSettings size={16} />}
@@ -112,7 +132,7 @@ export default function ConsoleSettingsPage() {
         </Card>
       ) : paymentQ.isError ? (
         <Card>
-          <ErrorState onRetry={() => void paymentQ.refetch()} />
+          <ErrorState error={paymentQ.error} onRetry={() => void paymentQ.refetch()} />
         </Card>
       ) : paymentQ.isLoading ? (
         <Card>
@@ -161,8 +181,12 @@ export default function ConsoleSettingsPage() {
               <span>Perubahan disnapshot ke booking baru — booking lama tidak berubah.</span>
             </div>
             <div className="flex justify-end">
-              <Button onClick={() => save.mutate()} disabled={save.isPending}>
-                {save.isPending ? "Menyimpan…" : "Simpan konfigurasi"}
+              <Button
+                onClick={() => save.mutate()}
+                loading={save.isPending}
+                loadingLabel="Menyimpan konfigurasi"
+              >
+                Simpan konfigurasi
               </Button>
             </div>
           </Card.Body>

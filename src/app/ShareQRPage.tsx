@@ -5,7 +5,7 @@ import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { IconCheck, IconCopy, IconLink } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
-import { LoadingState } from "@/shared/States";
+import { ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 export default function ShareQRPage() {
@@ -20,7 +20,7 @@ export default function ShareQRPage() {
     },
   });
 
-  const slug = settingsQ.data?.slug ?? "studio";
+  const slug = settingsQ.data?.slug ?? "";
   const name = settingsQ.data?.name ?? "Venue Anda";
   const customDomain = settingsQ.data?.custom_domain?.trim();
   const bookingUrl = customDomain ? `https://${customDomain}` : `https://${slug}.sesify.id`;
@@ -42,6 +42,19 @@ export default function ShareQRPage() {
       <div className="space-y-6">
         <PageHeader title="Poster QR Booking" description="Cetak QR untuk meja kasir & story IG." />
         <LoadingState rows={3} />
+      </div>
+    );
+  }
+
+  if (settingsQ.isError || (!slug && !customDomain)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Poster QR Booking" />
+        <ErrorState
+          error={settingsQ.error}
+          title="Link booking belum dapat dimuat"
+          onRetry={() => void settingsQ.refetch()}
+        />
       </div>
     );
   }

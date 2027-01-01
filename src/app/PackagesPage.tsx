@@ -36,6 +36,7 @@ import {
 } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
+import { ErrorState } from "@/shared/States";
 import { Tabs } from "@/shared/Tabs";
 import { useToast } from "@/shared/Toast";
 
@@ -92,6 +93,13 @@ export default function PackagesPage() {
         title="Paket & membership"
         description="Jual paket kredit sesi. Kredit otomatis terpakai saat member booking lewat WA."
       />
+      {pendingQuery.isError ? (
+        <ErrorState
+          error={pendingQuery.error}
+          title="Pembelian menunggu gagal dimuat"
+          onRetry={() => void pendingQuery.refetch()}
+        />
+      ) : null}
       <Tabs
         value={tab}
         onChange={setTab}
@@ -185,7 +193,7 @@ function CatalogTab() {
       <Card>
         <Card.Header
           title="Katalog paket"
-          meta={`${items.length} paket`}
+          meta={query.isLoading || query.isError ? undefined : `${items.length} paket`}
           action={
             <Button size="sm" leadingIcon={<IconPlus size={14} />} onClick={openCreate}>
               Tambah paket
@@ -222,6 +230,7 @@ function CatalogTab() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             actions={(p) => [
               {
@@ -256,10 +265,12 @@ function CatalogTab() {
               Batal
             </Button>
             <Button
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
               onClick={() => save.mutate()}
               disabled={save.isPending || !form.name || form.credit_total < 1}
             >
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+              Simpan
             </Button>
           </>
         }
@@ -415,10 +426,17 @@ function MembersTab() {
 
   return (
     <>
+      {packagesQuery.isError ? (
+        <ErrorState
+          error={packagesQuery.error}
+          title="Katalog paket gagal dimuat"
+          onRetry={() => void packagesQuery.refetch()}
+        />
+      ) : null}
       <Card>
         <Card.Header
           title="Member & kredit"
-          meta={`${items.length} paket aktif`}
+          meta={query.isLoading || query.isError ? undefined : `${items.length} paket aktif`}
           action={
             <Button
               size="sm"
@@ -464,6 +482,7 @@ function MembersTab() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             filters={[
               {
@@ -511,10 +530,12 @@ function MembersTab() {
               Batal
             </Button>
             <Button
+              loading={sell.isPending}
+              loadingLabel="Memproses"
               onClick={() => sell.mutate()}
               disabled={sell.isPending || !sellForm.package_id || !sellForm.wa.trim()}
             >
-              {sell.isPending ? "Memproses…" : "Jual"}
+              Jual
             </Button>
           </>
         }
@@ -581,10 +602,12 @@ function MembersTab() {
               Batal
             </Button>
             <Button
+              loading={adjust.isPending}
+              loadingLabel="Memproses"
               onClick={() => adjust.mutate()}
               disabled={adjust.isPending || Number(delta) === 0}
             >
-              {adjust.isPending ? "Memproses…" : "Simpan"}
+              Simpan
             </Button>
           </>
         }
@@ -658,7 +681,10 @@ function PurchasesTab() {
   return (
     <>
       <Card>
-        <Card.Header title="Pembelian paket online" meta={`${items.length} pembelian`} />
+        <Card.Header
+          title="Pembelian paket online"
+          meta={query.isLoading || query.isError ? undefined : `${items.length} pembelian`}
+        />
         <Card.Body className="p-0">
           <DataTable
             columns={[
@@ -731,6 +757,7 @@ function PurchasesTab() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             filters={[
               {
@@ -807,8 +834,13 @@ function PurchasesTab() {
               >
                 Tolak
               </Button>
-              <Button onClick={() => approve.mutate(reviewing.id)} disabled={approve.isPending}>
-                {approve.isPending ? "Memproses…" : "Setujui & terbitkan kredit"}
+              <Button
+                loading={approve.isPending}
+                loadingLabel="Memproses"
+                onClick={() => approve.mutate(reviewing.id)}
+                disabled={approve.isPending}
+              >
+                Setujui & terbitkan kredit
               </Button>
             </>
           ) : (
@@ -881,12 +913,14 @@ function PurchasesTab() {
             </Button>
             <Button
               variant="danger"
+              loading={reject.isPending}
+              loadingLabel="Memproses"
               onClick={() =>
                 rejecting && reject.mutate({ id: rejecting.id, note: rejectNote.trim() })
               }
               disabled={reject.isPending || !rejectNote.trim()}
             >
-              {reject.isPending ? "Memproses…" : "Tolak"}
+              Tolak
             </Button>
           </>
         }

@@ -130,7 +130,7 @@ export function ResourceStep({
           disabled={save.isPending || !siteId || !name.trim()}
           trailingIcon={<span aria-hidden="true">→</span>}
         >
-          {save.isPending ? "Menyimpan…" : "Simpan & lanjut"}
+          Simpan & lanjut
         </Button>
       </div>
     </form>

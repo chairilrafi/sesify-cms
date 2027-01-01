@@ -174,7 +174,7 @@ function PostsView({ scope }: { scope: "tenant" | "console" }) {
             <StatSkeleton key={i} />
           ))}
         </div>
-      ) : (
+      ) : query.isError ? null : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard label="Total artikel" value={items.length} />
           <StatCard
@@ -227,6 +227,7 @@ function PostsView({ scope }: { scope: "tenant" | "console" }) {
             rows={filtered}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             search={{
               value: q,

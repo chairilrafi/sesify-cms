@@ -32,6 +32,7 @@ import { FilterDropdown } from "@/shared/FilterDropdown";
 import { Field, Input, Textarea } from "@/shared/Input";
 import { IconCalendar, IconCheck, IconClose, IconExternal, IconPrinter } from "@/shared/icons";
 import { SidePanel } from "@/shared/SidePanel";
+import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -291,8 +292,13 @@ export function BookingSidePanel({
               </Button>
             ) : null}
             {canCheckin ? (
-              <Button onClick={() => checkin.mutate(b.id)} disabled={checkin.isPending}>
-                {checkin.isPending ? "Memproses…" : "Check-in"}
+              <Button
+                onClick={() => checkin.mutate(b.id)}
+                disabled={checkin.isPending}
+                loading={checkin.isPending}
+                loadingLabel="Memproses"
+              >
+                Check-in
               </Button>
             ) : null}
           </>
@@ -368,7 +374,7 @@ export function BookingSidePanel({
         ) : null}
       </div>
 
-      {kind === "tenant" && (b.payment_mode === "manual" || proof) ? (
+      {kind === "tenant" && (b.payment_mode === "manual" || proof || proofsQ.isError) ? (
         <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
@@ -378,24 +384,31 @@ export function BookingSidePanel({
           </div>
 
           {proofsQ.isLoading ? (
-            <p className="text-[12px] text-inkSecondary dark:text-darkSecondary">
-              Memuat bukti pembayaran…
-            </p>
+            <LoadingState rows={2} />
+          ) : proofsQ.isError ? (
+            <ErrorState
+              error={proofsQ.error}
+              title="Bukti pembayaran gagal dimuat"
+              onRetry={() => void proofsQ.refetch()}
+            />
           ) : !proof ? (
             <div className="space-y-2.5">
-              <p className="text-[12.5px] text-inkSecondary dark:text-darkSecondary">
-                Belum ada bukti bayar diunggah oleh tamu (mis. verifikasi langsung via WhatsApp).
-              </p>
+              <EmptyState
+                title="Belum ada bukti pembayaran"
+                hint="Tamu belum mengunggah bukti pembayaran."
+              />
               {b.status === "pending" ? (
                 <div className="flex items-center gap-2">
                   <Button
                     size="xs"
                     className="flex-1"
                     leadingIcon={<IconCheck size={13} />}
+                    loading={confirmManual.isPending}
+                    loadingLabel="Memproses"
                     disabled={confirmManual.isPending || cancelPending.isPending}
                     onClick={() => confirmManual.mutate(b.id)}
                   >
-                    {confirmManual.isPending ? "Memproses…" : "Konfirmasi Lunas"}
+                    Konfirmasi Lunas
                   </Button>
                   <Button
                     size="xs"
@@ -472,10 +485,12 @@ export function BookingSidePanel({
                     size="xs"
                     className="flex-1"
                     leadingIcon={<IconCheck size={13} />}
+                    loading={approveM.isPending}
+                    loadingLabel="Menyetujui"
                     disabled={approveM.isPending || rejectM.isPending}
                     onClick={() => approveM.mutate(proof.id)}
                   >
-                    {approveM.isPending ? "Menyetujui…" : "Setujui"}
+                    Setujui
                   </Button>
                   <Button
                     size="xs"
@@ -593,8 +608,14 @@ export function BookingSidePanel({
             <Button size="sm" variant="secondary" onClick={() => setSettleOpen(false)}>
               Batal
             </Button>
-            <Button size="sm" disabled={settle.isPending} onClick={() => settle.mutate(b.id)}>
-              {settle.isPending ? "Menyimpan…" : "Konfirmasi Lunas"}
+            <Button
+              size="sm"
+              disabled={settle.isPending}
+              loading={settle.isPending}
+              loadingLabel="Menyimpan"
+              onClick={() => settle.mutate(b.id)}
+            >
+              Konfirmasi Lunas
             </Button>
           </div>
         }
@@ -638,9 +659,11 @@ export function BookingSidePanel({
               size="sm"
               variant="danger"
               disabled={rejectM.isPending || !proof}
+              loading={rejectM.isPending}
+              loadingLabel="Menolak"
               onClick={() => proof && rejectM.mutate({ id: proof.id, note: rejectNote.trim() })}
             >
-              {rejectM.isPending ? "Menolak…" : "Konfirmasi Tolak"}
+              Konfirmasi Tolak
             </Button>
           </div>
         }

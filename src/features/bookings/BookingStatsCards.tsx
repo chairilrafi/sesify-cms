@@ -27,6 +27,7 @@ export function BookingStatsCards({
   if (statsQ.isError) {
     return (
       <ErrorState
+        error={statsQ.error}
         title="Gagal memuat ringkasan booking"
         hint="Data statistik tidak dapat diambil saat ini."
         onRetry={() => void statsQ.refetch()}

@@ -6,6 +6,7 @@ import { Card } from "@/shared/Card";
 import { DataTable } from "@/shared/DataTable";
 import { IconUsers } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
+import { ErrorState } from "@/shared/States";
 
 interface ConsoleUser {
   id: string;
@@ -65,8 +66,16 @@ export default function ConsoleUsersPage() {
         description="Lintas tenant. Filter berdasarkan tenant, role, atau email."
       />
 
+      {tenantsQ.isError && !tenantsQ.data ? (
+        <ErrorState
+          error={tenantsQ.error}
+          title="Daftar tenant gagal dimuat"
+          hint="Filter tenant belum tersedia; daftar user tetap dapat dilihat."
+          onRetry={() => void tenantsQ.refetch()}
+        />
+      ) : null}
       <Card>
-        <Card.Header title="Daftar user" meta={`${items.length} user`} />
+        <Card.Header title="Daftar user" meta={query.data ? `${items.length} user` : undefined} />
         <Card.Body className="p-0">
           <DataTable
             columns={[
@@ -97,6 +106,7 @@ export default function ConsoleUsersPage() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             search={{
               value: q,
@@ -118,14 +128,20 @@ export default function ConsoleUsersPage() {
                   { value: "customer", label: "Customer" },
                 ],
               },
-              {
-                kind: "dropdown",
-                ariaLabel: "Filter tenant",
-                placeholder: "Semua tenant",
-                value: tenantId,
-                onChange: setTenantId,
-                options: (tenantsQ.data ?? []).map((t) => ({ value: t.id, label: t.name })),
-              },
+              ...(tenantsQ.data || tenantId
+                ? [
+                    {
+                      kind: "dropdown" as const,
+                      ariaLabel: "Filter tenant",
+                      placeholder: "Semua tenant",
+                      value: tenantId,
+                      onChange: setTenantId,
+                      options: tenantsQ.data
+                        ? tenantsQ.data.map((t) => ({ value: t.id, label: t.name }))
+                        : [{ value: tenantId, label: `Tenant ${tenantId.slice(0, 8)}` }],
+                    },
+                  ]
+                : []),
             ]}
             empty={{
               icon: <IconUsers size={16} />,

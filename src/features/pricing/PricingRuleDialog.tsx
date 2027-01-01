@@ -207,8 +207,13 @@ export function PricingRuleDialog({
           <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
             Batal
           </Button>
-          <Button onClick={() => save.mutate()} disabled={!canSubmit || save.isPending}>
-            {save.isPending ? "Menyimpan…" : isEdit ? "Simpan perubahan" : "Tambah aturan"}
+          <Button
+            onClick={() => save.mutate()}
+            disabled={!canSubmit || save.isPending}
+            loading={save.isPending}
+            loadingLabel="Menyimpan"
+          >
+            {isEdit ? "Simpan perubahan" : "Tambah aturan"}
           </Button>
         </>
       }

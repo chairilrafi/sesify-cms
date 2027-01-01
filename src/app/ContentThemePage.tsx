@@ -61,7 +61,8 @@ import { parseWeekHours, type WeekHours } from "@/shared/opening-hours";
 import { PageHeader } from "@/shared/PageHeader";
 import { SegmentedControl } from "@/shared/SegmentedControl";
 import { SidePanel } from "@/shared/SidePanel";
-import { ErrorState, LoadingState } from "@/shared/States";
+import { StateArtwork } from "@/shared/StateArtwork";
+import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 type TemplateId =
@@ -554,7 +555,7 @@ export default function ContentThemePage() {
     return (
       <div className="animate-page space-y-6">
         <PageHeader title="Website Booking" />
-        <ErrorState onRetry={() => void query.refetch()} />
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       </div>
     );
   }
@@ -711,8 +712,10 @@ export default function ContentThemePage() {
                     onClick={submitActive}
                     disabled={saveActive.isPending}
                     className="px-5"
+                    loading={saveActive.isPending}
+                    loadingLabel="Menyimpan"
                   >
-                    {saveActive.isPending ? "Menyimpan…" : `Simpan ${NAV_LABEL[active]}`}
+                    {`Simpan ${NAV_LABEL[active]}`}
                   </Button>
                 </div>
               </div>
@@ -861,9 +864,10 @@ function FasilitasCard({
       />
       <Card.Body className="flex flex-col gap-2.5">
         {items.length === 0 ? (
-          <p className="rounded-[14px] border border-dashed border-hairline dark:border-darkHairline px-3 py-4 text-center text-[12px] text-inkSecondary dark:text-darkSecondary">
-            Belum ada fasilitas. Tambahkan mis. parkir, shower, atau wifi.
-          </p>
+          <EmptyState
+            title="Belum ada fasilitas"
+            hint="Tambahkan misalnya parkir, shower, atau wifi."
+          />
         ) : null}
         {items.map((item, index) => {
           const known = ICON_OPTIONS.some((o) => o.value === item.ikon);
@@ -1131,6 +1135,7 @@ function FaqCard({
         <Card.Body className="flex flex-col gap-2">
           {items.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-[12px] border border-dashed border-hairline dark:border-darkHairline px-4 py-8 text-center">
+              <StateArtwork kind="empty" compact />
               <p className="text-[12.5px] font-medium text-inkPrimary dark:text-darkInk">
                 Belum ada FAQ
               </p>

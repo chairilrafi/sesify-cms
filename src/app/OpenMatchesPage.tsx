@@ -217,7 +217,11 @@ export default function OpenMatchesPage() {
           {matchesQ.isLoading ? (
             <LoadingState rows={5} />
           ) : matchesQ.isError ? (
-            <ErrorState hint="Gagal memuat daftar open match." onRetry={() => matchesQ.refetch()} />
+            <ErrorState
+              error={matchesQ.error}
+              hint="Gagal memuat daftar open match."
+              onRetry={() => matchesQ.refetch()}
+            />
           ) : items.length === 0 ? (
             <EmptyState
               title="Belum ada open match"
@@ -323,8 +327,10 @@ export default function OpenMatchesPage() {
                 Number(form.max_players) < Math.max(2, editTarget?.joined_count ?? 0)
               }
               onClick={() => save.mutate()}
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
             >
-              {save.isPending ? "Menyimpan…" : editTarget ? "Simpan perubahan" : "Simpan"}
+              {editTarget ? "Simpan perubahan" : "Simpan"}
             </Button>
           </div>
         }
@@ -332,6 +338,13 @@ export default function OpenMatchesPage() {
         <div className="flex flex-col gap-4">
           {!editTarget ? (
             <Field label="Slot jadwal" required>
+              {slotsQ.isError ? (
+                <ErrorState
+                  error={slotsQ.error}
+                  title="Slot gagal dimuat"
+                  onRetry={() => void slotsQ.refetch()}
+                />
+              ) : null}
               <FilterDropdown
                 fullWidth
                 hideEmptyOption

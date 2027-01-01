@@ -391,6 +391,7 @@ function BookingDetailView({ kind }: { kind: BookingKind }) {
         <Card>
           <Card.Body>
             <ErrorState
+              error={query.error}
               title="Booking tidak ditemukan"
               hint="Data mungkin sudah dihapus atau tautan tidak valid."
               onRetry={() => void query.refetch()}

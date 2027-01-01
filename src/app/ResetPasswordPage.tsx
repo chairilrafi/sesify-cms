@@ -4,6 +4,7 @@ import { PasswordField } from "@/features/registration/AuthFields";
 import { AuthFlow } from "@/layout/AuthLayout";
 import { publicApi } from "@/lib/api";
 import { Button } from "@/shared/Button";
+import { StatePanel } from "@/shared/StatePanel";
 export default function ResetPasswordPage() {
   const search = useSearch({ strict: false }) as { token?: string };
   const [password, setPassword] = React.useState("");
@@ -42,10 +43,13 @@ export default function ResetPasswordPage() {
       <section className="auth-card auth-stack">
         {!token ? (
           <>
-            <h1>Tautan tidak lengkap</h1>
-            <p role="alert" className="auth-error">
-              Token reset tidak ada. Buka ulang tautan dari email Anda.
-            </p>
+            <StatePanel
+              kind="expired"
+              compact
+              role="alert"
+              title="Tautan tidak lengkap"
+              description="Token reset tidak ada. Buka ulang tautan dari email Anda."
+            />
             <Link to="/forgot-password" className="auth-link">
               Minta tautan baru
             </Link>
@@ -87,8 +91,13 @@ export default function ResetPasswordPage() {
                   {error}
                 </p>
               ) : null}
-              <Button type="submit" className="auth-primary" disabled={busy}>
-                {busy ? "Menyimpan…" : "Simpan Kata Sandi Baru"}
+              <Button
+                type="submit"
+                className="auth-primary"
+                loading={busy}
+                loadingLabel="Menyimpan kata sandi"
+              >
+                Simpan Kata Sandi Baru
               </Button>
             </form>
             <Link to="/login" className="auth-back">

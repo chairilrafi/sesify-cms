@@ -19,7 +19,7 @@ import { ListCard } from "@/shared/ListCard";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
 import { StatCard } from "@/shared/StatCard";
-import { StatSkeleton } from "@/shared/States";
+import { ErrorState, StatSkeleton } from "@/shared/States";
 import { Thumbnail } from "@/shared/Thumbnail";
 import { useToast } from "@/shared/Toast";
 import type { ViewMode } from "@/shared/ViewToggle";
@@ -105,6 +105,7 @@ export default function FacilitiesPage() {
   });
 
   const openCreate = () => {
+    if (contentQ.isLoading || contentQ.isError || !contentQ.data) return;
     setEditing(null);
     setDraft(emptyItem());
     setPanelOpen(true);
@@ -117,6 +118,7 @@ export default function FacilitiesPage() {
   };
 
   const handleSave = () => {
+    if (contentQ.isLoading || contentQ.isError || !contentQ.data) return;
     const cleaned = {
       ...draft,
       judul: draft.judul.trim(),
@@ -172,6 +174,13 @@ export default function FacilitiesPage() {
           </Button>
         }
       />
+      {sitesQ.isError ? (
+        <ErrorState
+          error={sitesQ.error}
+          title="Daftar cabang gagal dimuat"
+          onRetry={() => void sitesQ.refetch()}
+        />
+      ) : null}
 
       {/* KPI SSOT SESIFY */}
       {contentQ.isLoading ? (
@@ -180,7 +189,7 @@ export default function FacilitiesPage() {
             <StatSkeleton key={i} />
           ))}
         </div>
-      ) : (
+      ) : contentQ.isError ? null : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Total fasilitas"
@@ -245,6 +254,7 @@ export default function FacilitiesPage() {
             rows={filtered}
             isLoading={contentQ.isLoading}
             error={contentQ.isError}
+            errorDetail={contentQ.error}
             onRetry={() => void contentQ.refetch()}
             search={{
               value: search,
@@ -355,8 +365,10 @@ export default function FacilitiesPage() {
                 size="sm"
                 onClick={handleSave}
                 disabled={persist.isPending || !draft.judul.trim()}
+                loading={persist.isPending}
+                loadingLabel="Menyimpan"
               >
-                {persist.isPending ? "Menyimpan…" : "Simpan"}
+                {"Simpan"}
               </Button>
             </div>
           </div>

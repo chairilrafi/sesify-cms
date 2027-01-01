@@ -5,6 +5,7 @@ import { fetchResources, generateSlots } from "@/features/onboarding/service";
 import { Banner } from "@/shared/Banner";
 import { Button } from "@/shared/Button";
 import { Field, Input, Select } from "@/shared/Input";
+import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 
 function todayKey(): string {
   const d = new Date();
@@ -48,14 +49,24 @@ export function SlotStep({ done, onDone }: { done: boolean; onDone: () => void }
   }
 
   if (resourcesQ.isLoading) {
-    return <p className="text-xs text-inkSecondary dark:text-darkSecondary">Memuat resource…</p>;
+    return <LoadingState rows={2} />;
   }
+
+  if (resourcesQ.isError)
+    return (
+      <ErrorState
+        error={resourcesQ.error}
+        title="Resource gagal dimuat"
+        onRetry={() => void resourcesQ.refetch()}
+      />
+    );
 
   if (resources.length === 0) {
     return (
-      <Banner tone="warn" title="Belum ada resource">
-        Selesaikan langkah 1 dulu supaya slot bisa dibuat.
-      </Banner>
+      <EmptyState
+        title="Belum ada resource"
+        hint="Selesaikan langkah 1 dulu supaya slot bisa dibuat."
+      />
     );
   }
 
@@ -112,7 +123,7 @@ export function SlotStep({ done, onDone }: { done: boolean; onDone: () => void }
           disabled={save.isPending || !resourceId || !date}
           trailingIcon={<span aria-hidden="true">→</span>}
         >
-          {save.isPending ? "Membuat…" : "Buat slot & lanjut"}
+          Buat slot & lanjut
         </Button>
       </div>
     </form>

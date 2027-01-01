@@ -66,8 +66,14 @@ export default function TwoFactorPage() {
         ))}
       {!expired && (
         <>
-          <Button type="submit" className="auth-primary" disabled={busy || !value.trim()}>
-            {busy ? "Memverifikasi…" : "Verifikasi & lanjutkan"}
+          <Button
+            type="submit"
+            className="auth-primary"
+            loading={busy}
+            loadingLabel="Memverifikasi kode"
+            disabled={!value.trim()}
+          >
+            Verifikasi & lanjutkan
           </Button>
           <button
             type="button"

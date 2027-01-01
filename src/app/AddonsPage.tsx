@@ -119,7 +119,10 @@ export default function AddonsPage() {
           }
         />
         <Card>
-          <Card.Header title="Katalog add-on" meta={`${items.length} item`} />
+          <Card.Header
+            title="Katalog add-on"
+            meta={query.isLoading || query.isError ? undefined : `${items.length} item`}
+          />
           <Card.Body className="p-0">
             <DataTable
               columns={[
@@ -155,6 +158,7 @@ export default function AddonsPage() {
               rows={items}
               isLoading={query.isLoading}
               error={query.isError}
+              errorDetail={query.error}
               onRetry={() => void query.refetch()}
               actions={(a) => [
                 {
@@ -195,8 +199,13 @@ export default function AddonsPage() {
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={save.isPending}>
               Batal
             </Button>
-            <Button onClick={() => save.mutate()} disabled={save.isPending || !form.name.trim()}>
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+            <Button
+              onClick={() => save.mutate()}
+              disabled={save.isPending || !form.name.trim()}
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
+            >
+              {"Simpan"}
             </Button>
           </>
         }

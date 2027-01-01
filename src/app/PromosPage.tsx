@@ -207,6 +207,7 @@ function PromosTab() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             actions={(p) => [
               {
@@ -243,8 +244,10 @@ function PromosTab() {
             <Button
               onClick={() => save.mutate()}
               disabled={save.isPending || !form.name || (isVoucher && !form.code)}
+              loading={save.isPending}
+              loadingLabel="Menyimpan"
             >
-              {save.isPending ? "Menyimpan…" : "Simpan"}
+              {"Simpan"}
             </Button>
           </>
         }
@@ -405,6 +408,7 @@ function RedemptionsTab() {
           rows={items}
           isLoading={query.isLoading}
           error={query.isError}
+          errorDetail={query.error}
           onRetry={() => void query.refetch()}
           empty={{
             icon: <IconTag size={16} />,

@@ -16,6 +16,7 @@ import { Field, Input, Select, Textarea } from "@/shared/Input";
 import { IconCheck, IconPlus, IconWallet } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { SidePanel } from "@/shared/SidePanel";
+import { ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
 const STATUS_LABEL: Record<Payout["status"], string> = {
@@ -82,8 +83,19 @@ export default function ConsolePayoutsPage() {
         }
       />
 
+      {tenantsQ.isError && !tenantsQ.data ? (
+        <ErrorState
+          error={tenantsQ.error}
+          title="Nama tenant gagal dimuat"
+          hint="Riwayat tetap ditampilkan dengan ID tenant."
+          onRetry={() => void tenantsQ.refetch()}
+        />
+      ) : null}
       <Card>
-        <Card.Header title="Riwayat payout" meta={`${items.length} payout`} />
+        <Card.Header
+          title="Riwayat payout"
+          meta={query.data ? `${items.length} payout` : undefined}
+        />
         <Card.Body className="p-0">
           <DataTable
             columns={[
@@ -119,6 +131,7 @@ export default function ConsolePayoutsPage() {
             rows={items}
             isLoading={query.isLoading}
             error={query.isError}
+            errorDetail={query.error}
             onRetry={() => void query.refetch()}
             actions={(p) => [
               {
@@ -151,22 +164,37 @@ export default function ConsolePayoutsPage() {
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={create.isPending}>
               Batal
             </Button>
-            <Button onClick={() => create.mutate()} disabled={create.isPending || !form.tenant_id}>
-              {create.isPending ? "Memproses…" : "Buat"}
+            <Button
+              onClick={() => create.mutate()}
+              loading={create.isPending}
+              loadingLabel="Membuat payout"
+              disabled={!form.tenant_id || (tenantsQ.isError && !tenantsQ.data)}
+            >
+              Buat
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-3">
-          <Field label="Tenant" required>
-            <Select
-              className="w-full"
-              value={form.tenant_id}
-              onChange={(v) => setForm({ ...form, tenant_id: v })}
-              placeholder="Pilih tenant…"
-              options={(tenantsQ.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+          {tenantsQ.isLoading ? (
+            <LoadingState rows={1} />
+          ) : tenantsQ.isError && !tenantsQ.data ? (
+            <ErrorState
+              error={tenantsQ.error}
+              title="Daftar tenant gagal dimuat"
+              onRetry={() => void tenantsQ.refetch()}
             />
-          </Field>
+          ) : (
+            <Field label="Tenant" required>
+              <Select
+                className="w-full"
+                value={form.tenant_id}
+                onChange={(v) => setForm({ ...form, tenant_id: v })}
+                placeholder="Pilih tenant…"
+                options={(tenantsQ.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+              />
+            </Field>
+          )}
           <Field label="Catatan">
             <Textarea
               value={form.note}
@@ -188,8 +216,12 @@ export default function ConsolePayoutsPage() {
             <Button variant="ghost" onClick={() => setPaying(null)} disabled={pay.isPending}>
               Batal
             </Button>
-            <Button onClick={() => pay.mutate()} disabled={pay.isPending}>
-              {pay.isPending ? "Memproses…" : "Tandai cair"}
+            <Button
+              onClick={() => pay.mutate()}
+              loading={pay.isPending}
+              loadingLabel="Memproses payout"
+            >
+              Tandai cair
             </Button>
           </>
         }

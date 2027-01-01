@@ -10,6 +10,7 @@ import { BarChart, DonutChart, LineChart } from "@/shared/chart";
 import { PageHeader } from "@/shared/PageHeader";
 import { SegmentedControl } from "@/shared/SegmentedControl";
 import { StatCard } from "@/shared/StatCard";
+import { StatePanel } from "@/shared/StatePanel";
 import { ErrorState, LoadingState, StatSkeleton } from "@/shared/States";
 
 type Range = "7" | "30" | "90";
@@ -64,11 +65,7 @@ function formatCreatedAt(value: string): string {
 }
 
 function EmptyMessage({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="py-8 text-center text-[13px] text-inkSecondary dark:text-darkSecondary">
-      {children}
-    </p>
-  );
+  return <StatePanel kind="empty" compact title={String(children)} />;
 }
 
 export default function ConsoleOverviewPage() {
@@ -106,7 +103,7 @@ export default function ConsoleOverviewPage() {
     label: formatDate(point.date),
     value: point.booking_value,
   }));
-  const statsError = <ErrorState onRetry={() => void statsQ.refetch()} />;
+  const statsError = <ErrorState error={statsQ.error} onRetry={() => void statsQ.refetch()} />;
 
   return (
     <div className="animate-page space-y-6">
@@ -268,7 +265,7 @@ export default function ConsoleOverviewPage() {
         {recentQ.isLoading ? (
           <LoadingState />
         ) : recentQ.isError ? (
-          <ErrorState onRetry={() => void recentQ.refetch()} />
+          <ErrorState error={recentQ.error} onRetry={() => void recentQ.refetch()} />
         ) : !recentQ.data?.items.length ? (
           <EmptyMessage>Belum ada booking.</EmptyMessage>
         ) : (

@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { BookingBadge, STATUS_LABELS } from "@/features/bookings/BookingBadge";
 import { BookingSidePanel } from "@/features/bookings/BookingSidePanel";
@@ -16,6 +16,7 @@ import { useDebounced } from "@/lib/use-debounced";
 import { type DataColumn, DataTable, type RowAction } from "@/shared/DataTable";
 import { type DateRangeValue, rangeToIso } from "@/shared/DateRangePicker";
 import { IconBuilding, IconEdit, IconScan } from "@/shared/icons";
+import { ErrorState } from "@/shared/States";
 
 const STATUS_PILLS: { value: BookingStatus | ""; label: string }[] = [
   { value: "", label: "Semua" },
@@ -71,7 +72,6 @@ export function BookingsTable({
         from: range.from,
         to: range.to,
       }),
-    placeholderData: keepPreviousData,
   });
 
   const changeSite = (next: string) => {
@@ -207,11 +207,31 @@ export function BookingsTable({
           : "opacity-100 transition-opacity duration-200 ease-out"
       }
     >
+      {sitesQ.isError ? (
+        <ErrorState
+          error={sitesQ.error}
+          title="Daftar venue gagal dimuat"
+          onRetry={() => void sitesQ.refetch()}
+        />
+      ) : null}
+      {tenantsQ.isError ? (
+        <ErrorState
+          error={tenantsQ.error}
+          title="Nama tenant gagal dimuat"
+          onRetry={() => void tenantsQ.refetch()}
+        />
+      ) : null}
+      {query.isFetching && !query.isLoading ? (
+        <p role="status" className="text-xs text-inkSecondary dark:text-darkSecondary">
+          Memperbarui booking…
+        </p>
+      ) : null}
       <DataTable<Booking>
         columns={columns}
         rows={items}
         isLoading={query.isLoading}
         error={query.isError}
+        errorDetail={query.error}
         onRetry={() => void query.refetch()}
         getRowId={(row) => row.id}
         search={{
@@ -221,7 +241,7 @@ export function BookingsTable({
           ariaLabel: "Cari booking",
         }}
         filters={[
-          ...(isTenant
+          ...(isTenant && !sitesQ.isError && !sitesQ.isLoading
             ? [
                 {
                   kind: "dropdown" as const,
