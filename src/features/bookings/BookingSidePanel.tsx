@@ -30,7 +30,14 @@ import { Button } from "@/shared/Button";
 import { Dialog } from "@/shared/Dialog";
 import { FilterDropdown } from "@/shared/FilterDropdown";
 import { Field, Input, Textarea } from "@/shared/Input";
-import { IconCalendar, IconCheck, IconClose, IconExternal, IconPrinter } from "@/shared/icons";
+import {
+  IconCalendar,
+  IconCheck,
+  IconClose,
+  IconDownload,
+  IconExternal,
+  IconPrinter,
+} from "@/shared/icons";
 import { SidePanel } from "@/shared/SidePanel";
 import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
@@ -102,7 +109,8 @@ export function BookingSidePanel({
   const [rejectOpen, setRejectOpen] = React.useState(false);
   const [rejectNote, setRejectNote] = React.useState("");
   const [lightboxUrl, setLightboxUrl] = React.useState<string | null>(null);
-  const [imgFailed, setImgFailed] = React.useState(false);
+  const [downloadingProof, setDownloadingProof] = React.useState(false);
+  const [failedProofUrl, setFailedProofUrl] = React.useState<string | null>(null);
   const [invoiceOpen, setInvoiceOpen] = React.useState(false);
   const [invoiceLoading, setInvoiceLoading] = React.useState(false);
   const [invoiceError, setInvoiceError] = React.useState<string | null>(null);
@@ -132,9 +140,9 @@ export function BookingSidePanel({
   };
 
   const proofsQ = useQuery({
-    queryKey: ["payment-proofs", "all"],
-    queryFn: () => fetchProofs("semua"),
-    enabled: open && kind === "tenant",
+    queryKey: ["payment-proofs", "booking", b?.id],
+    queryFn: () => fetchProofs("semua", b?.id),
+    enabled: open && kind === "tenant" && Boolean(b?.id),
     staleTime: 15_000,
   });
 
@@ -149,6 +157,7 @@ export function BookingSidePanel({
         tone: "ok",
       });
       void qc.invalidateQueries({ queryKey: ["payment-proofs"] });
+      void qc.invalidateQueries({ queryKey: ["booking", kind, b?.id] });
       void qc.invalidateQueries({ queryKey: [bookingsKey(kind)] });
       void qc.invalidateQueries({ queryKey: [bookingStatsKey(kind)] });
       onClose();
@@ -159,11 +168,17 @@ export function BookingSidePanel({
   const rejectM = useMutation({
     mutationFn: ({ id, note }: { id: string; note: string }) => rejectProof(id, note),
     onSuccess: () => {
-      toast({ title: "Bukti bayar ditolak", tone: "warn" });
+      toast({
+        title: "Bukti bayar ditolak",
+        description: "Booking dibatalkan dan kuota slot dikembalikan.",
+        tone: "warn",
+      });
       setRejectOpen(false);
       setRejectNote("");
       void qc.invalidateQueries({ queryKey: ["payment-proofs"] });
+      void qc.invalidateQueries({ queryKey: ["booking", kind, b?.id] });
       void qc.invalidateQueries({ queryKey: [bookingsKey(kind)] });
+      void qc.invalidateQueries({ queryKey: [bookingStatsKey(kind)] });
     },
     onError: () => toast({ title: "Gagal menolak bukti bayar", tone: "danger" }),
   });
@@ -240,8 +255,51 @@ export function BookingSidePanel({
     );
   })();
 
-  const proof: PaymentProof | null =
-    kind === "tenant" ? (proofsQ.data?.find((p) => p.booking_id === b.id) ?? null) : null;
+  const proof: PaymentProof | null = kind === "tenant" ? (proofsQ.data?.[0] ?? null) : null;
+  const imgFailed = Boolean(proof?.image_url && failedProofUrl === proof.image_url);
+  const downloadProof = async () => {
+    if (!lightboxUrl || downloadingProof) return;
+    setDownloadingProof(true);
+    try {
+      const response = await fetch(lightboxUrl);
+      if (!response.ok) throw new Error("Gagal mengunduh gambar");
+      const blob = await response.blob();
+      const extension = (
+        {
+          "image/jpeg": "jpg",
+          "image/png": "png",
+          "image/webp": "webp",
+          "image/gif": "gif",
+        } as Record<string, string>
+      )[blob.type.split(";")[0]];
+      if (!extension) throw new Error("Format gambar tidak didukung");
+      const name =
+        (b.customer_name || "pelanggan")
+          .normalize("NFKD")
+          .replace(/[^a-zA-Z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .toLowerCase()
+          .slice(0, 60) || "pelanggan";
+      const date = proof?.created_at?.slice(0, 10) || b.created_at?.slice(0, 10);
+      const filename = ["bukti-pembayaran", name, date].filter(Boolean).join("-");
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `${filename}.${extension}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch {
+      toast({
+        title: "Gagal mengunduh bukti pembayaran",
+        description: "Coba lagi atau buka gambar di tab baru.",
+        tone: "danger",
+      });
+    } finally {
+      setDownloadingProof(false);
+    }
+  };
   const proofStatusBadge =
     proof?.status === "approved" ? (
       <Badge tone="ok">Disetujui</Badge>
@@ -267,7 +325,7 @@ export function BookingSidePanel({
       open={open}
       onClose={onClose}
       title={b.customer_name ?? "Pelanggan"}
-      description={`${b.id.slice(0, 8)} · ${b.site_name ?? b.tenant_name ?? "Booking"}`}
+      description={b.site_name ?? b.tenant_name ?? "Booking"}
       footer={
         canCheckin || canViewInvoice || (kind === "tenant" && b.status !== "cancelled") ? (
           <>
@@ -337,6 +395,9 @@ export function BookingSidePanel({
         </div>
       ) : null}
 
+      <p className="break-all font-mono text-[11px] text-inkSecondary dark:text-darkSecondary">
+        ID booking: {b.id}
+      </p>
       <div className="space-y-2">
         <Row label="Venue">{view.site_name ?? view.tenant_name ?? "—"}</Row>
         <Row label="Resource">{view.resource_name ?? "—"}</Row>
@@ -394,10 +455,18 @@ export function BookingSidePanel({
           ) : !proof ? (
             <div className="space-y-2.5">
               <EmptyState
-                title="Belum ada bukti pembayaran"
-                hint="Tamu belum mengunggah bukti pembayaran."
+                title={
+                  view.status === "paid" || view.status === "checked_in"
+                    ? "Dikonfirmasi tanpa lampiran bukti"
+                    : "Belum ada bukti pembayaran"
+                }
+                hint={
+                  view.status === "paid" || view.status === "checked_in"
+                    ? "Booking lunas melalui konfirmasi manual atau data demo tanpa unggahan bukti."
+                    : "Tamu belum mengunggah bukti pembayaran."
+                }
               />
-              {b.status === "pending" ? (
+              {view.status === "pending" ? (
                 <div className="flex items-center gap-2">
                   <Button
                     size="xs"
@@ -433,7 +502,7 @@ export function BookingSidePanel({
                   <img
                     src={proof.image_url}
                     alt="Bukti pembayaran tamu"
-                    onError={() => setImgFailed(true)}
+                    onError={() => setFailedProofUrl(proof.image_url)}
                     className="h-40 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                   />
                   <span className="absolute bottom-2 right-2 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">
@@ -649,7 +718,7 @@ export function BookingSidePanel({
         open={rejectOpen}
         onClose={() => setRejectOpen(false)}
         title="Tolak bukti pembayaran"
-        description="Berikan alasan agar tamu dapat mengirim ulang bukti yang benar."
+        description="Penolakan akan membatalkan booking dan mengembalikan kuota slot. Tamu perlu membuat booking baru."
         footer={
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={() => setRejectOpen(false)}>
@@ -678,28 +747,38 @@ export function BookingSidePanel({
         </Field>
       </Dialog>
 
-      {lightboxUrl ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Pratinjau bukti pembayaran"
-        >
-          <button
-            type="button"
-            onClick={() => setLightboxUrl(null)}
-            className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
-            aria-label="Tutup pratinjau"
-          >
-            <IconClose size={18} />
-          </button>
-          <img
-            src={lightboxUrl}
-            alt="Pratinjau penuh bukti pembayaran"
-            className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
-          />
-        </div>
-      ) : null}
+      <Dialog
+        open={Boolean(lightboxUrl)}
+        onClose={() => setLightboxUrl(null)}
+        title="Bukti pembayaran"
+        description={b.customer_name || "Pelanggan"}
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setLightboxUrl(null)}>
+              Tutup
+            </Button>
+            <Button
+              leadingIcon={<IconDownload size={14} />}
+              loading={downloadingProof}
+              loadingLabel="Mengunduh bukti"
+              onClick={() => void downloadProof()}
+            >
+              Unduh gambar
+            </Button>
+          </>
+        }
+      >
+        {lightboxUrl ? (
+          <div className="flex max-h-[60dvh] items-center justify-center overflow-auto rounded-[16px] bg-subtle p-2 dark:bg-darkSubtle sm:p-4">
+            <img
+              src={lightboxUrl}
+              alt="Pratinjau penuh bukti pembayaran"
+              className="max-h-[55dvh] max-w-full rounded-[8px] object-contain"
+            />
+          </div>
+        ) : null}
+      </Dialog>
 
       <InvoicePreviewDialog
         open={invoiceOpen}

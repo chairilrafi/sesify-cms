@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { apiErrorMessage } from "@/features/content/service";
 import { OrderDetailSidePanel } from "@/features/subscription/OrderDetailSidePanel";
 import {
+  cancelSubscriptionOrder,
   formatInvoiceNumber,
   getTenantBilling,
   type SubscriptionOrder,
@@ -11,8 +12,12 @@ import {
 import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
+import { ConfirmDialog } from "@/shared/Dialog";
+import { ActionIconButton } from "@/shared/HoverActions";
+import { IconEye } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
+import { useToast } from "@/shared/Toast";
 
 function formatRupiah(amount: number): string {
   return `Rp${new Intl.NumberFormat("id-ID").format(amount)}`;
@@ -51,8 +56,27 @@ function statusBadgeTone(
 
 export default function BillingPage() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { toast } = useToast();
   const [selectedOrder, setSelectedOrder] = React.useState<SubscriptionOrder | null>(null);
+  const [cancelTarget, setCancelTarget] = React.useState<SubscriptionOrder | null>(null);
   const billingQuery = useQuery({ queryKey: ["tenant-billing"], queryFn: getTenantBilling });
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => cancelSubscriptionOrder(id),
+    onSuccess: () => {
+      toast({ title: "Order pending dibatalkan" });
+      setCancelTarget(null);
+      setSelectedOrder(null);
+      void qc.invalidateQueries({ queryKey: ["tenant-billing"] });
+    },
+    onError: (err) => {
+      toast({
+        title: "Gagal membatalkan order",
+        description: apiErrorMessage(err, "Silakan coba lagi."),
+        tone: "danger",
+      });
+    },
+  });
 
   if (billingQuery.isLoading) {
     return (
@@ -85,66 +109,42 @@ export default function BillingPage() {
   const isLocked = billing?.tenant.status === "suspended";
   const endDateIso = active?.ends_at ?? billing?.tenant.trial_ends_at;
   const daysLeft = daysRemaining(endDateIso);
-  const progressPct = isLocked
-    ? 0
-    : endDateIso
-      ? Math.min(100, Math.round((daysLeft / 30) * 100))
-      : 50;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Langganan & Tagihan"
         description="Pantau status paket aktif, selesaikan tagihan pending, dan kelola riwayat invoice bisnis Anda."
-        actions={
-          <Button type="button" onClick={() => void navigate({ to: "/billing/portal" })}>
-            {active ? "Ganti / Perpanjang Paket" : "Pilih Paket"}
-          </Button>
-        }
       />
 
       {/* Surface A — Card 1: Paket Saat Ini */}
-      <Card className="p-6">
-        <div className="flex flex-wrap items-center justify-between gap-6">
-          <div className="space-y-1.5">
+      <Card className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+          <div className="min-w-0 space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
               Paket Saat Ini
             </p>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-2xl font-extrabold capitalize tracking-tight text-fg">
+              <h2 className="text-xl font-extrabold capitalize tracking-tight text-fg">
                 {active?.plan_snapshot.name || billing?.tenant.plan || "Trial"}
               </h2>
-              <Badge tone={isLocked ? "danger" : "ok"}>
-                {isLocked
-                  ? "Terkunci"
-                  : billing?.tenant.status === "active"
-                    ? "Aktif"
-                    : billing?.tenant.status}
-              </Badge>
             </div>
-            <p className="text-xs text-muted">
-              {active?.ends_at
-                ? `Berlaku hingga ${formatDate(active.ends_at)} · Snapshot harga: ${formatRupiah(active.total_amount)}`
-                : billing?.tenant.trial_ends_at
-                  ? `Masa trial berakhir ${formatDate(billing.tenant.trial_ends_at)}`
-                  : "Subdomain gratis aktif — upgrade ke Pro untuk custom domain & fitur lanjutan."}
-            </p>
           </div>
 
-          <div className="w-full max-w-[280px] space-y-2">
-            <div className="flex justify-between text-xs text-muted">
-              <span>Sisa masa aktif</span>
-              <strong className="tabular-nums text-fg">
-                {endDateIso ? `${daysLeft} hari` : "Aktif"}
-              </strong>
+          {endDateIso ? (
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs sm:border-l sm:border-hairline sm:pl-8 dark:sm:border-darkHairline">
+              <span className="text-muted">{active ? "Berlaku hingga" : "Trial berakhir"}</span>
+              <span className="font-semibold text-fg">{formatDate(endDateIso)}</span>
+              {!isLocked ? <span className="text-muted">· {daysLeft} hari tersisa</span> : null}
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-hairline">
-              <div
-                className="h-full rounded-full bg-fg transition-all"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          </div>
+          ) : null}
+          <Button
+            type="button"
+            className="sm:ml-auto"
+            onClick={() => void navigate({ to: "/billing/portal" })}
+          >
+            {active ? "Ganti / Perpanjang Paket" : "Pilih Paket"}
+          </Button>
         </div>
 
         {isLocked && (
@@ -255,24 +255,13 @@ export default function BillingPage() {
                     </td>
                     <td className="px-6 py-3.5">
                       <Badge tone={statusBadgeTone(order.status)}>{order.status}</Badge>
-                      {order.review_note && (
-                        <p className="mt-1 line-clamp-1 max-w-[180px] text-[11px] text-muted">
-                          {order.review_note}
-                        </p>
-                      )}
                     </td>
                     <td className="px-6 py-3.5">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedOrder(order);
-                        }}
-                      >
-                        Detail
-                      </Button>
+                      <ActionIconButton
+                        label="Lihat detail order"
+                        icon={<IconEye size={14} />}
+                        onClick={() => setSelectedOrder(order)}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -285,11 +274,28 @@ export default function BillingPage() {
       <OrderDetailSidePanel
         order={selectedOrder}
         mode="tenant"
+        cancelling={cancelMutation.isPending && cancelMutation.variables === selectedOrder?.id}
         onClose={() => setSelectedOrder(null)}
+        onCancel={(order) => setCancelTarget(order)}
         onGoToPortal={() => {
           setSelectedOrder(null);
           void navigate({ to: "/billing/portal" });
         }}
+      />
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Batalkan order langganan?"
+        description={
+          cancelTarget
+            ? `Order ${formatInvoiceNumber(cancelTarget)} (${formatRupiah(cancelTarget.total_amount)}) akan dibatalkan sehingga Anda dapat memilih paket kembali.`
+            : undefined
+        }
+        confirmLabel="Ya, batalkan order"
+        cancelLabel="Kembali"
+        destructive
+        busy={cancelMutation.isPending}
+        onConfirm={() => cancelTarget && cancelMutation.mutate(cancelTarget.id)}
+        onClose={() => setCancelTarget(null)}
       />
     </div>
   );

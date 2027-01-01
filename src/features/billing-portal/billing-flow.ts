@@ -45,7 +45,8 @@ export type BillingAttemptEvent =
   | { type: "upload_failed" }
   | { type: "uploaded"; order: SubscriptionOrder }
   | { type: "refreshed"; order: SubscriptionOrder }
-  | { type: "reconciled"; order: SubscriptionOrder | null };
+  | { type: "reconciled"; order: SubscriptionOrder | null }
+  | { type: "reset" };
 
 /** Preserve created order on proof failure and require reconciliation after uncertain creation. */
 export function billingAttemptReducer(
@@ -80,5 +81,7 @@ export function billingAttemptReducer(
       return state.phase === "reconcile" && event.order
         ? { order: event.order, phase: "order_created" }
         : state;
+    case "reset":
+      return initialBillingAttempt;
   }
 }

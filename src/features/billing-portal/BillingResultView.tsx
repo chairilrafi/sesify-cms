@@ -7,6 +7,8 @@ export type BillingResultKind =
   | "paid"
   | "scheduled"
   | "failed"
+  | "expired"
+  | "cancelled"
   | "uncertain";
 
 export interface BillingResultRow {
@@ -38,7 +40,7 @@ export function BillingResultView({
   primaryAction?: BillingResultAction;
   secondaryAction?: BillingResultAction;
 }) {
-  const artwork = kind === "pending" ? "payment-pending" : kind === "uncertain" ? "failed" : kind;
+  const artwork = kind === "pending" ? "payment-pending" : kind;
 
   return (
     <main className="flex flex-1 items-center justify-center px-5 pb-28 pt-4">

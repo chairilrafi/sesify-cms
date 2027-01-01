@@ -23,6 +23,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatIDR } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/shared/Badge";
+import { Banner } from "@/shared/Banner";
 import { Button } from "@/shared/Button";
 import { Card } from "@/shared/Card";
 import { DataTable } from "@/shared/DataTable";
@@ -75,6 +76,9 @@ export default function PaymentPage() {
 function SettingsTab() {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { user, isReadOnly } = useAuth();
+  const canEdit = (user?.role === "owner" || user?.role === "superadmin") && !isReadOnly;
+  const isSuperAdmin = user?.role === "superadmin";
   const query = useQuery({ queryKey: ["payment-settings"], queryFn: fetchPaymentSettings });
 
   const [mode, setMode] = React.useState<PaymentMode>("manual");
@@ -101,36 +105,64 @@ function SettingsTab() {
         dp_type: dpType,
         dp_value: Number(dpValue) || 0,
       };
-      return updatePaymentSettings(
-        mode === "manual"
-          ? { payment_mode: mode, ...dpPayload }
-          : {
-              payment_mode: mode,
-              // "" mengosongkan merchant_ref di server; null berarti tidak diubah.
-              merchant_ref: merchantRef.trim(),
-              platform_fee_percent: Number(fee) || 0,
-              ...dpPayload,
-            },
-      );
+      if (mode === "manual") {
+        return updatePaymentSettings({ payment_mode: mode, ...dpPayload });
+      }
+      return updatePaymentSettings({
+        payment_mode: mode,
+        ...(mode === "direct" ? { merchant_ref: merchantRef.trim() } : {}),
+        ...(isSuperAdmin ? { platform_fee_percent: Number(fee) || 0 } : {}),
+        ...dpPayload,
+      });
     },
     onSuccess: () => {
       toast({ title: "Pengaturan disimpan" });
       void qc.invalidateQueries({ queryKey: ["payment-settings"] });
     },
-    onError: () => toast({ title: "Gagal menyimpan", tone: "danger" }),
+    onError: (err: unknown) => {
+      const msg =
+        err && typeof err === "object" && "message" in err && typeof err.message === "string"
+          ? err.message
+          : "Gagal menyimpan";
+      toast({ title: msg, tone: "danger" });
+    },
   });
 
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (query.isLoading) return <LoadingState rows={3} />;
 
   const settings = query.data;
+  const allowedModes: PaymentMode[] = settings?.allowed_modes ?? ["manual"];
+  const canManaged = allowedModes.includes("managed");
+  const canDirect = allowedModes.includes("direct");
+  const gatewayAvailable = settings?.gateway_available !== false;
   const isManual = mode === "manual";
+  const isManaged = mode === "managed";
+  const isDirect = mode === "direct";
+  const radioClass = (active: boolean, disabled: boolean) =>
+    disabled
+      ? "flex cursor-not-allowed flex-col gap-1.5 rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-3 opacity-55"
+      : active
+        ? "flex cursor-pointer flex-col gap-1.5 rounded-[14px] border border-tealAccent bg-[var(--status-info-bg)] px-3.5 py-3 transition-colors ease-soft"
+        : "flex cursor-pointer flex-col gap-1.5 rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-3 transition-colors ease-soft hover:border-tealAccent";
+
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <Card>
         <Card.Header title="Mode pembayaran efektif" />
         <Card.Body className="flex flex-col gap-4">
-          <fieldset className="flex flex-col gap-2.5">
+          {!gatewayAvailable ? (
+            <Banner tone="warn" title="Payment gateway sedang maintenance">
+              {settings?.gateway_maintenance_note ||
+                "Superadmin menonaktifkan pembayaran otomatis sementara. Checkout booking otomatis diarahkan ke transfer manual."}
+            </Banner>
+          ) : null}
+          {!canEdit ? (
+            <Banner tone="info" title="Akses baca saja">
+              Hanya pemilik (Owner) yang dapat mengubah pengaturan mode pembayaran.
+            </Banner>
+          ) : null}
+          <fieldset className="flex flex-col gap-2.5" disabled={!canEdit}>
             <legend className="mb-1 text-[13.5px] font-medium text-inkPrimary dark:text-darkInk">
               Pilih mode pembayaran
               <span className="mt-1 block text-[12px] font-normal text-inkSecondary dark:text-darkSecondary">
@@ -138,18 +170,13 @@ function SettingsTab() {
               </span>
             </legend>
 
-            <label
-              className={
-                isManual
-                  ? "flex cursor-pointer flex-col gap-1.5 rounded-[14px] border border-tealAccent bg-[var(--status-info-bg)] px-3.5 py-3 transition-colors ease-soft"
-                  : "flex cursor-pointer flex-col gap-1.5 rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-3 transition-colors ease-soft hover:border-tealAccent"
-              }
-            >
+            <label className={radioClass(isManual, !canEdit)}>
               <input
                 type="radio"
                 name="payment-mode"
                 value="manual"
                 checked={isManual}
+                disabled={!canEdit}
                 onChange={() => setMode("manual")}
                 className="sr-only"
               />
@@ -158,7 +185,7 @@ function SettingsTab() {
                   Manual — Transfer Langsung ke Rekening / QRIS Tenant
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Badge tone="ok">Aktif / Direkomendasikan</Badge>
+                  <Badge tone="ok">Aktif / 0% Fee</Badge>
                   {isManual ? <IconCheck size={14} className="shrink-0 text-tealAccent" /> : null}
                 </span>
               </span>
@@ -169,56 +196,96 @@ function SettingsTab() {
               </span>
             </label>
 
-            <div
-              aria-disabled="true"
-              className="flex cursor-not-allowed flex-col gap-1.5 rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-3 opacity-55"
-            >
+            <label className={radioClass(isManaged, !canEdit || !canManaged)}>
+              <input
+                type="radio"
+                name="payment-mode"
+                value="managed"
+                checked={isManaged}
+                disabled={!canEdit || !canManaged}
+                onChange={() => setMode("managed")}
+                className="sr-only"
+              />
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
                   Managed — Payment Gateway Platform
                 </span>
-                <Badge tone="neutral">Segera Hadir</Badge>
+                <span className="flex items-center gap-1.5">
+                  {canManaged ? (
+                    <Badge tone={gatewayAvailable ? "info" : "warn"}>
+                      {gatewayAvailable ? "Tersedia" : "Maintenance"}
+                    </Badge>
+                  ) : (
+                    <Badge tone="neutral">Paket Pro</Badge>
+                  )}
+                  {isManaged ? <IconCheck size={14} className="shrink-0 text-tealAccent" /> : null}
+                </span>
               </span>
               <span className="text-[12px] leading-relaxed text-inkSecondary dark:text-darkSecondary">
-                Pembayaran otomatis QRIS &amp; Virtual Account dengan pencairan berkala.
+                Pembayaran otomatis QRIS &amp; Virtual Account via platform dengan pencairan berkala
+                melalui tab Penarikan.
               </span>
-            </div>
+            </label>
 
-            <div
-              aria-disabled="true"
-              className="flex cursor-not-allowed flex-col gap-1.5 rounded-[14px] border border-hairline dark:border-darkHairline bg-subtle dark:bg-darkSubtle px-3.5 py-3 opacity-55"
-            >
+            <label className={radioClass(isDirect, !canEdit || !canDirect)}>
+              <input
+                type="radio"
+                name="payment-mode"
+                value="direct"
+                checked={isDirect}
+                disabled={!canEdit || !canDirect}
+                onChange={() => setMode("direct")}
+                className="sr-only"
+              />
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-inkPrimary dark:text-darkInk">
                   Direct — Payment Gateway Milik Tenant
                 </span>
-                <Badge tone="neutral">Segera Hadir</Badge>
+                <span className="flex items-center gap-1.5">
+                  {canDirect ? (
+                    <Badge tone={gatewayAvailable ? "ok" : "warn"}>
+                      {gatewayAvailable ? "Tersedia" : "Maintenance"}
+                    </Badge>
+                  ) : (
+                    <Badge tone="neutral">Paket Business</Badge>
+                  )}
+                  {isDirect ? <IconCheck size={14} className="shrink-0 text-tealAccent" /> : null}
+                </span>
               </span>
               <span className="text-[12px] leading-relaxed text-inkSecondary dark:text-darkSecondary">
-                Integrasi langsung ke akun payment gateway berbadan hukum PT milik venue.
+                Integrasi langsung ke akun payment gateway berbadan hukum PT/CV milik venue.
               </span>
-            </div>
+            </label>
           </fieldset>
 
-          {!isManual ? (
-            <>
-              <Field label="Merchant ref" hint="ID merchant di payment hub (mode direct).">
-                <Input
-                  value={merchantRef}
-                  onChange={(e) => setMerchantRef(e.target.value)}
-                  placeholder="merchant_xxx"
-                />
-              </Field>
-              <Field label="Platform fee (%)" hint="Dipakai mode managed untuk hitung fee ledger.">
-                <Input
-                  type="number"
-                  value={fee}
-                  onChange={(e) => setFee(e.target.value)}
-                  min={0}
-                  max={100}
-                />
-              </Field>
-            </>
+          {isDirect ? (
+            <Field label="Merchant ref" hint="ID merchant di payment hub (mode direct).">
+              <Input
+                value={merchantRef}
+                disabled={!canEdit}
+                onChange={(e) => setMerchantRef(e.target.value)}
+                placeholder="merchant_xxx"
+              />
+            </Field>
+          ) : null}
+          {isManaged ? (
+            <Field
+              label="Platform fee (%)"
+              hint={
+                isSuperAdmin
+                  ? "Dipakai mode managed untuk hitung fee ledger."
+                  : "Ditetapkan oleh admin platform Sesify (tidak dapat diubah oleh tenant)."
+              }
+            >
+              <Input
+                type="number"
+                value={fee}
+                disabled={!isSuperAdmin}
+                onChange={(e) => setFee(e.target.value)}
+                min={0}
+                max={100}
+              />
+            </Field>
           ) : null}
           <div className="rounded-[14px] border border-hairline dark:border-darkHairline bg-canvas/50 dark:bg-darkCanvas/50 p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-3">
@@ -234,6 +301,7 @@ function SettingsTab() {
                 type="button"
                 size="xs"
                 variant={dpEnabled ? "primary" : "secondary"}
+                disabled={!canEdit}
                 onClick={() => setDpEnabled((v) => !v)}
               >
                 {dpEnabled ? "Aktif" : "Nonaktif"}
@@ -281,7 +349,7 @@ function SettingsTab() {
               loading={save.isPending}
               loadingLabel="Menyimpan"
               onClick={() => save.mutate()}
-              disabled={save.isPending}
+              disabled={!canEdit || save.isPending}
             >
               Simpan
             </Button>

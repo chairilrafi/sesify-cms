@@ -34,6 +34,9 @@ export interface SubscriptionOrder {
   unit_price: number;
   promo_code?: string;
   discount_amount: number;
+  proration_credit_amount?: number;
+  proration_source_id?: string;
+  proration_note?: string;
   total_amount: number;
   status: "pending" | "active" | "rejected" | "expired" | "cancelled";
   proof_url?: string;
@@ -150,6 +153,11 @@ export async function createSubscriptionOrder(payload: {
   return res.data as SubscriptionOrder;
 }
 
+export async function cancelSubscriptionOrder(orderId: string): Promise<SubscriptionOrder> {
+  const res = await api.post(`/api/tenant/v1/billing/orders/${orderId}/cancel`);
+  return res.data as SubscriptionOrder;
+}
+
 export async function uploadSubscriptionProof(
   orderId: string,
   file: File,
@@ -181,8 +189,10 @@ export function formatInvoiceNumber(order: Pick<SubscriptionOrder, "id" | "creat
   return `INV-SUB-${ym}-${shortOrderId(order.id).toUpperCase()}`;
 }
 
-export function invoicePdfFilename(orderId: string): string {
-  return `invoice-sesify-${shortOrderId(orderId).toLowerCase()}.pdf`;
+export function invoicePdfFilename(order: Pick<SubscriptionOrder, "created_at">): string {
+  const d = new Date(order.created_at);
+  if (Number.isNaN(d.getTime())) return "invoice-sesify.pdf";
+  return `invoice-sesify-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}.pdf`;
 }
 
 async function triggerPdfDownload(url: string, filename: string): Promise<void> {
@@ -202,17 +212,21 @@ async function triggerPdfDownload(url: string, filename: string): Promise<void> 
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
-export async function downloadTenantInvoicePdf(orderId: string): Promise<void> {
+export async function downloadTenantInvoicePdf(
+  order: Pick<SubscriptionOrder, "id" | "created_at">,
+): Promise<void> {
   await triggerPdfDownload(
-    `/api/tenant/v1/billing/orders/${orderId}/invoice.pdf`,
-    invoicePdfFilename(orderId),
+    `/api/tenant/v1/billing/orders/${order.id}/invoice.pdf`,
+    invoicePdfFilename(order),
   );
 }
 
-export async function downloadConsoleInvoicePdf(orderId: string): Promise<void> {
+export async function downloadConsoleInvoicePdf(
+  order: Pick<SubscriptionOrder, "id" | "created_at">,
+): Promise<void> {
   await triggerPdfDownload(
-    `/api/console/v1/subscriptions/${orderId}/invoice.pdf`,
-    invoicePdfFilename(orderId),
+    `/api/console/v1/subscriptions/${order.id}/invoice.pdf`,
+    invoicePdfFilename(order),
   );
 }
 

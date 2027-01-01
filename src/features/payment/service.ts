@@ -13,6 +13,10 @@ export interface PaymentSettings {
   dp_enabled?: boolean;
   dp_type?: "percent" | "fixed";
   dp_value?: number;
+  plan_code?: string;
+  allowed_modes?: PaymentMode[];
+  gateway_available?: boolean;
+  gateway_maintenance_note?: string;
 }
 
 export interface PaymentInstructionInput {
@@ -138,9 +142,12 @@ export async function deleteInstruction(id: string): Promise<void> {
   await api.delete(`/api/tenant/v1/payment/instructions/${encodeURIComponent(id)}`);
 }
 
-export async function fetchProofs(status?: string): Promise<PaymentProof[]> {
+export async function fetchProofs(status?: string, bookingId?: string): Promise<PaymentProof[]> {
+  const params: Record<string, string> = {};
+  if (status && status !== "semua") params.status = status;
+  if (bookingId) params.booking_id = bookingId;
   const res = await api.get("/api/tenant/v1/payment/proofs", {
-    params: status && status !== "semua" ? { status } : undefined,
+    params: Object.keys(params).length > 0 ? params : undefined,
   });
   return asItems(res.data as PaymentProof[] | { items?: PaymentProof[] });
 }

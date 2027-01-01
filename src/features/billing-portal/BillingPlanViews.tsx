@@ -1,8 +1,13 @@
-import type { BillingSummary, PublicPlanOption } from "@/features/subscription/service";
+import type {
+  BillingSummary,
+  PublicPlanOption,
+  SubscriptionOrder,
+} from "@/features/subscription/service";
 import { Button } from "@/shared/Button";
 import { IconCheck } from "@/shared/icons";
 import { LogoBadge } from "@/shared/Logo";
 import { EmptyState } from "@/shared/States";
+import { classifyPlanChange, estimateUpgradeProration } from "./proration";
 
 export type BillingCycle = "monthly" | "annual";
 export type BillingMethod = "gateway" | "manual";
@@ -46,17 +51,26 @@ export function BillingPlanViews({
   cycle,
   onCycle,
   onSelect,
+  pendingOrder,
+  onResumePending,
+  onCancelPending,
+  cancellingPending = false,
 }: {
   plans: PublicPlanOption[];
   billing: BillingSummary;
   cycle: BillingCycle;
   onCycle: (cycle: BillingCycle) => void;
   onSelect: (plan: PublicPlanOption) => void;
+  pendingOrder?: SubscriptionOrder | null;
+  onResumePending?: (order: SubscriptionOrder) => void;
+  onCancelPending?: (order: SubscriptionOrder) => void;
+  cancellingPending?: boolean;
 }) {
-  const currentCode = billing.active_subscription?.plan_code ?? billing.tenant.plan ?? "trial";
-  const currentIndex = plans.findIndex((p) => p.code === currentCode);
+  const activeSub = billing.active_subscription;
+  const currentCode = activeSub?.plan_code ?? billing.tenant.plan ?? "trial";
   const current = plans.find((p) => p.code === currentCode);
-  const endsAt = billing.active_subscription?.ends_at ?? billing.tenant.trial_ends_at;
+  const endsAt = activeSub?.ends_at ?? billing.tenant.trial_ends_at;
+  const hasPending = Boolean(pendingOrder);
   const maxAnnualPct = plans.reduce((max, plan) => {
     if (plan.is_custom || plan.price_monthly <= 0) return max;
     return Math.max(max, calcAnnualSavings(plan).percent);
@@ -131,6 +145,41 @@ export function BillingPlanViews({
           ))}
         </div>
       </div>
+      {pendingOrder ? (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-amber-300/80 bg-amber-50/90 px-5 py-4 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
+          <div className="space-y-0.5">
+            <p className="font-bold text-inkPrimary dark:text-darkInk">
+              Ada order {pendingOrder.plan_snapshot?.name || pendingOrder.plan_code} yang menunggu
+              pembayaran ({formatBillingIDR(pendingOrder.total_amount)})
+            </p>
+            <p className="text-xs text-inkSecondary dark:text-darkSecondary">
+              Pilihan paket lain dikunci sementara agar tidak terjadi order ganda. Selesaikan atau
+              batalkan order ini untuk memilih paket lain.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {onResumePending ? (
+              <Button type="button" size="sm" onClick={() => onResumePending(pendingOrder)}>
+                {pendingOrder.payment_method === "manual" && !pendingOrder.proof_url
+                  ? "Unggah Bukti"
+                  : "Lanjutkan Pembayaran"}
+              </Button>
+            ) : null}
+            {onCancelPending ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={cancellingPending}
+                loadingLabel="Membatalkan..."
+                onClick={() => onCancelPending(pendingOrder)}
+              >
+                Batalkan Order
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {plans.length === 0 ? (
         <EmptyState
           title="Belum ada paket tersedia"
@@ -138,24 +187,34 @@ export function BillingPlanViews({
         />
       ) : (
         <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 xl:grid-cols-4">
-          {plans.map((plan, index) => {
+          {plans.map((plan) => {
             const isCurrent = plan.code === currentCode && billing.tenant.status === "active";
             const price = cycle === "annual" ? plan.price_annual : plan.price_monthly;
+            const cycleTotal = cycle === "annual" ? plan.price_annual * 12 : plan.price_monthly;
             const savings = calcAnnualSavings(plan);
             const discount = savings.percent;
+            const changeKind = plan.is_custom ? "new" : classifyPlanChange(activeSub, plan);
+            const prorata =
+              changeKind === "upgrade"
+                ? estimateUpgradeProration(activeSub, cycleTotal)
+                : { credit: 0, note: "" };
+            const isDowngrade = changeKind === "downgrade";
+            const isDisabled = hasPending || isDowngrade;
             const cta = plan.is_custom
               ? plan.cta_label || "Hubungi Tim"
-              : isCurrent
-                ? "Perpanjang Paket"
-                : currentIndex >= 0 && index > currentIndex
-                  ? `Upgrade ke ${plan.name}`
-                  : currentIndex >= 0 && index < currentIndex
-                    ? `Turun ke ${plan.name}`
-                    : `Pilih ${plan.name}`;
+              : hasPending
+                ? "Ada Order Pending"
+                : isCurrent || changeKind === "renewal"
+                  ? "Perpanjang Paket"
+                  : changeKind === "upgrade"
+                    ? `Upgrade ke ${plan.name}`
+                    : isDowngrade
+                      ? "Tersedia Akhir Periode"
+                      : `Pilih ${plan.name}`;
             return (
               <article
                 key={plan.code}
-                className={`flex flex-col justify-between gap-6 rounded-[24px] border p-6 shadow-card ${plan.is_featured ? "border-darkHairline bg-darkCanvas text-white shadow-cardDark" : "border-hairline bg-surface text-inkPrimary dark:border-darkHairline dark:bg-darkCard dark:text-darkInk"}`}
+                className={`flex flex-col justify-between gap-6 rounded-[24px] border p-6 shadow-card transition ${isDisabled && !isCurrent ? "opacity-75" : ""} ${plan.is_featured ? "border-darkHairline bg-darkCanvas text-white shadow-cardDark" : "border-hairline bg-surface text-inkPrimary dark:border-darkHairline dark:bg-darkCard dark:text-darkInk"}`}
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
@@ -194,6 +253,13 @@ export function BillingPlanViews({
                           ? `Hemat ${discount}% (${formatBillingIDR(savings.amount)}/thn)`
                           : "Ditagih per bulan"}
                     </div>
+                    {prorata.credit > 0 ? (
+                      <div
+                        className={`mt-2 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${plan.is_featured ? "bg-limeAccent/20 text-limeAccent" : "bg-[var(--status-ok-bg)] text-[var(--status-ok-fg)]"}`}
+                      >
+                        Potong prorata -{formatBillingIDR(prorata.credit)}
+                      </div>
+                    ) : null}
                   </div>
                   <ul
                     className={`space-y-2.5 border-t pt-4 text-[12px] ${plan.is_featured ? "border-white/15 text-slate-200" : "border-hairline text-inkSecondary dark:border-darkHairline dark:text-darkSecondary"}`}
@@ -210,8 +276,9 @@ export function BillingPlanViews({
                   </ul>
                 </div>
                 <Button
-                  className={`w-full ${plan.is_featured ? "bg-limeAccent text-inkPrimary dark:bg-limeAccent dark:text-inkPrimary" : ""}`}
+                  className="w-full"
                   variant={plan.is_featured ? "accent" : "secondary"}
+                  disabled={isDisabled}
                   onClick={() => onSelect(plan)}
                 >
                   {cta}

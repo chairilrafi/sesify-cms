@@ -6,7 +6,6 @@ import {
   formatInvoiceNumber,
   type SubscriptionOrder,
 } from "@/features/subscription/service";
-import { Badge } from "@/shared/Badge";
 import { Button } from "@/shared/Button";
 import { SidePanel } from "@/shared/SidePanel";
 import { useToast } from "@/shared/Toast";
@@ -35,32 +34,16 @@ function formatDate(iso?: string): string {
   });
 }
 
-function statusMeta(status: SubscriptionOrder["status"]): {
-  label: string;
-  tone: "ok" | "warn" | "danger" | "neutral";
-} {
-  switch (status) {
-    case "active":
-      return { label: "Aktif · Lunas", tone: "ok" };
-    case "pending":
-      return { label: "Menunggu", tone: "warn" };
-    case "rejected":
-      return { label: "Ditolak", tone: "danger" };
-    case "expired":
-      return { label: "Kedaluwarsa", tone: "danger" };
-    default:
-      return { label: status, tone: "neutral" };
-  }
-}
-
 export interface OrderDetailSidePanelProps {
   order: SubscriptionOrder | null;
   mode: "tenant" | "console";
   onClose: () => void;
   onApprove?: (order: SubscriptionOrder) => void;
   onReject?: (order: SubscriptionOrder) => void;
+  onCancel?: (order: SubscriptionOrder) => void;
   onGoToPortal?: () => void;
   approving?: boolean;
+  cancelling?: boolean;
 }
 
 export function OrderDetailSidePanel({
@@ -69,8 +52,10 @@ export function OrderDetailSidePanel({
   onClose,
   onApprove,
   onReject,
+  onCancel,
   onGoToPortal,
   approving = false,
+  cancelling = false,
 }: OrderDetailSidePanelProps) {
   const { toast } = useToast();
   const [downloading, setDownloading] = React.useState(false);
@@ -78,7 +63,6 @@ export function OrderDetailSidePanel({
   const proofFailed = Boolean(order && failedProofId === order.id);
 
   const canDownloadInvoice = order?.status === "active" || order?.status === "expired";
-  const status = order ? statusMeta(order.status) : null;
   const invNo = order ? formatInvoiceNumber(order) : "";
 
   const handleDownloadPdf = async () => {
@@ -86,9 +70,9 @@ export function OrderDetailSidePanel({
     setDownloading(true);
     try {
       if (mode === "console") {
-        await downloadConsoleInvoicePdf(order.id);
+        await downloadConsoleInvoicePdf(order);
       } else {
-        await downloadTenantInvoicePdf(order.id);
+        await downloadTenantInvoicePdf(order);
       }
       toast({
         title: "Invoice PDF berhasil diunduh",
@@ -130,11 +114,25 @@ export function OrderDetailSidePanel({
                   Lanjutkan Pembayaran
                 </a>
               )}
+            {mode === "tenant" && order.status === "pending" && onCancel && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={cancelling}
+                loadingLabel="Membatalkan..."
+                onClick={() => onCancel(order)}
+              >
+                Batalkan Order
+              </Button>
+            )}
             {mode === "tenant" &&
               (order.status === "pending" || order.status === "rejected") &&
               onGoToPortal && (
                 <Button type="button" variant="secondary" size="sm" onClick={onGoToPortal}>
-                  {order.status === "rejected" ? "Unggah Ulang di Portal" : "Buka Portal"}
+                  {order.status === "rejected" && order.payment_method === "manual"
+                    ? "Unggah Ulang di Portal"
+                    : "Buka Portal"}
                 </Button>
               )}
             {mode === "console" && order.status === "pending" && onReject && (
@@ -171,21 +169,8 @@ export function OrderDetailSidePanel({
         ) : undefined
       }
     >
-      {order && status && (
+      {order && (
         <div className="space-y-5 text-sm">
-          {/* Ringkasan Status */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hairline bg-elevated p-4 dark:border-darkHairline">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
-                Total Pembayaran
-              </p>
-              <p className="mt-0.5 text-2xl font-extrabold tabular-nums text-fg">
-                {formatRupiah(order.total_amount)}
-              </p>
-            </div>
-            <Badge tone={status.tone}>{status.label}</Badge>
-          </div>
-
           {/* Info Transaksi */}
           <section className="space-y-2.5">
             <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -263,32 +248,39 @@ export function OrderDetailSidePanel({
                 </div>
               )}
 
+              {(order.proration_credit_amount ?? 0) > 0 && (
+                <div className="flex items-center justify-between border-t border-hairline pt-2.5 text-xs dark:border-darkHairline">
+                  <span className="text-muted">
+                    {order.proration_note || "Kredit prorata paket sebelumnya"}
+                  </span>
+                  <span className="font-semibold tabular-nums text-accent">
+                    -{formatRupiah(order.proration_credit_amount ?? 0)}
+                  </span>
+                </div>
+              )}
+
               <div className="flex items-center justify-between border-t border-hairline pt-2.5 text-sm font-bold dark:border-darkHairline">
                 <span className="text-fg">Total Dibayar</span>
                 <span className="tabular-nums text-fg">{formatRupiah(order.total_amount)}</span>
               </div>
-
-              {order.plan_snapshot.features?.length > 0 && (
-                <div className="border-t border-hairline pt-3 dark:border-darkHairline">
-                  <p className="mb-1.5 text-[11px] font-semibold text-muted">Fitur dalam paket</p>
-                  <ul className="space-y-1 text-xs text-muted">
-                    {order.plan_snapshot.features.slice(0, 6).map((feat) => (
-                      <li key={feat} className="flex items-start gap-2">
-                        <span className="mt-1 size-1.5 shrink-0 rounded-full bg-accent" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
           </section>
 
           {/* Catatan Admin */}
           {order.review_note && (
-            <section className="rounded-2xl border border-status-danger-border bg-status-danger-bg px-4 py-3 text-xs text-status-danger-fg">
-              <p className="font-semibold">Catatan Verifikasi Admin</p>
-              <p className="mt-0.5">{order.review_note}</p>
+            <section className="space-y-2.5">
+              <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                {order.payment_method === "gateway" ? "Informasi pembayaran" : "Catatan verifikasi"}
+              </h4>
+              <div className="rounded-2xl bg-subtle px-4 py-3 dark:bg-darkSubtle">
+                <p className="text-[13px] leading-relaxed text-inkSecondary dark:text-darkSecondary">
+                  {mode === "tenant" &&
+                  order.payment_method === "gateway" &&
+                  order.status === "rejected"
+                    ? "Pembayaran belum berhasil. Jika dana sudah terpotong, hubungi dukungan sebelum mencoba kembali."
+                    : order.review_note}
+                </p>
+              </div>
             </section>
           )}
 

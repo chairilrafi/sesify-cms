@@ -19,10 +19,12 @@ import {
   billingOrderState,
   initialBillingAttempt,
 } from "@/features/billing-portal/billing-flow";
+import { classifyPlanChange, estimateUpgradeProration } from "@/features/billing-portal/proration";
 import { useBillingPortalReturn } from "@/features/billing-portal/useBillingPortalReturn";
 import { fetchTenantSettings } from "@/features/settings/service";
 import {
   type BillingSummary,
+  cancelSubscriptionOrder,
   createSubscriptionOrder,
   getTenantBilling,
   listPublicPlans,
@@ -31,6 +33,7 @@ import {
   type SubscriptionOrder,
   uploadSubscriptionProof,
 } from "@/features/subscription/service";
+import { ConfirmDialog } from "@/shared/Dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
 
@@ -128,15 +131,16 @@ function resultFor(
       };
     case "expired":
       return {
-        kind: "failed",
+        kind: "expired",
         title: "Order Kedaluwarsa",
-        description: "Periksa riwayat langganan untuk melanjutkan.",
+        description:
+          "Batas waktu pembayaran sudah habis. Silakan buat order baru untuk melanjutkan.",
       };
     case "cancelled":
       return {
-        kind: "failed",
+        kind: "cancelled",
         title: "Order Dibatalkan",
-        description: "Periksa riwayat langganan untuk melanjutkan.",
+        description: "Order telah dibatalkan. Anda dapat memilih paket kembali kapan saja.",
       };
     default:
       return {
@@ -170,6 +174,8 @@ export default function BillingPortalPage() {
   const [submitting, setSubmitting] = React.useState(false);
   const [redirecting, setRedirecting] = React.useState(false);
   const [autoBackSec, setAutoBackSec] = React.useState<number | null>(null);
+  const [cancelTarget, setCancelTarget] = React.useState<SubscriptionOrder | null>(null);
+  const [cancelling, setCancelling] = React.useState(false);
   const [message, setMessage] = React.useState("");
   const [attempt, dispatch] = React.useReducer(billingAttemptReducer, initialBillingAttempt);
   const locked = React.useRef(false);
@@ -253,14 +259,17 @@ export default function BillingPortalPage() {
     },
   });
 
-  // Existing pending order (or order we just returned from Tripay with) is authoritative on reload.
+  // Only auto-jump to Step 3 when returning from Tripay / tracked gateway order.
+  // Otherwise keep Step 1 visible with the locked plan grid + pending order banner.
   React.useEffect(() => {
     if (!billing || !plansQuery.isSuccess || attempt.phase !== "idle" || locked.current) return;
-    const tracked = findTrackedOrder(billing, readLastOrderId());
+    const params = new URLSearchParams(window.location.search);
+    const hasTripayReturn = params.has("tripay_reference") || params.has("tripay_merchant_ref");
+    const lastId = readLastOrderId();
+    if (!hasTripayReturn && !lastId) return;
+    const tracked = findTrackedOrder(billing, lastId);
     if (!tracked) {
-      // Returning/refreshing with Tripay query params after order is already settled → go straight to /billing.
-      const params = new URLSearchParams(window.location.search);
-      if (params.has("tripay_reference") || params.has("tripay_merchant_ref")) {
+      if (hasTripayReturn) {
         void navigate({ to: "/billing", replace: true });
       }
       return;
@@ -279,10 +288,38 @@ export default function BillingPortalPage() {
     }
   }, [billing, plans, plansQuery.isSuccess, attempt.phase, navigate]);
 
+  const existingPending = billing?.orders.find((item) => item.status === "pending") ?? null;
+
   const clearPromo = React.useCallback(() => {
     promoRevision.current += 1;
     setPromo(null);
   }, []);
+
+  async function confirmCancelPending() {
+    if (!cancelTarget || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelSubscriptionOrder(cancelTarget.id);
+      toast({
+        title: "Order pending dibatalkan",
+        description: "Anda sekarang dapat memilih paket kembali.",
+      });
+      writeLastOrderId(null);
+      setCancelTarget(null);
+      dispatch({ type: "reset" });
+      setStep(1);
+      const fresh = await getTenantBilling();
+      queryClient.setQueryData(["tenant-billing"], fresh);
+    } catch {
+      toast({
+        title: "Gagal membatalkan order",
+        description: "Silakan perbarui status terlebih dahulu.",
+        tone: "danger",
+      });
+    } finally {
+      setCancelling(false);
+    }
+  }
   function changeCycle(value: BillingCycle) {
     if (value !== cycle) {
       clearPromo();
@@ -418,7 +455,21 @@ export default function BillingPortalPage() {
             promo_code: promo?.code || undefined,
           });
           dispatch({ type: "created", order });
-        } catch {
+        } catch (err: unknown) {
+          const maybeStatus = (err as { response?: { status?: number } })?.response?.status;
+          const maybeMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
+            ?.message;
+          if (maybeStatus === 409) {
+            dispatch({ type: "reset" });
+            toast({
+              title: "Order tidak dapat dibuat",
+              description: maybeMsg || "Periksa order aktif/pending Anda terlebih dahulu.",
+              tone: "danger",
+            });
+            void queryClient.invalidateQueries({ queryKey: ["tenant-billing"] });
+            setStep(1);
+            return;
+          }
           dispatch({ type: "create_failed" });
           setMessage(
             "Order belum dapat dipastikan. Perbarui status dan periksa riwayat sebelum mencoba lagi.",
@@ -490,7 +541,20 @@ export default function BillingPortalPage() {
         ? selectedPlan.price_annual * 12
         : selectedPlan.price_monthly
       : 0);
-  const total = attempt.order?.total_amount ?? promo?.total ?? unit;
+  const netAfterPromo = attempt.order
+    ? attempt.order.unit_price - attempt.order.discount_amount
+    : (promo?.total ?? unit);
+  const changeKind =
+    !attempt.order && selectedPlan
+      ? classifyPlanChange(billing.active_subscription, selectedPlan)
+      : "new";
+  const prorataEstimate =
+    !attempt.order && changeKind === "upgrade"
+      ? estimateUpgradeProration(billing.active_subscription, netAfterPromo)
+      : { credit: 0, note: "" };
+  const prorationCredit = attempt.order?.proration_credit_amount ?? prorataEstimate.credit;
+  const prorationNote = attempt.order?.proration_note ?? prorataEstimate.note;
+  const total = attempt.order?.total_amount ?? Math.max(0, netAfterPromo - prorationCredit);
   const methodAvailable =
     method === "gateway" ? billing.gateway_available : billing.manual_instructions?.available;
   const canSubmit =
@@ -569,6 +633,17 @@ export default function BillingPortalPage() {
           cycle={cycle}
           onCycle={changeCycle}
           onSelect={selectPlan}
+          pendingOrder={existingPending}
+          cancellingPending={cancelling}
+          onResumePending={(order) => {
+            setSelectedPlan(plans.find((item) => item.code === order.plan_code) ?? null);
+            setCycle(order.billing_cycle);
+            setMethod(order.payment_method);
+            dispatch({ type: "creating" });
+            dispatch({ type: "created", order });
+            setStep(3);
+          }}
+          onCancelPending={(order) => setCancelTarget(order)}
         />
       )}
       {step === 2 && selectedPlan && (
@@ -585,6 +660,8 @@ export default function BillingPortalPage() {
           setPromoInput={changePromo}
           promoApplied={attempt.order?.promo_code ?? promo?.code ?? ""}
           promoDiscount={attempt.order?.discount_amount ?? promo?.discount ?? 0}
+          prorationCredit={prorationCredit}
+          prorationNote={prorationNote}
           applyPromo={() => void applyPromo()}
           proofFile={proofFile}
           setProofFile={setProofFile}
@@ -593,6 +670,20 @@ export default function BillingPortalPage() {
           unit={unit}
           total={total}
           lockedOrder={Boolean(attempt.order)}
+          changeLabel={
+            changeKind === "upgrade"
+              ? "Upgrade ke"
+              : changeKind === "renewal"
+                ? "Perpanjang"
+                : undefined
+          }
+          timingLabel={
+            changeKind === "upgrade"
+              ? "Aktif segera setelah pembayaran berhasil — sisa hari paket lama memotong tagihan."
+              : changeKind === "renewal"
+                ? "Periode baru disambung setelah masa aktif saat ini berakhir."
+                : undefined
+          }
           onSubmit={() => void submit()}
           onBack={() => (attempt.order ? setStep(3) : setStep(1))}
         />
@@ -611,9 +702,32 @@ export default function BillingPortalPage() {
           }
           rows={rows}
           primaryAction={primary}
-          secondaryAction={secondary}
+          secondaryAction={
+            secondary ??
+            (attempt.order && attempt.order.status === "pending"
+              ? {
+                  label: "Batalkan order ini",
+                  onClick: () => setCancelTarget(attempt.order),
+                }
+              : undefined)
+          }
         />
       )}
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Batalkan order langganan?"
+        description={
+          cancelTarget
+            ? `Order ${cancelTarget.plan_snapshot?.name || cancelTarget.plan_code} (${formatBillingIDR(cancelTarget.total_amount)}) akan dibatalkan sehingga Anda dapat memilih paket kembali.`
+            : undefined
+        }
+        confirmLabel="Ya, batalkan order"
+        cancelLabel="Kembali"
+        destructive
+        busy={cancelling}
+        onConfirm={() => void confirmCancelPending()}
+        onClose={() => setCancelTarget(null)}
+      />
     </div>
   );
 }
