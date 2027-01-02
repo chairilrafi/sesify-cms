@@ -223,7 +223,7 @@ export default function BookingFormPage() {
       void qc.invalidateQueries({ queryKey: [bookingsKey("tenant")] });
       void qc.invalidateQueries({ queryKey: [bookingStatsKey("tenant")] });
       if (isEdit) void qc.invalidateQueries({ queryKey: ["booking", "tenant", id] });
-      void navigate({ to: "/bookings/$id", params: { id: saved.id } });
+      void navigate({ to: "/bookings", search: { booking: saved.id } });
     },
     onError: (err) => {
       toast({
@@ -292,7 +292,13 @@ export default function BookingFormPage() {
         title={
           <span className="flex flex-wrap items-center gap-2">
             {isEdit ? "Ubah booking" : "Booking baru"}
-            {booking ? <BookingBadge status={booking.status} /> : null}
+            {booking ? (
+              <BookingBadge
+                status={booking.status}
+                endAt={booking.end_at}
+                startAt={booking.start_at}
+              />
+            ) : null}
           </span>
         }
         description="Catat booking manual — langsung lunas beserta token QR."
@@ -545,7 +551,7 @@ export default function BookingFormPage() {
               variant="ghost"
               onClick={() =>
                 isEdit
-                  ? void navigate({ to: "/bookings/$id", params: { id: id as string } })
+                  ? void navigate({ to: "/bookings", search: { booking: id as string } })
                   : void navigate({ to: "/bookings" })
               }
               disabled={save.isPending}

@@ -29,12 +29,10 @@ Daftar + detail booking untuk owner, superadmin, dan staff. Service bersama di
 
 | Route | Berkas | Role |
 | --- | --- | --- |
-| `/bookings` | `src/app/BookingsPage.tsx` | owner |
+| `/bookings` | `src/app/BookingsPage.tsx` (query `?booking=<id>` buka sidepanel) | owner |
 | `/bookings/new` | `src/app/BookingFormPage.tsx` | owner |
-| `/bookings/{id}` | `src/app/BookingDetailPage.tsx` | owner |
 | `/bookings/{id}/edit` | `src/app/BookingFormPage.tsx` | owner |
-| `/console/bookings` | `src/app/ConsoleBookingsPage.tsx` | superadmin |
-| `/console/bookings/{id}` | `src/app/BookingDetailPage.tsx` | superadmin |
+| `/console/bookings` | `src/app/ConsoleBookingsPage.tsx` (query `?booking=<id>` buka sidepanel) | superadmin |
 | `/staff/today` | `src/app/StaffTodayPage.tsx` | staff |
 | `/staff/checkin` | `src/app/CheckinPage.tsx` | staff |
 
@@ -61,8 +59,8 @@ Detail menampilkan token QR (tersedia saat `paid`).
 
 ## Reschedule, pembatalan & refund (`BookingSidePanel`)
 
-- `BookingSidePanel` memuat detail terbaru via `GET /api/tenant/v1/bookings/{id}`
-  saat panel dibuka untuk tenant.
+- `BookingSidePanel` memuat detail terbaru via `fetchBooking(kind, id)`
+  saat panel dibuka (tenant & console).
 - Menampilkan badge `Rescheduled (Nx)` bila `reschedule_count > 0`.
 - Menampilkan baris ringkasan `Refund` (`Rp... · wallet/credit`) bila `refund_amount > 0`,
   serta `Dibatalkan` / `Alasan batal` bila tersedia.
@@ -101,14 +99,17 @@ Detail menampilkan token QR (tersedia saat `paid`).
   `checked_in`/`no_show` → data pelanggan tetap bisa diubah, resource/slot
   dikunci + banner info. Slot saat ini tetap tampil terpilih walau sudah
   lewat/penuh; pindah slot harus slot valid (`open`, belum mulai, tersedia).
-- **Sukses**: create → toast + navigate `/bookings/$id` (id dari response);
+- **Sukses**: create → toast + navigate `/bookings?booking=$id` (id dari response);
   edit → invalidate `["booking","tenant",id]`, `[bookingsKey("tenant")]`,
-  stats, toast, navigate detail.
+  stats, toast, navigate `/bookings?booking=$id`.
 - **Breadcrumb**: `/bookings/new` → `Booking › Create`; `/bookings/$id/edit` →
   `Booking › {nama pelanggan | 8 char id} › Edit` (Topbar prefetch booking).
 
 ## Changelog
 
+- 2027-01-02: hapus `BookingDetailPage` (`/bookings/$id`, `/console/bookings/$id`);
+  semua navigasi diarahkan ke `/bookings?booking=<id>` / `/console/bookings?booking=<id>`
+  dan langsung membuka `BookingSidePanel` (termasuk fetch detail untuk console).
 - 2026-12-29: tampilkan badge `Rescheduled (Nx)`, ringkasan refund, dan riwayat
   perubahan (`change_logs`) di `BookingSidePanel`; perluas tipe `Booking` dengan
   field policy/reschedule/refund.

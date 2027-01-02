@@ -91,7 +91,9 @@ export default function StaffTodayPage() {
               {
                 key: "status",
                 header: "Status",
-                cell: (t) => <BookingBadge status={t.status} />,
+                cell: (t) => (
+                  <BookingBadge status={t.status} endAt={t.end_at} startAt={t.start_at} />
+                ),
               },
             ]}
             rows={items}

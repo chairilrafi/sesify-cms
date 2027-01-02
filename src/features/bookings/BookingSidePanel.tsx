@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { EVENT_CATEGORY_LABEL, type EventRecord, eventStatusBadge } from "@/app/EventsPage";
-import { BookingBadge } from "@/features/bookings/BookingBadge";
+import { BookingBadge, isBookingPast } from "@/features/bookings/BookingBadge";
 import {
   type BookingKind,
   bookingStatsKey,
@@ -40,11 +40,19 @@ import {
 } from "@/shared/icons";
 import { SidePanel } from "@/shared/SidePanel";
 import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
+import { Tabs } from "@/shared/Tabs";
 import { useToast } from "@/shared/Toast";
+
+function waHref(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (!digits) return "";
+  const normalized = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+  return `https://wa.me/${normalized}`;
+}
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-3 py-2 border-b border-hairline dark:border-darkHairline text-[13px]">
+    <div className="flex justify-between gap-3 py-2 border-b border-hairline dark:border-darkHairline last:border-b-0 text-[13px]">
       <span className="text-inkSecondary dark:text-darkSecondary shrink-0">{label}</span>
       <span className="font-semibold text-right min-w-0 truncate">{children}</span>
     </div>
@@ -88,7 +96,7 @@ export function BookingSidePanel({
   const detailQ = useQuery({
     queryKey: ["booking", kind, b?.id],
     queryFn: () => fetchBooking(kind, b?.id ?? ""),
-    enabled: open && kind === "tenant" && Boolean(b?.id),
+    enabled: open && Boolean(b?.id),
     staleTime: 15_000,
   });
 
@@ -103,6 +111,7 @@ export function BookingSidePanel({
     staleTime: 60_000,
   });
 
+  const [tab, setTab] = React.useState("ringkasan");
   const [settleOpen, setSettleOpen] = React.useState(false);
   const [settleMethod, setSettleMethod] = React.useState("cash");
   const [settleNote, setSettleNote] = React.useState("");
@@ -117,6 +126,11 @@ export function BookingSidePanel({
   const [invoiceDoc, setInvoiceDoc] = React.useState<{ invoice: Invoice; html: string } | null>(
     null,
   );
+
+  const activeBookingId = b?.id ?? null;
+  React.useEffect(() => {
+    if (activeBookingId) setTab("ringkasan");
+  }, [activeBookingId]);
 
   const openBookingInvoice = async (bookingId: string) => {
     setInvoiceOpen(true);
@@ -312,7 +326,8 @@ export function BookingSidePanel({
     proof?.content_type?.includes("pdf") || proof?.image_url?.toLowerCase().endsWith(".pdf"),
   );
 
-  const canCheckin = kind === "tenant" && b.status === "paid";
+  const past = isBookingPast(view.end_at, view.start_at);
+  const canCheckin = kind === "tenant" && b.status === "paid" && !past;
   const canViewInvoice = kind === "tenant" && (b.status === "paid" || b.status === "checked_in");
   const hasUnpaidBalance =
     kind === "tenant" &&
@@ -363,309 +378,631 @@ export function BookingSidePanel({
         ) : undefined
       }
     >
-      <div className="bg-subtle dark:bg-darkSubtle rounded-[18px] p-5 flex items-center justify-between">
-        <div>
-          <div className="text-[11.5px] text-inkSecondary dark:text-darkSecondary">Total</div>
-          <div className="text-[24px] font-bold tabular-nums">{formatIDR(b.total ?? 0)}</div>
-        </div>
-        <div className="flex flex-col items-end gap-1.5">
-          <BookingBadge status={view.status} />
-          {rescheduleCount > 0 ? (
-            <Badge tone="info" dot={false}>
-              Rescheduled ({rescheduleCount}x)
-            </Badge>
-          ) : null}
-        </div>
-      </div>
-
-      {(b.remaining_amount ?? 0) > 0 ? (
-        <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 px-4 py-3 flex items-center justify-between gap-2">
-          <div className="text-[12.5px]">
-            {b.balance_paid_at ? (
-              <Badge tone="ok">Lunas (DP + {b.balance_method || "tempat"})</Badge>
-            ) : (
-              <Badge tone="warn">DP · Sisa {formatIDR(b.remaining_amount ?? 0)}</Badge>
-            )}
-          </div>
-          {hasUnpaidBalance ? (
-            <Button size="xs" variant="secondary" onClick={() => setSettleOpen(true)}>
-              Lunasi Sisa
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
-      <p className="break-all font-mono text-[11px] text-inkSecondary dark:text-darkSecondary">
-        ID booking: {b.id}
-      </p>
-      <div className="space-y-2">
-        <Row label="Venue">{view.site_name ?? view.tenant_name ?? "—"}</Row>
-        <Row label="Resource">{view.resource_name ?? "—"}</Row>
-        <Row label="Jadwal">
-          <span className="tabular-nums">
-            {view.start_at ? formatDateTime(view.start_at) : "—"}
-          </span>
-        </Row>
-        {refundAmount > 0 ? (
-          <Row label="Refund">
-            <span className="tabular-nums">
-              {formatIDR(refundAmount)}
-              {refundMethod !== "none" ? ` · ${refundMethod}` : ""}
-            </span>
-          </Row>
-        ) : null}
-        {view.cancelled_at ? (
-          <Row label="Dibatalkan">
-            <span className="tabular-nums">{formatDateTime(view.cancelled_at)}</span>
-          </Row>
-        ) : null}
-        {view.cancel_reason ? <Row label="Alasan batal">{view.cancel_reason}</Row> : null}
-      </div>
-
-      <div className="space-y-1 text-[13px]">
-        <div className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
-          Pelanggan
-        </div>
-        <p className="text-inkSecondary dark:text-darkSecondary">
-          {b.customer_phone ?? "Tanpa nomor WA"}
-          {b.customer_email ? ` · ${b.customer_email}` : ""}
-        </p>
-        {b.notes ? (
-          <p className="pt-1 text-inkSecondary dark:text-darkSecondary">{b.notes}</p>
-        ) : null}
-      </div>
-
-      {kind === "tenant" && (b.payment_mode === "manual" || proof || proofsQ.isError) ? (
-        <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
-              Bukti Pembayaran
-            </span>
-            {proofStatusBadge}
-          </div>
-
-          {proofsQ.isLoading ? (
-            <LoadingState rows={2} />
-          ) : proofsQ.isError ? (
-            <ErrorState
-              error={proofsQ.error}
-              title="Bukti pembayaran gagal dimuat"
-              onRetry={() => void proofsQ.refetch()}
-            />
-          ) : !proof ? (
-            <div className="space-y-2.5">
-              <EmptyState
-                title={
-                  view.status === "paid" || view.status === "checked_in"
-                    ? "Dikonfirmasi tanpa lampiran bukti"
-                    : "Belum ada bukti pembayaran"
-                }
-                hint={
-                  view.status === "paid" || view.status === "checked_in"
-                    ? "Booking lunas melalui konfirmasi manual atau data demo tanpa unggahan bukti."
-                    : "Tamu belum mengunggah bukti pembayaran."
-                }
-              />
-              {view.status === "pending" ? (
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="xs"
-                    className="flex-1"
-                    leadingIcon={<IconCheck size={13} />}
-                    loading={confirmManual.isPending}
-                    loadingLabel="Memproses"
-                    disabled={confirmManual.isPending || cancelPending.isPending}
-                    onClick={() => confirmManual.mutate(b.id)}
-                  >
-                    Konfirmasi Lunas
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="danger"
-                    leadingIcon={<IconClose size={13} />}
-                    disabled={confirmManual.isPending || cancelPending.isPending}
-                    onClick={() => cancelPending.mutate(b.id)}
-                  >
-                    Batalkan
-                  </Button>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          {
+            value: "ringkasan",
+            label: "Ringkasan",
+            content: (
+              <div className="space-y-4">
+                <div className="bg-subtle dark:bg-darkSubtle rounded-[18px] p-5 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11.5px] text-inkSecondary dark:text-darkSecondary">
+                      Total
+                    </div>
+                    <div className="text-[24px] font-bold tabular-nums">
+                      {formatIDR(view.total ?? 0)}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <BookingBadge
+                      status={view.status}
+                      endAt={view.end_at}
+                      startAt={view.start_at}
+                    />
+                    {past && view.status === "paid" ? (
+                      <span className="text-[11px] text-inkSecondary dark:text-darkSecondary">
+                        Tanpa check-in
+                      </span>
+                    ) : null}
+                    {rescheduleCount > 0 ? (
+                      <Badge tone="info" dot={false}>
+                        Rescheduled ({rescheduleCount}x)
+                      </Badge>
+                    ) : null}
+                  </div>
                 </div>
-              ) : null}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {!isPdfProof && !imgFailed ? (
-                <button
-                  type="button"
-                  onClick={() => setLightboxUrl(proof.image_url)}
-                  className="group relative block w-full overflow-hidden rounded-[12px] border border-hairline dark:border-darkHairline"
-                >
-                  <img
-                    src={proof.image_url}
-                    alt="Bukti pembayaran tamu"
-                    onError={() => setFailedProofUrl(proof.image_url)}
-                    className="h-40 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                  />
-                  <span className="absolute bottom-2 right-2 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">
-                    Perbesar
-                  </span>
-                </button>
-              ) : (
-                <a
-                  href={proof.image_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium underline underline-offset-2 text-tealAccent"
-                >
-                  <IconExternal size={13} />
-                  Buka lampiran di tab baru
-                </a>
-              )}
 
-              <div className="space-y-1 text-[12.5px]">
-                <div className="flex justify-between gap-2">
-                  <span className="text-inkSecondary dark:text-darkSecondary">Nominal bukti</span>
-                  <span className="font-semibold tabular-nums">{formatIDR(proof.amount)}</span>
-                </div>
-                {(b.dp_amount ?? 0) > 0 && b.payment_option === "dp" ? (
-                  <div className="flex justify-between gap-2 text-[12px]">
-                    <span className="text-inkSecondary dark:text-darkSecondary">Tagihan DP</span>
-                    <span className="tabular-nums">{formatIDR(b.dp_amount ?? 0)}</span>
+                {(view.remaining_amount ?? 0) > 0 ? (
+                  <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 px-4 py-3 flex items-center justify-between gap-2">
+                    <div className="text-[12.5px]">
+                      {view.balance_paid_at ? (
+                        <Badge tone="ok">Lunas (DP + {view.balance_method || "tempat"})</Badge>
+                      ) : (
+                        <Badge tone="warn">DP · Sisa {formatIDR(view.remaining_amount ?? 0)}</Badge>
+                      )}
+                    </div>
+                    {hasUnpaidBalance ? (
+                      <Button size="xs" variant="secondary" onClick={() => setSettleOpen(true)}>
+                        Lunasi Sisa
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
-                <div className="flex justify-between gap-2 text-[12px]">
-                  <span className="text-inkSecondary dark:text-darkSecondary">Diunggah</span>
-                  <span className="tabular-nums">{formatDateTime(proof.created_at)}</span>
+
+                <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 px-4 py-1">
+                  <Row label="Venue">
+                    {kind === "tenant" && view.site_id ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          void navigate({
+                            to: "/sites/$id",
+                            params: { id: view.site_id as string },
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 font-semibold text-inkPrimary dark:text-darkInk hover:underline underline-offset-2"
+                      >
+                        <span className="truncate">{view.site_name ?? "Lihat cabang"}</span>
+                        <IconExternal size={12} className="shrink-0" />
+                      </button>
+                    ) : (
+                      (view.site_name ?? view.tenant_name ?? "—")
+                    )}
+                  </Row>
+                  <Row label="Resource">
+                    {kind === "tenant" && view.resource_name ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          void navigate({ to: "/resources" });
+                        }}
+                        className="inline-flex items-center gap-1 font-semibold text-inkPrimary dark:text-darkInk hover:underline underline-offset-2"
+                      >
+                        <span className="truncate">{view.resource_name}</span>
+                        <IconExternal size={12} className="shrink-0" />
+                      </button>
+                    ) : (
+                      (view.resource_name ?? "—")
+                    )}
+                  </Row>
+                  <Row label="Jadwal">
+                    <span className="tabular-nums">
+                      {view.start_at ? formatDateTime(view.start_at) : "—"}
+                    </span>
+                  </Row>
+                  {view.qty ? (
+                    <Row label="Peserta">
+                      <span className="tabular-nums">{view.qty} peserta</span>
+                    </Row>
+                  ) : null}
+                  {view.qr_token ? (
+                    <Row label="Kode check-in">
+                      <span className="font-mono text-[12px]">{view.qr_token}</span>
+                    </Row>
+                  ) : null}
                 </div>
-                {proof.guest_note ? (
-                  <p className="pt-1 text-[12px] text-inkSecondary dark:text-darkSecondary">
-                    Catatan tamu: “{proof.guest_note}”
-                  </p>
-                ) : null}
-                {proof.review_note ? (
-                  <p className="pt-1 text-[12px] text-[var(--status-danger-fg)]">
-                    Catatan review: {proof.review_note}
-                  </p>
+
+                <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
+                        Pelanggan
+                      </span>
+                      {view.customer_package_id ? (
+                        <Badge tone="info" dot={false}>
+                          Member
+                        </Badge>
+                      ) : null}
+                    </div>
+                    {kind === "tenant" ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const q =
+                            view.customer_email ||
+                            view.customer_phone ||
+                            view.customer_name ||
+                            undefined;
+                          onClose();
+                          void navigate({
+                            to: "/customers",
+                            search: q ? { q } : {},
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 text-[11.5px] font-medium text-inkPrimary dark:text-darkInk hover:underline underline-offset-2"
+                      >
+                        Daftar pelanggan
+                        <IconExternal size={11} />
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1">
+                    <Row label="Nama">{view.customer_name ?? "—"}</Row>
+                    <Row label="WhatsApp">
+                      {view.customer_phone ? (
+                        <a
+                          href={waHref(view.customer_phone)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold tabular-nums text-inkPrimary dark:text-darkInk hover:underline underline-offset-2"
+                        >
+                          {view.customer_phone}
+                          <IconExternal size={11} className="shrink-0" />
+                        </a>
+                      ) : (
+                        <span className="font-normal text-inkSecondary dark:text-darkSecondary">
+                          —
+                        </span>
+                      )}
+                    </Row>
+                    <Row label="Email">
+                      {view.customer_email ? (
+                        <a
+                          href={`mailto:${view.customer_email}`}
+                          className="font-semibold text-inkPrimary dark:text-darkInk hover:underline underline-offset-2 truncate"
+                        >
+                          {view.customer_email}
+                        </a>
+                      ) : (
+                        <span className="font-normal text-inkSecondary dark:text-darkSecondary">
+                          —
+                        </span>
+                      )}
+                    </Row>
+                    {view.notes ? (
+                      <div className="pt-2 border-t border-hairline dark:border-darkHairline">
+                        <div className="text-[11.5px] text-inkSecondary dark:text-darkSecondary mb-0.5">
+                          Catatan
+                        </div>
+                        <p className="text-[12.5px] text-inkPrimary dark:text-darkInk">
+                          {view.notes}
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                {matchingEvent ? (
+                  <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
+                        <IconCalendar size={12} />
+                        Event Terkait
+                      </div>
+                      {eventStatusBadge(matchingEvent.status)}
+                    </div>
+                    <div>
+                      <p className="text-[13.5px] font-semibold text-inkPrimary dark:text-darkInk">
+                        {matchingEvent.title}
+                      </p>
+                      <p className="mt-0.5 text-[12px] text-inkSecondary dark:text-darkSecondary">
+                        {formatDateTime(matchingEvent.start_at)}
+                        {matchingEvent.location_label ? ` · ${matchingEvent.location_label}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <Badge tone="neutral" dot={false}>
+                          {EVENT_CATEGORY_LABEL[matchingEvent.category] ?? matchingEvent.category}
+                        </Badge>
+                        <span className="text-[12px] font-tabular text-inkSecondary dark:text-darkSecondary">
+                          {matchingEvent.registered_count}/{matchingEvent.capacity} peserta
+                        </span>
+                      </div>
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => {
+                          onClose();
+                          void navigate({
+                            to: "/events/$id/edit",
+                            params: { id: matchingEvent.id },
+                          });
+                        }}
+                      >
+                        Kelola
+                      </Button>
+                    </div>
+                  </div>
                 ) : null}
               </div>
-
-              {proof.status === "pending" ? (
-                <div className="flex items-center gap-2 pt-1">
-                  <Button
-                    size="xs"
-                    className="flex-1"
-                    leadingIcon={<IconCheck size={13} />}
-                    loading={approveM.isPending}
-                    loadingLabel="Menyetujui"
-                    disabled={approveM.isPending || rejectM.isPending}
-                    onClick={() => approveM.mutate(proof.id)}
-                  >
-                    Setujui
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="danger"
-                    className="flex-1"
-                    leadingIcon={<IconClose size={13} />}
-                    disabled={approveM.isPending || rejectM.isPending}
-                    onClick={() => setRejectOpen(true)}
-                  >
-                    Tolak
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          )}
-        </div>
-      ) : null}
-
-      {matchingEvent ? (
-        <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-2.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
-              <IconCalendar size={12} />
-              Event Terkait
-            </div>
-            {eventStatusBadge(matchingEvent.status)}
-          </div>
-          <div>
-            <p className="text-[13.5px] font-semibold text-inkPrimary dark:text-darkInk">
-              {matchingEvent.title}
-            </p>
-            <p className="mt-0.5 text-[12px] text-inkSecondary dark:text-darkSecondary">
-              {formatDateTime(matchingEvent.start_at)}
-              {matchingEvent.location_label ? ` · ${matchingEvent.location_label}` : ""}
-            </p>
-          </div>
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-1.5">
-              <Badge tone="neutral" dot={false}>
-                {EVENT_CATEGORY_LABEL[matchingEvent.category] ?? matchingEvent.category}
-              </Badge>
-              <span className="text-[12px] font-tabular text-inkSecondary dark:text-darkSecondary">
-                {matchingEvent.registered_count}/{matchingEvent.capacity} peserta
+            ),
+          },
+          {
+            value: "pembayaran",
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                Pembayaran
+                {proof?.status === "pending" ? (
+                  <span className="h-2 w-2 rounded-full bg-status-warn-fg" />
+                ) : null}
               </span>
-            </div>
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={() => {
-                onClose();
-                void navigate({ to: "/events/$id/edit", params: { id: matchingEvent.id } });
-              }}
-            >
-              Kelola
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {b.qr_token ? (
-        <div className="rounded-[16px] border border-hairline dark:border-darkHairline px-4 py-3 text-[12px]">
-          <span className="text-inkSecondary dark:text-darkSecondary">Kode check-in</span>
-          <span className="ml-2 font-mono font-semibold">{b.qr_token}</span>
-        </div>
-      ) : null}
-
-      {changeLogs.length > 0 ? (
-        <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-2.5">
-          <div className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
-            Riwayat Perubahan
-          </div>
-          <ul className="space-y-2">
-            {changeLogs.map((log) => (
-              <li
-                key={log.id}
-                className="flex flex-col gap-1 border-b border-hairline dark:border-darkHairline pb-2 last:border-b-0 last:pb-0 text-[12px]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone={log.action === "reschedule" ? "info" : "danger"} dot={false}>
-                    {log.action === "reschedule" ? "Reschedule" : "Batal"}
-                  </Badge>
-                  <span className="tabular-nums text-[11.5px] text-inkSecondary dark:text-darkSecondary">
-                    {formatDateTime(log.created_at)}
-                  </span>
+            ),
+            content: (
+              <div className="space-y-4">
+                <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-1">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted mb-1.5">
+                    Rincian Biaya
+                  </div>
+                  {view.session_subtotal !== undefined ? (
+                    <Row label="Subtotal sesi">
+                      <span className="tabular-nums">{formatIDR(view.session_subtotal)}</span>
+                    </Row>
+                  ) : null}
+                  {view.addons?.map((addon, idx) => (
+                    <Row
+                      key={addon.addon_id ?? `${addon.name}-${idx}`}
+                      label={`${addon.name} × ${addon.qty}`}
+                    >
+                      <span className="tabular-nums">{formatIDR(addon.subtotal)}</span>
+                    </Row>
+                  ))}
+                  {(view.addons_total ?? 0) > 0 && !view.addons?.length ? (
+                    <Row label="Add-ons">
+                      <span className="tabular-nums">{formatIDR(view.addons_total ?? 0)}</span>
+                    </Row>
+                  ) : null}
+                  {(view.discount ?? 0) > 0 ? (
+                    <Row label={view.promo_code ? `Diskon (${view.promo_code})` : "Diskon"}>
+                      <span className="tabular-nums text-[var(--status-ok-fg)]">
+                        -{formatIDR(view.discount ?? 0)}
+                      </span>
+                    </Row>
+                  ) : null}
+                  {(view.package_credits_used ?? 0) > 0 ? (
+                    <Row label="Kredit paket">
+                      <span className="tabular-nums">{view.package_credits_used} kredit</span>
+                    </Row>
+                  ) : null}
+                  {view.payment_mode ? (
+                    <Row label="Metode bayar">
+                      <span className="capitalize">{view.payment_mode}</span>
+                    </Row>
+                  ) : null}
+                  {(view.dp_amount ?? 0) > 0 && view.payment_option === "dp" ? (
+                    <Row label="Nominal DP">
+                      <span className="tabular-nums">{formatIDR(view.dp_amount ?? 0)}</span>
+                    </Row>
+                  ) : null}
+                  {(view.remaining_amount ?? 0) > 0 ? (
+                    <Row label="Sisa tagihan">
+                      <span className="tabular-nums">
+                        {view.balance_paid_at ? "Lunas" : formatIDR(view.remaining_amount ?? 0)}
+                      </span>
+                    </Row>
+                  ) : null}
+                  <Row label="Total">
+                    <span className="tabular-nums">{formatIDR(view.total ?? 0)}</span>
+                  </Row>
                 </div>
-                {log.refund_amount > 0 ? (
-                  <div className="text-inkSecondary dark:text-darkSecondary">
-                    Refund:{" "}
-                    <span className="font-semibold tabular-nums text-inkPrimary dark:text-darkInk">
-                      {formatIDR(log.refund_amount)}
-                    </span>
+
+                {kind === "tenant" && (b.payment_mode === "manual" || proof || proofsQ.isError) ? (
+                  <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
+                        Bukti Pembayaran
+                      </span>
+                      {proofStatusBadge}
+                    </div>
+
+                    {proofsQ.isLoading ? (
+                      <LoadingState rows={2} />
+                    ) : proofsQ.isError ? (
+                      <ErrorState
+                        error={proofsQ.error}
+                        title="Bukti pembayaran gagal dimuat"
+                        onRetry={() => void proofsQ.refetch()}
+                      />
+                    ) : !proof ? (
+                      <div className="space-y-2.5">
+                        <EmptyState
+                          title={
+                            view.status === "paid" || view.status === "checked_in"
+                              ? "Dikonfirmasi tanpa lampiran bukti"
+                              : "Belum ada bukti pembayaran"
+                          }
+                          hint={
+                            view.status === "paid" || view.status === "checked_in"
+                              ? "Booking lunas melalui konfirmasi manual atau data demo tanpa unggahan bukti."
+                              : "Tamu belum mengunggah bukti pembayaran."
+                          }
+                        />
+                        {view.status === "pending" ? (
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="xs"
+                              className="flex-1"
+                              leadingIcon={<IconCheck size={13} />}
+                              loading={confirmManual.isPending}
+                              loadingLabel="Memproses"
+                              disabled={confirmManual.isPending || cancelPending.isPending}
+                              onClick={() => confirmManual.mutate(b.id)}
+                            >
+                              Konfirmasi Lunas
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="danger"
+                              leadingIcon={<IconClose size={13} />}
+                              disabled={confirmManual.isPending || cancelPending.isPending}
+                              onClick={() => cancelPending.mutate(b.id)}
+                            >
+                              Batalkan
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {!isPdfProof && !imgFailed ? (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxUrl(proof.image_url)}
+                            className="group relative block w-full overflow-hidden rounded-[12px] border border-hairline dark:border-darkHairline"
+                          >
+                            <img
+                              src={proof.image_url}
+                              alt="Bukti pembayaran tamu"
+                              onError={() => setFailedProofUrl(proof.image_url)}
+                              className="h-40 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                            />
+                            <span className="absolute bottom-2 right-2 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">
+                              Perbesar
+                            </span>
+                          </button>
+                        ) : (
+                          <a
+                            href={proof.image_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 text-[12.5px] font-medium underline underline-offset-2 text-inkPrimary dark:text-darkInk"
+                          >
+                            <IconExternal size={13} />
+                            Buka lampiran di tab baru
+                          </a>
+                        )}
+
+                        <div className="space-y-1 text-[12.5px]">
+                          <div className="flex justify-between gap-2">
+                            <span className="text-inkSecondary dark:text-darkSecondary">
+                              Nominal bukti
+                            </span>
+                            <span className="font-semibold tabular-nums">
+                              {formatIDR(proof.amount)}
+                            </span>
+                          </div>
+                          {(b.dp_amount ?? 0) > 0 && b.payment_option === "dp" ? (
+                            <div className="flex justify-between gap-2 text-[12px]">
+                              <span className="text-inkSecondary dark:text-darkSecondary">
+                                Tagihan DP
+                              </span>
+                              <span className="tabular-nums">{formatIDR(b.dp_amount ?? 0)}</span>
+                            </div>
+                          ) : null}
+                          <div className="flex justify-between gap-2 text-[12px]">
+                            <span className="text-inkSecondary dark:text-darkSecondary">
+                              Diunggah
+                            </span>
+                            <span className="tabular-nums">{formatDateTime(proof.created_at)}</span>
+                          </div>
+                          {proof.guest_note ? (
+                            <p className="pt-1 text-[12px] text-inkSecondary dark:text-darkSecondary">
+                              Catatan tamu: “{proof.guest_note}”
+                            </p>
+                          ) : null}
+                          {proof.review_note ? (
+                            <p className="pt-1 text-[12px] text-[var(--status-danger-fg)]">
+                              Catatan review: {proof.review_note}
+                            </p>
+                          ) : null}
+                        </div>
+
+                        {proof.status === "pending" ? (
+                          <div className="flex items-center gap-2 pt-1">
+                            <Button
+                              size="xs"
+                              className="flex-1"
+                              leadingIcon={<IconCheck size={13} />}
+                              loading={approveM.isPending}
+                              loadingLabel="Menyetujui"
+                              disabled={approveM.isPending || rejectM.isPending}
+                              onClick={() => approveM.mutate(proof.id)}
+                            >
+                              Setujui
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="danger"
+                              className="flex-1"
+                              leadingIcon={<IconClose size={13} />}
+                              disabled={approveM.isPending || rejectM.isPending}
+                              onClick={() => setRejectOpen(true)}
+                            >
+                              Tolak
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
                   </div>
                 ) : null}
-                {log.old_slot_id && log.new_slot_id ? (
-                  <div className="font-mono text-[11px] text-inkSecondary dark:text-darkSecondary">
-                    {log.old_slot_id.slice(0, 8)} → {log.new_slot_id.slice(0, 8)}
+              </div>
+            ),
+          },
+          {
+            value: "riwayat",
+            label: "Riwayat",
+            content: (
+              <div className="space-y-4">
+                <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-1">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted mb-1.5">
+                    Metadata Booking
                   </div>
-                ) : null}
-                {log.note ? (
-                  <p className="text-inkSecondary dark:text-darkSecondary">{log.note}</p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+                  <Row label="ID booking">
+                    <span className="font-mono text-[11px]">{view.id}</span>
+                  </Row>
+                  {view.created_at ? (
+                    <Row label="Dibuat">
+                      <span className="tabular-nums">{formatDateTime(view.created_at)}</span>
+                    </Row>
+                  ) : null}
+                  {refundAmount > 0 ? (
+                    <Row label="Refund">
+                      <span className="tabular-nums">
+                        {formatIDR(refundAmount)}
+                        {refundMethod !== "none" ? ` · ${refundMethod}` : ""}
+                      </span>
+                    </Row>
+                  ) : null}
+                  {view.cancelled_at ? (
+                    <Row label="Dibatalkan">
+                      <span className="tabular-nums">{formatDateTime(view.cancelled_at)}</span>
+                    </Row>
+                  ) : null}
+                  {view.cancel_reason ? <Row label="Alasan batal">{view.cancel_reason}</Row> : null}
+                </div>
+
+                <div className="rounded-[16px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 p-4 space-y-3">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
+                    Timeline Audit
+                  </div>
+                  {(() => {
+                    const ACTION_META: Record<
+                      string,
+                      { label: string; tone: "ok" | "info" | "warn" | "danger" | "neutral" }
+                    > = {
+                      created: { label: "Booking dibuat", tone: "neutral" },
+                      paid: { label: "Pembayaran lunas", tone: "ok" },
+                      approved: { label: "Disetujui", tone: "ok" },
+                      rejected: { label: "Ditolak", tone: "danger" },
+                      balance_settled: { label: "Sisa DP dilunasi", tone: "ok" },
+                      checked_in: { label: "Check-in", tone: "primary" as "info" },
+                      reschedule: { label: "Reschedule", tone: "info" },
+                      cancel: { label: "Dibatalkan", tone: "danger" },
+                      reminder: { label: "Reminder terkirim", tone: "neutral" },
+                      completed: { label: "Selesai", tone: "neutral" },
+                    };
+                    const timeline: {
+                      key: string;
+                      at: string;
+                      action: string;
+                      actor?: string | null;
+                      note?: string | null;
+                      refund?: number;
+                    }[] = [];
+                    if (view.created_at) {
+                      timeline.push({
+                        key: "created",
+                        at: view.created_at,
+                        action: "created",
+                        actor: view.customer_name || "Pelanggan",
+                      });
+                    }
+                    for (const log of changeLogs) {
+                      timeline.push({
+                        key: log.id,
+                        at: log.created_at,
+                        action: log.action,
+                        actor: log.actor_name || log.actor_email || null,
+                        note:
+                          log.note ||
+                          (log.old_slot_id && log.new_slot_id
+                            ? `${log.old_slot_id.slice(0, 8)} → ${log.new_slot_id.slice(0, 8)}`
+                            : null),
+                        refund: log.refund_amount,
+                      });
+                    }
+                    if (view.reminder_sent_at) {
+                      timeline.push({
+                        key: "reminder",
+                        at: view.reminder_sent_at,
+                        action: "reminder",
+                        actor: "Sistem",
+                      });
+                    }
+                    if (
+                      past &&
+                      (view.status === "paid" || view.status === "checked_in") &&
+                      (view.end_at || view.start_at)
+                    ) {
+                      timeline.push({
+                        key: "completed",
+                        at: (view.end_at || view.start_at) as string,
+                        action: "completed",
+                        actor: "Sistem",
+                        note:
+                          view.status === "paid" ? "Jadwal lewat tanpa check-in manual" : undefined,
+                      });
+                    }
+                    timeline.sort(
+                      (a, bItem) => new Date(a.at).getTime() - new Date(bItem.at).getTime(),
+                    );
+                    if (timeline.length === 0) {
+                      return (
+                        <p className="text-[12.5px] text-inkSecondary dark:text-darkSecondary">
+                          Belum ada aktivitas tercatat.
+                        </p>
+                      );
+                    }
+                    return (
+                      <ol className="relative space-y-3 border-l border-hairline dark:border-darkHairline pl-4">
+                        {timeline.map((ev) => {
+                          const meta = ACTION_META[ev.action] ?? {
+                            label: ev.action,
+                            tone: "neutral" as const,
+                          };
+                          return (
+                            <li key={ev.key} className="relative space-y-1 text-[12px]">
+                              <span
+                                aria-hidden="true"
+                                className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface dark:border-darkCard bg-inkPrimary dark:bg-white"
+                              />
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <Badge tone={meta.tone} dot={false}>
+                                  {meta.label}
+                                </Badge>
+                                <span className="tabular-nums text-[11px] text-inkSecondary dark:text-darkSecondary">
+                                  {formatDateTime(ev.at)}
+                                </span>
+                              </div>
+                              {ev.actor ? (
+                                <div className="text-[11.5px] text-inkSecondary dark:text-darkSecondary">
+                                  Oleh:{" "}
+                                  <span className="font-medium text-inkPrimary dark:text-darkInk">
+                                    {ev.actor}
+                                  </span>
+                                </div>
+                              ) : null}
+                              {ev.refund && ev.refund > 0 ? (
+                                <div className="text-inkSecondary dark:text-darkSecondary">
+                                  Refund:{" "}
+                                  <span className="font-semibold tabular-nums text-inkPrimary dark:text-darkInk">
+                                    {formatIDR(ev.refund)}
+                                  </span>
+                                </div>
+                              ) : null}
+                              {ev.note ? (
+                                <p className="text-inkSecondary dark:text-darkSecondary">
+                                  {ev.note}
+                                </p>
+                              ) : null}
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    );
+                  })()}
+                </div>
+              </div>
+            ),
+          },
+        ]}
+      />
 
       <Dialog
         open={settleOpen}

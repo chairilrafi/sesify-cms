@@ -32,6 +32,25 @@ export const STATUS_LABELS: Record<BookingStatus, string> = {
   no_show: "Tidak hadir",
 };
 
-export function BookingBadge({ status }: { status: BookingStatus }) {
+/** Cek apakah jadwal booking sudah lewat (pakai end_at, fallback start_at). */
+export function isBookingPast(endAt?: string | null, startAt?: string | null): boolean {
+  const ref = endAt ?? startAt;
+  if (!ref) return false;
+  const ts = new Date(ref).getTime();
+  return Number.isFinite(ts) && ts < Date.now();
+}
+
+export function BookingBadge({
+  status,
+  endAt,
+  startAt,
+}: {
+  status: BookingStatus;
+  endAt?: string | null;
+  startAt?: string | null;
+}) {
+  if ((status === "paid" || status === "checked_in") && isBookingPast(endAt, startAt)) {
+    return <Badge tone="neutral">Selesai</Badge>;
+  }
   return <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
 }

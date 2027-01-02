@@ -6,7 +6,17 @@ export interface BookingChangeLog {
   id: string;
   booking_id: string;
   actor_user_id?: string | null;
-  action: "cancel" | "reschedule";
+  actor_name?: string | null;
+  actor_email?: string | null;
+  action:
+    | "created"
+    | "paid"
+    | "approved"
+    | "rejected"
+    | "balance_settled"
+    | "checked_in"
+    | "cancel"
+    | "reschedule";
   old_slot_id?: string | null;
   new_slot_id?: string | null;
   refund_amount: number;

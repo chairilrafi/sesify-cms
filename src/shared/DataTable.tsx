@@ -77,6 +77,7 @@ export interface DataTableProps<T extends object> {
     className?: string;
   };
   view?: { value: ViewMode; onChange: (value: ViewMode) => void };
+  tableClassName?: string;
   className?: string;
 }
 
@@ -103,6 +104,7 @@ export function DataTable<T extends object>({
   empty,
   grid,
   view,
+  tableClassName,
   className,
 }: DataTableProps<T>) {
   const hasToolbar = Boolean(search || filters?.length || onReset || view);
@@ -215,7 +217,11 @@ export function DataTable<T extends object>({
       ) : (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-[13px]">
+            <table
+              className={twMerge(
+                clsx("w-full min-w-[640px] border-collapse text-left text-[13px]", tableClassName),
+              )}
+            >
               <thead>
                 <tr className="border-b border-hairline dark:border-darkHairline">
                   {columns.map((col) => (

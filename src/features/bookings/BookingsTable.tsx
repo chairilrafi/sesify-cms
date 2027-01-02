@@ -1,11 +1,11 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as React from "react";
-import { BookingBadge, STATUS_LABELS } from "@/features/bookings/BookingBadge";
+import { BookingBadge, isBookingPast, STATUS_LABELS } from "@/features/bookings/BookingBadge";
 import { BookingSidePanel } from "@/features/bookings/BookingSidePanel";
 import {
   type BookingKind,
-  bookingStatsKey,
   bookingsKey,
+  fetchBooking,
   fetchBookings,
 } from "@/features/bookings/service";
 import type { Booking, BookingStatus } from "@/features/bookings/types";
@@ -18,11 +18,14 @@ import { type DateRangeValue, rangeToIso } from "@/shared/DateRangePicker";
 import { IconBuilding, IconEdit, IconScan } from "@/shared/icons";
 import { ErrorState } from "@/shared/States";
 
-const STATUS_PILLS: { value: BookingStatus | ""; label: string }[] = [
+type StatusFilter = BookingStatus | "completed" | "";
+
+const STATUS_PILLS: { value: StatusFilter; label: string }[] = [
   { value: "", label: "Semua" },
   { value: "pending", label: STATUS_LABELS.pending },
   { value: "paid", label: STATUS_LABELS.paid },
   { value: "checked_in", label: STATUS_LABELS.checked_in },
+  { value: "completed", label: "Selesai" },
 ];
 
 /**
@@ -33,13 +36,16 @@ const STATUS_PILLS: { value: BookingStatus | ""; label: string }[] = [
 export function BookingsTable({
   kind,
   dateRange,
+  openBookingId,
+  onClearBookingId,
 }: {
   kind: BookingKind;
   dateRange: DateRangeValue;
+  openBookingId?: string;
+  onClearBookingId?: () => void;
 }) {
-  const qc = useQueryClient();
   const [siteId, setSiteId] = React.useState("");
-  const [status, setStatus] = React.useState<BookingStatus | "">("");
+  const [status, setStatus] = React.useState<StatusFilter>("");
   const [searchInput, setSearchInput] = React.useState("");
   const search = useDebounced(searchInput);
   const [page, setPage] = React.useState(1);
@@ -79,7 +85,7 @@ export function BookingsTable({
     setSiteId(next);
     setPage(1);
   };
-  const changeStatus = (next: BookingStatus | "") => {
+  const changeStatus = (next: StatusFilter) => {
     setStatus(next);
     setPage(1);
   };
@@ -126,6 +132,16 @@ export function BookingsTable({
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
 
+  const deepLinkMatch = openBookingId ? items.find((i) => i.id === openBookingId) : undefined;
+  const deepLinkQ = useQuery({
+    queryKey: ["booking", kind, openBookingId],
+    queryFn: () => fetchBooking(kind, openBookingId as string),
+    enabled: Boolean(openBookingId) && !deepLinkMatch,
+    staleTime: 15_000,
+  });
+  const activeBooking =
+    selected ?? (openBookingId ? (deepLinkMatch ?? deepLinkQ.data ?? null) : null);
+
   const columns: DataColumn<Booking>[] = [
     {
       key: "customer",
@@ -168,7 +184,7 @@ export function BookingsTable({
     {
       key: "status",
       header: "Status",
-      cell: (b) => <BookingBadge status={b.status} />,
+      cell: (b) => <BookingBadge status={b.status} endAt={b.end_at} startAt={b.start_at} />,
     },
     {
       key: "total",
@@ -194,6 +210,7 @@ export function BookingsTable({
       icon: <IconScan size={14} />,
       onClick: () => setSelected(b),
       disabled: b.status !== "paid",
+      hidden: isBookingPast(b.end_at, b.start_at),
     },
   ];
 
@@ -220,7 +237,7 @@ export function BookingsTable({
         />
       ) : null}
       {query.isFetching && !query.isLoading ? (
-        <p role="status" className="text-xs text-inkSecondary dark:text-darkSecondary">
+        <p role="status" className="sr-only">
           Memperbarui booking…
         </p>
       ) : null}
@@ -256,7 +273,7 @@ export function BookingsTable({
             kind: "pills" as const,
             ariaLabel: "Filter status booking",
             value: status,
-            onChange: (v: string) => changeStatus(v as BookingStatus | ""),
+            onChange: (v: string) => changeStatus(v as StatusFilter),
             options: STATUS_PILLS,
           },
         ]}
@@ -289,11 +306,10 @@ export function BookingsTable({
 
       <BookingSidePanel
         kind={kind}
-        booking={selected}
+        booking={activeBooking}
         onClose={() => {
           setSelected(null);
-          void qc.invalidateQueries({ queryKey: [queryKey] });
-          void qc.invalidateQueries({ queryKey: [bookingStatsKey(kind)] });
+          if (openBookingId) onClearBookingId?.();
         }}
       />
     </div>

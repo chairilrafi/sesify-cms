@@ -444,7 +444,9 @@ export default function SiteDetailPage() {
                       {
                         key: "status",
                         header: "Status",
-                        cell: (b) => <BookingBadge status={b.status} />,
+                        cell: (b) => (
+                          <BookingBadge status={b.status} endAt={b.end_at} startAt={b.start_at} />
+                        ),
                       },
                       {
                         key: "total",
@@ -462,7 +464,9 @@ export default function SiteDetailPage() {
                     error={bookingsQ.isError}
                     errorDetail={bookingsQ.error}
                     onRetry={() => void bookingsQ.refetch()}
-                    onRowClick={(b) => void navigate({ to: "/bookings/$id", params: { id: b.id } })}
+                    onRowClick={(b) =>
+                      void navigate({ to: "/bookings", search: { booking: b.id } })
+                    }
                     empty={{
                       icon: <IconTicket size={16} />,
                       title: "Belum ada booking",

@@ -37,6 +37,7 @@ export function FilterDropdown({
   hideEmptyOption?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
+  const [openUp, setOpenUp] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const itemRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -75,6 +76,7 @@ export function FilterDropdown({
 
   const selected = options.find((o) => o.value === value);
   const hasValue = Boolean(selected);
+  const isFilterActive = !fullWidth && !hideEmptyOption && hasValue;
 
   return (
     <div ref={rootRef} className={clsx("relative", fullWidth && "w-full", className)}>
@@ -83,19 +85,26 @@ export function FilterDropdown({
         aria-label={ariaLabel ?? placeholder}
         aria-expanded={open}
         aria-haspopup="listbox"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open && rootRef.current) {
+            const rect = rootRef.current.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const estHeight = Math.min(allItems.length * 36 + 16, 240);
+            setOpenUp(spaceBelow < estHeight && rect.top > spaceBelow);
+          }
+          setOpen((v) => !v);
+        }}
         className={clsx(
           "inline-flex items-center gap-1.5 border border-hairline dark:border-darkHairline transition-[background-color,border-color,color,box-shadow] ease-soft",
           "outline-none focus-visible:border-[var(--focus-accent)] focus-visible:ring-[3px] focus-visible:ring-accent/30",
           fullWidth
             ? "h-10 w-full justify-between rounded-[14px] bg-subtle dark:bg-darkSubtle px-3.5 text-[13px] text-inkPrimary dark:text-darkInk"
             : "h-9 rounded-full bg-subtle dark:bg-darkSubtle px-3.5 text-[12.5px] text-inkPrimary dark:text-darkInk",
-          !fullWidth &&
-            (hasValue
-              ? "bg-promoLight dark:bg-promoDark font-semibold text-indigo-600 dark:text-periwinkle"
-              : open
-                ? "border-[var(--focus-accent)]"
-                : "hover:border-inkMuted"),
+          isFilterActive
+            ? "bg-promoLight dark:bg-promoDark font-semibold text-inkPrimary dark:text-darkInk"
+            : open
+              ? "border-[var(--focus-accent)]"
+              : "hover:border-inkMuted",
           fullWidth && open && "border-[var(--focus-accent)]",
         )}
       >
@@ -110,8 +119,8 @@ export function FilterDropdown({
             <span
               className={clsx(
                 "shrink-0",
-                !fullWidth && hasValue
-                  ? "text-indigo-600 dark:text-periwinkle"
+                isFilterActive
+                  ? "text-inkPrimary dark:text-darkInk"
                   : "text-inkSecondary dark:text-darkSecondary",
               )}
             >
@@ -131,8 +140,8 @@ export function FilterDropdown({
           size={13}
           className={clsx(
             "shrink-0 transition-transform duration-[var(--dur-fast)] ease-soft",
-            !fullWidth && hasValue
-              ? "text-indigo-600 dark:text-periwinkle"
+            isFilterActive
+              ? "text-inkPrimary dark:text-darkInk"
               : "text-inkSecondary dark:text-darkSecondary",
             open && "rotate-180",
           )}
@@ -144,7 +153,8 @@ export function FilterDropdown({
           role="listbox"
           aria-label={ariaLabel ?? placeholder}
           className={clsx(
-            "animate-pop absolute left-0 top-[calc(100%+6px)] z-50 max-h-60 space-y-0.5 overflow-y-auto rounded-[16px] border border-hairline dark:border-darkHairline bg-surface dark:bg-darkCard p-1.5 shadow-popover",
+            "animate-pop absolute left-0 z-50 max-h-60 space-y-0.5 overflow-y-auto rounded-[16px] border border-hairline dark:border-darkHairline bg-surface dark:bg-darkCard p-1.5 shadow-popover",
+            openUp ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]",
             fullWidth ? "w-full" : "min-w-[184px] max-w-[260px]",
           )}
         >

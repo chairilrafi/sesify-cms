@@ -324,8 +324,15 @@ function NavParentItem({
     [item.children],
   );
   const isActiveRoute =
-    (pathname === item.to || pathname.startsWith(`${item.to}/`)) &&
-    (!currentSection || childSections.has(currentSection));
+    item.children?.some((c) =>
+      isItemActive(
+        { to: c.to, label: c.label, icon: null, search: c.search },
+        pathname,
+        currentSection,
+      ),
+    ) ||
+    ((pathname === item.to || pathname.startsWith(`${item.to}/`)) &&
+      (!currentSection || childSections.has(currentSection)));
   const [open, setOpen] = React.useState(isActiveRoute);
 
   React.useEffect(() => {
@@ -373,11 +380,10 @@ function NavParentItem({
           <ul className="ml-[20px] pl-3 border-l border-hairline dark:border-darkHairline space-y-0.5 py-1">
             {item.children?.map((child, idx) => {
               const childSection = child.search?.section;
-              const isChildActive =
-                isActiveRoute &&
-                (childSection
-                  ? currentSection === childSection || (!currentSection && idx === 0)
-                  : !currentSection);
+              const isChildActive = childSection
+                ? pathname === child.to &&
+                  (currentSection === childSection || (!currentSection && idx === 0))
+                : pathname === child.to || pathname.startsWith(`${child.to}/`);
               return (
                 <li key={`${child.to}-${child.label}`}>
                   <Link

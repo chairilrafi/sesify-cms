@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import * as React from "react";
 import { BookingStatsCards } from "@/features/bookings/BookingStatsCards";
 import { BookingsTable } from "@/features/bookings/BookingsTable";
@@ -9,6 +9,8 @@ import { IconPlus } from "@/shared/icons";
 import { PageHeader } from "@/shared/PageHeader";
 
 export function ConsoleBookingsInner() {
+  const navigate = useNavigate();
+  const { booking: openBookingId } = useSearch({ strict: false }) as { booking?: string };
   const [dateRange, setDateRange] = React.useState<DateRangeValue>({ from: null, to: null });
 
   return (
@@ -22,7 +24,14 @@ export function ConsoleBookingsInner() {
       />
       <BookingStatsCards kind="console" from={dateRange.from} to={dateRange.to} />
       <Card>
-        <BookingsTable kind="console" dateRange={dateRange} />
+        <BookingsTable
+          kind="console"
+          dateRange={dateRange}
+          openBookingId={openBookingId}
+          onClearBookingId={() =>
+            void navigate({ to: "/console/bookings", search: {}, replace: true })
+          }
+        />
       </Card>
     </div>
   );
@@ -30,6 +39,7 @@ export function ConsoleBookingsInner() {
 
 export default function BookingsPage() {
   const navigate = useNavigate();
+  const { booking: openBookingId } = useSearch({ strict: false }) as { booking?: string };
   const [dateRange, setDateRange] = React.useState<DateRangeValue>({ from: null, to: null });
 
   return (
@@ -52,7 +62,12 @@ export default function BookingsPage() {
       />
       <BookingStatsCards kind="tenant" from={dateRange.from} to={dateRange.to} />
       <Card>
-        <BookingsTable kind="tenant" dateRange={dateRange} />
+        <BookingsTable
+          kind="tenant"
+          dateRange={dateRange}
+          openBookingId={openBookingId}
+          onClearBookingId={() => void navigate({ to: "/bookings", search: {}, replace: true })}
+        />
       </Card>
     </div>
   );

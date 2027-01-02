@@ -275,8 +275,8 @@ export default function ConsoleOverviewPage() {
               return (
                 <li key={booking.id}>
                   <Link
-                    to="/console/bookings/$id"
-                    params={{ id: booking.id }}
+                    to="/console/bookings"
+                    search={{ booking: booking.id }}
                     className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[10px] py-3 hover:bg-subtle/60 dark:hover:bg-darkSubtle/60"
                   >
                     <span className="min-w-[130px] flex-1">

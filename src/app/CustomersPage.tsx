@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import * as React from "react";
 import { api } from "@/lib/api";
 import { formatDateTime, formatIDR } from "@/lib/format";
@@ -12,6 +13,13 @@ import { SidePanel } from "@/shared/SidePanel";
 import { StatCard } from "@/shared/StatCard";
 import { ErrorState, StatSkeleton } from "@/shared/States";
 
+interface CustomerPackageSummary {
+  id: string;
+  name: string;
+  remaining_credits: number;
+  expired_at?: string | null;
+}
+
 interface CustomerSummary {
   key: string;
   name: string;
@@ -21,6 +29,7 @@ interface CustomerSummary {
   total_spent: number;
   last_visit_at?: string;
   remaining_credits: number;
+  active_packages?: CustomerPackageSummary[];
   segment: "first_timer" | "active" | "at_risk" | "inactive_new" | string;
 }
 
@@ -61,6 +70,11 @@ const SEGMENT_PILLS = [
   { value: "at_risk", label: "At-risk" },
 ];
 
+const TYPE_OPTIONS = [
+  { value: "member", label: "Member" },
+  { value: "regular", label: "Tamu biasa" },
+];
+
 function waHref(c: CustomerSummary): string | null {
   const digits = (c.phone || "").replace(/\D/g, "");
   if (!digits) return null;
@@ -71,11 +85,14 @@ function waHref(c: CustomerSummary): string | null {
 }
 
 export default function CustomersPage() {
+  const { q: initialQ } = useSearch({ strict: false }) as { q?: string };
   const [segment, setSegment] = React.useState("");
-  const [search, setSearch] = React.useState("");
+  const [memberType, setMemberType] = React.useState("");
+  const [search, setSearch] = React.useState(initialQ ?? "");
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(20);
   const [selected, setSelected] = React.useState<CustomerSummary | null>(null);
+  const autoOpenedForRef = React.useRef<string | null>(null);
 
   const statsQ = useQuery({
     queryKey: ["crm-customers-stats"],
@@ -86,10 +103,11 @@ export default function CustomersPage() {
   });
 
   const listQ = useQuery({
-    queryKey: ["crm-customers", segment, search, page, pageSize],
+    queryKey: ["crm-customers", segment, memberType, search, page, pageSize],
     queryFn: async () => {
       const qs = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (segment) qs.set("segment", segment);
+      if (memberType) qs.set("type", memberType);
       if (search.trim()) qs.set("q", search.trim());
       const res = await api.get(`/api/tenant/v1/customers?${qs.toString()}`);
       const items = (Array.isArray(res.data) ? res.data : []) as CustomerSummary[];
@@ -102,6 +120,20 @@ export default function CustomersPage() {
   const total = listQ.data?.total ?? 0;
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
+
+  React.useEffect(() => {
+    if (!initialQ || autoOpenedForRef.current === initialQ || !listQ.isSuccess) return;
+    const needle = initialQ.trim().toLowerCase();
+    const needleDigits = needle.replace(/\D/g, "");
+    const match =
+      items.find(
+        (c) =>
+          (c.email && c.email.toLowerCase() === needle) ||
+          (needleDigits && c.phone && c.phone.replace(/\D/g, "") === needleDigits),
+      ) ?? (items.length === 1 ? items[0] : undefined);
+    autoOpenedForRef.current = initialQ;
+    if (match) setSelected(match);
+  }, [initialQ, items, listQ.isSuccess]);
 
   const actionsFor = (c: CustomerSummary): RowAction[] => {
     const href = waHref(c);
@@ -153,11 +185,12 @@ export default function CustomersPage() {
             }
           >
             {listQ.isFetching && !listQ.isLoading ? (
-              <p role="status" className="text-xs text-inkSecondary dark:text-darkSecondary">
+              <p role="status" className="sr-only">
                 Memperbarui member…
               </p>
             ) : null}
             <DataTable<CustomerSummary>
+              tableClassName="table-fixed"
               getRowId={(c) => c.key}
               rows={items}
               isLoading={listQ.isLoading}
@@ -175,6 +208,18 @@ export default function CustomersPage() {
               }}
               filters={[
                 {
+                  kind: "dropdown",
+                  ariaLabel: "Filter tipe pelanggan",
+                  placeholder: "Semua tipe",
+                  icon: <IconUsers size={13} />,
+                  value: memberType,
+                  onChange: (v) => {
+                    setMemberType(v);
+                    setPage(1);
+                  },
+                  options: TYPE_OPTIONS,
+                },
+                {
                   kind: "pills",
                   ariaLabel: "Filter segmen member",
                   value: segment,
@@ -186,9 +231,10 @@ export default function CustomersPage() {
                 },
               ]}
               onReset={
-                segment || search
+                segment || memberType || search
                   ? () => {
                       setSegment("");
+                      setMemberType("");
                       setSearch("");
                       setPage(1);
                     }
@@ -198,11 +244,19 @@ export default function CustomersPage() {
                 {
                   key: "name",
                   header: "Member",
+                  className: "w-[28%]",
                   cell: (c) => (
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-inkPrimary dark:text-darkInk">
-                        {c.name || "Tanpa nama"}
-                      </p>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <p className="truncate font-semibold text-inkPrimary dark:text-darkInk">
+                          {c.name || "Tanpa nama"}
+                        </p>
+                        {c.remaining_credits > 0 ? (
+                          <Badge tone="info" dot={false}>
+                            Member
+                          </Badge>
+                        ) : null}
+                      </div>
                       <p className="truncate text-xs text-inkSecondary dark:text-darkSecondary">
                         {c.email || c.phone || "—"}
                       </p>
@@ -212,6 +266,7 @@ export default function CustomersPage() {
                 {
                   key: "segment",
                   header: "Segmen",
+                  className: "w-[15%]",
                   cell: (c) => {
                     const meta = SEGMENT_META[c.segment] ?? SEGMENT_META.inactive_new;
                     return <Badge tone={meta.tone}>{meta.label}</Badge>;
@@ -221,12 +276,14 @@ export default function CustomersPage() {
                   key: "visits",
                   header: "Kunjungan",
                   align: "right",
+                  className: "w-[11%]",
                   cell: (c) => <span className="font-tabular">{c.visits_count}×</span>,
                 },
                 {
                   key: "credits",
                   header: "Sisa Kredit",
                   align: "right",
+                  className: "w-[13%]",
                   cell: (c) => (
                     <span className="font-tabular text-inkSecondary dark:text-darkSecondary">
                       {c.remaining_credits > 0 ? `${c.remaining_credits} kredit` : "—"}
@@ -237,6 +294,7 @@ export default function CustomersPage() {
                   key: "spent",
                   header: "Total Belanja",
                   align: "right",
+                  className: "w-[15%]",
                   cell: (c) => (
                     <span className="font-semibold font-tabular">{formatIDR(c.total_spent)}</span>
                   ),
@@ -244,8 +302,9 @@ export default function CustomersPage() {
                 {
                   key: "last",
                   header: "Terakhir Datang",
+                  className: "w-[14%]",
                   cell: (c) => (
-                    <span className="text-xs font-tabular text-inkSecondary dark:text-darkSecondary">
+                    <span className="text-xs font-tabular text-inkSecondary dark:text-darkSecondary whitespace-nowrap">
                       {c.last_visit_at ? formatDateTime(c.last_visit_at) : "—"}
                     </span>
                   ),
@@ -333,6 +392,35 @@ export default function CustomersPage() {
                 </span>
               </div>
             </div>
+            {selected.active_packages && selected.active_packages.length > 0 ? (
+              <div className="space-y-2">
+                <div className="text-[11.5px] font-semibold uppercase tracking-wider text-inkMuted">
+                  Paket Aktif
+                </div>
+                <div className="space-y-2">
+                  {selected.active_packages.map((pkg) => (
+                    <div
+                      key={pkg.id}
+                      className="rounded-[14px] border border-hairline dark:border-darkHairline bg-canvas/60 dark:bg-darkCanvas/60 px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12.5px]"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold truncate text-inkPrimary dark:text-darkInk">
+                          {pkg.name}
+                        </p>
+                        <p className="text-[11.5px] text-inkSecondary dark:text-darkSecondary">
+                          {pkg.expired_at
+                            ? `Berlaku s/d ${formatDateTime(pkg.expired_at)}`
+                            : "Tanpa masa berlaku"}
+                        </p>
+                      </div>
+                      <Badge tone="info" dot={false}>
+                        {pkg.remaining_credits} kredit
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </SidePanel>

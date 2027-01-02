@@ -75,24 +75,57 @@ export const NAV: Record<Role, NavGroup[]> = {
   ],
   owner: [
     {
+      label: "Utama",
       items: [
         { to: "/overview", label: "Home", icon: <IconOverview /> },
-        { to: "/analytics", label: "Analitik", icon: <IconTrendUp /> },
         { to: "/calendar", label: "Kalender", icon: <IconCalendar /> },
         { to: "/bookings", label: "Booking", icon: <IconTicket /> },
-        { to: "/sites", label: "Cabang", icon: <IconBuilding /> },
+        { to: "/analytics", label: "Analitik", icon: <IconTrendUp /> },
       ],
     },
     {
-      label: "Katalog",
+      label: "Venue & Layanan",
       items: [
-        { to: "/resources", label: "Resources", icon: <IconSliders /> },
-        { to: "/addons", label: "Add-ons", icon: <IconLayers /> },
+        { to: "/sites", label: "Cabang", icon: <IconBuilding /> },
+        { to: "/resources", label: "Lapangan / Unit", icon: <IconSliders /> },
+        {
+          to: "/addons",
+          label: "Add-ons & Harga",
+          icon: <IconLayers />,
+          children: [
+            { to: "/addons", label: "Add-ons", icon: <IconLayers size={14} /> },
+            { to: "/pricing-rules", label: "Harga Dinamis", icon: <IconTrendUp size={14} /> },
+          ],
+        },
         { to: "/instructors/master", label: "Instruktur", icon: <IconUsers /> },
       ],
     },
     {
-      label: "Direct Booking",
+      label: "Pelanggan & Keuangan",
+      items: [
+        { to: "/customers", label: "Pelanggan & Member", icon: <IconUsers /> },
+        {
+          to: "/promos",
+          label: "Promo & Paket",
+          icon: <IconTag />,
+          children: [
+            { to: "/promos", label: "Promo", icon: <IconTag size={14} /> },
+            { to: "/packages", label: "Paket", icon: <IconPackage size={14} /> },
+          ],
+        },
+        {
+          to: "/payment",
+          label: "Pembayaran & Invoice",
+          icon: <IconCard />,
+          children: [
+            { to: "/payment", label: "Pembayaran", icon: <IconCard size={14} /> },
+            { to: "/invoices", label: "Invoice", icon: <IconPrinter size={14} /> },
+          ],
+        },
+      ],
+    },
+    {
+      label: "Website & Promosi",
       items: [
         {
           to: "/content",
@@ -131,46 +164,56 @@ export const NAV: Record<Role, NavGroup[]> = {
               icon: <IconGlobe size={14} />,
               search: { section: "seo" },
             },
+            {
+              to: "/content",
+              label: "Kebijakan",
+              icon: <IconShield size={14} />,
+              search: { section: "kebijakan" },
+            },
+            {
+              to: "/content",
+              label: "Panduan pemula",
+              icon: <IconBook size={14} />,
+              search: { section: "panduan_pemula" },
+            },
           ],
         },
-        { to: "/domains", label: "Domains", icon: <IconLink /> },
-        { to: "/open-matches", label: "Open Match", icon: <IconUsers /> },
-        { to: "/events", label: "Event & Turnamen", icon: <IconCalendar /> },
-        { to: "/posts", label: "Blog & Artikel", icon: <IconBook /> },
-        { to: "/banners", label: "Banner & Info", icon: <IconImage /> },
-        { to: "/reviews", label: "Ulasan", icon: <IconTicket /> },
-        { to: "/share-qr", label: "Poster QR", icon: <IconScan /> },
         {
-          to: "/content",
-          label: "Kebijakan",
-          icon: <IconShield />,
-          search: { section: "kebijakan" },
+          to: "/open-matches",
+          label: "Komunitas & Event",
+          icon: <IconCalendar />,
+          children: [
+            { to: "/open-matches", label: "Open Match", icon: <IconUsers size={14} /> },
+            { to: "/events", label: "Event & Turnamen", icon: <IconCalendar size={14} /> },
+            { to: "/reviews", label: "Ulasan", icon: <IconTicket size={14} /> },
+          ],
         },
         {
-          to: "/content",
-          label: "Panduan pemula",
+          to: "/posts",
+          label: "Konten & Promosi",
           icon: <IconBook />,
-          search: { section: "panduan_pemula" },
+          children: [
+            { to: "/posts", label: "Blog & Artikel", icon: <IconBook size={14} /> },
+            { to: "/banners", label: "Banner & Info", icon: <IconImage size={14} /> },
+            { to: "/share-qr", label: "Poster QR", icon: <IconScan size={14} /> },
+            { to: "/domains", label: "Domain", icon: <IconLink size={14} /> },
+          ],
         },
       ],
     },
     {
-      label: "Penjualan",
+      label: "Pengaturan",
       items: [
-        { to: "/customers", label: "Member (CRM)", icon: <IconUsers /> },
-        { to: "/pricing-rules", label: "Harga Dinamis", icon: <IconTrendUp /> },
-        { to: "/promos", label: "Promo", icon: <IconTag /> },
-        { to: "/packages", label: "Paket", icon: <IconPackage /> },
-        { to: "/payment", label: "Pembayaran", icon: <IconCard /> },
-        { to: "/invoices", label: "Invoice", icon: <IconPrinter /> },
-      ],
-    },
-    {
-      label: "Tim & Pengaturan",
-      items: [
-        { to: "/users", label: "Users", icon: <IconUsers /> },
-        { to: "/billing", label: "Langganan", icon: <IconCard /> },
-        { to: "/webhooks", label: "Webhook", icon: <IconLink /> },
+        {
+          to: "/users",
+          label: "Tim & Akun",
+          icon: <IconUsers />,
+          children: [
+            { to: "/users", label: "Tim & Staf", icon: <IconUsers size={14} /> },
+            { to: "/billing", label: "Langganan", icon: <IconCard size={14} /> },
+            { to: "/webhooks", label: "Webhook", icon: <IconLink size={14} /> },
+          ],
+        },
         { to: "/settings", label: "Pengaturan", icon: <IconSettings /> },
       ],
     },
@@ -204,7 +247,13 @@ export function crumbsFor(pathname: string, role: Role, siteName?: string): Crum
   if (!segments.length) return [];
 
   const path = `/${segments.join("/")}`;
-  const items = (NAV[role] ?? []).flatMap((g) => g.items.map((it) => ({ ...it, group: g.label })));
+  const items = (NAV[role] ?? []).flatMap((g) =>
+    g.items.flatMap((it) =>
+      it.children?.length
+        ? it.children.map((child) => ({ to: child.to, label: child.label, group: g.label }))
+        : [{ to: it.to, label: it.label, group: g.label }],
+    ),
+  );
   // Cocokkan path persis, atau path induk (mis. /bookings/<id> → /bookings).
   const match =
     items.find((it) => it.to === path) ?? items.find((it) => path.startsWith(`${it.to}/`));

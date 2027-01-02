@@ -611,8 +611,8 @@ function BookingList({
               return (
                 <li key={booking.id}>
                   <Link
-                    to="/bookings/$id"
-                    params={{ id: booking.id }}
+                    to="/bookings"
+                    search={{ booking: booking.id }}
                     className="flex items-center gap-3 py-3 hover:bg-subtle/60 dark:hover:bg-darkSubtle/60"
                   >
                     <span className="w-12 shrink-0 text-[13px] font-semibold font-tabular text-inkPrimary dark:text-darkInk">
