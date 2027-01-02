@@ -22,7 +22,17 @@ export function calcAnnualSavings(plan: Pick<PublicPlanOption, "price_monthly" |
   return { yearlyBase, yearlyTotal, amount, percent };
 }
 
-export function BillingPortalHeader({ name, onBack }: { name?: string; onBack: () => void }) {
+export function BillingPortalHeader({
+  name,
+  onBack,
+  showBack = true,
+  backLabel = "Kembali",
+}: {
+  name?: string;
+  onBack: () => void;
+  showBack?: boolean;
+  backLabel?: string;
+}) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-hairline bg-surface/85 px-4 backdrop-blur-md dark:border-darkHairline dark:bg-darkCard/90 sm:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -38,9 +48,11 @@ export function BillingPortalHeader({ name, onBack }: { name?: string; onBack: (
           ) : null}
         </div>
       </div>
-      <Button variant="outline" size="sm" onClick={onBack}>
-        ← <span>Kembali ke CMS</span>
-      </Button>
+      {showBack ? (
+        <Button variant="outline" size="sm" onClick={onBack}>
+          ← <span>{backLabel}</span>
+        </Button>
+      ) : null}
     </header>
   );
 }
@@ -83,35 +95,56 @@ export function BillingPlanViews({
           year: "numeric",
         }).format(new Date(endsAt))
       : null;
+  const isActivation = billing.tenant.status === "pending_payment";
   return (
     <main className="mx-auto w-full max-w-7xl space-y-8 px-4 pb-28 pt-8 sm:px-6 sm:pt-12">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4 text-[12.5px] text-inkSecondary dark:border-darkHairline dark:text-darkSecondary">
-        <div className="flex flex-wrap items-center gap-2">
-          <span>Paket aktif:</span>
-          <strong className="text-inkPrimary dark:text-darkInk">
-            {current?.name ?? (currentCode === "trial" ? "Trial Gratis" : currentCode)}
-          </strong>
-          <span className="rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold capitalize dark:bg-darkSubtle">
-            {billing.tenant.status}
-          </span>
+      {!isActivation ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 text-[12.5px] text-inkSecondary dark:text-darkSecondary">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Paket aktif:</span>
+            <strong className="text-inkPrimary dark:text-darkInk">
+              {current?.name ?? (currentCode === "trial" ? "Trial Gratis" : currentCode)}
+            </strong>
+            <span className="rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold capitalize dark:bg-darkSubtle">
+              {billing.tenant.status}
+            </span>
+          </div>
+          {endDate ? (
+            <span>
+              Berlaku hingga{" "}
+              <strong className="text-inkPrimary dark:text-darkInk">{endDate}</strong>
+            </span>
+          ) : null}
         </div>
-        {endDate ? (
-          <span>
-            Berlaku hingga <strong className="text-inkPrimary dark:text-darkInk">{endDate}</strong>
-          </span>
-        ) : null}
-      </div>
+      ) : null}
       <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
         <div className="max-w-2xl">
-          <h1 className="text-3xl font-extrabold leading-[1.12] tracking-[-0.03em] text-inkPrimary dark:text-darkInk sm:text-[42px]">
-            Harga transparan.{" "}
-            <span className="decoration-limeAccent decoration-[7px] underline underline-offset-[-3px]">
-              0% potongan komisi.
-            </span>
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-inkSecondary dark:text-darkSecondary sm:text-[15px]">
-            Pilih paket dan siklus penagihan yang sesuai untuk bisnis Anda.
-          </p>
+          {isActivation ? (
+            <>
+              <h1 className="text-3xl font-extrabold leading-[1.12] tracking-[-0.03em] text-inkPrimary dark:text-darkInk sm:text-[42px]">
+                Aktifkan workspace Anda.{" "}
+                <span className="decoration-limeAccent decoration-[7px] underline underline-offset-[-3px]">
+                  Pilih paket untuk mulai.
+                </span>
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-inkSecondary dark:text-darkSecondary sm:text-[15px]">
+                Akun dan profil bisnis Anda sudah siap. Pilih paket &amp; selesaikan pembayaran
+                untuk mengaktifkan dashboard serta mulai menerima booking.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-3xl font-extrabold leading-[1.12] tracking-[-0.03em] text-inkPrimary dark:text-darkInk sm:text-[42px]">
+                Harga transparan.{" "}
+                <span className="decoration-limeAccent decoration-[7px] underline underline-offset-[-3px]">
+                  0% potongan komisi.
+                </span>
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-inkSecondary dark:text-darkSecondary sm:text-[15px]">
+                Pilih paket dan siklus penagihan untuk memperpanjang atau meningkatkan layanan Anda.
+              </p>
+            </>
+          )}
         </div>
         <div
           className="inline-flex shrink-0 gap-1 self-start rounded-full border border-hairline bg-surface p-1.5 shadow-card dark:border-darkHairline dark:bg-darkCard lg:self-end"

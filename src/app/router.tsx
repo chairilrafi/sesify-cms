@@ -15,7 +15,6 @@ import AnalyticsPage from "@/app/AnalyticsPage";
 import { ConsoleBannersPage, TenantBannersPage } from "@/app/BannersPage";
 import BillingPage from "@/app/BillingPage";
 import BillingPortalPage from "@/app/BillingPortalPage";
-import { ConsoleBookingDetailPage, TenantBookingDetailPage } from "@/app/BookingDetailPage";
 import BookingFormPage from "@/app/BookingFormPage";
 import BookingsPage from "@/app/BookingsPage";
 import CalendarPage from "@/app/CalendarPage";
@@ -77,7 +76,11 @@ import { RouteErrorState, RouteNotFoundState } from "@/shared/RouteState";
 /** Guard dasar: wajib memiliki token. */
 function requireAuth() {
   if (!getAccessToken()) {
-    throw redirect({ to: "/login" });
+    const next =
+      typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "";
+    const safeNext =
+      next.startsWith("/") && !next.startsWith("//") && next !== "/login" ? next : "";
+    throw redirect({ to: "/login", search: safeNext ? { next: safeNext } : undefined });
   }
 }
 
@@ -91,6 +94,14 @@ function requireRole(roles: Role[]) {
   if (!roles.includes(user.role)) {
     throw redirect({ to: homeForRole(user.role) });
   }
+  if (
+    user.role === "owner" &&
+    user.tenant_status === "pending_payment" &&
+    typeof window !== "undefined" &&
+    !window.location.pathname.startsWith("/billing/portal")
+  ) {
+    throw redirect({ to: "/billing/portal" });
+  }
 }
 
 const rootRoute = createRootRoute({
@@ -100,6 +111,13 @@ const rootRoute = createRootRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
+  validateSearch: (search: Record<string, unknown>): { next?: string; email?: string } => {
+    const out: { next?: string; email?: string } = {};
+    const raw = typeof search.next === "string" ? search.next : "";
+    if (raw.startsWith("/") && !raw.startsWith("//")) out.next = raw;
+    if (typeof search.email === "string" && search.email.trim()) out.email = search.email.trim();
+    return out;
+  },
   component: () => (
     <AuthLayout>
       <LoginPage />
@@ -115,14 +133,30 @@ const registerRoute = createRoute({
   ): {
     vertical?: string;
     email?: string;
-    promo?: string;
-    step?: number;
+    plan?: string;
+    cycle?: "monthly" | "annual";
+    next?: string;
   } => {
-    const out: { vertical?: string; email?: string; promo?: string; step?: number } = {};
+    const out: {
+      vertical?: string;
+      email?: string;
+      plan?: string;
+      cycle?: "monthly" | "annual";
+      next?: string;
+    } = {};
     if (typeof search.vertical === "string") out.vertical = search.vertical;
     if (typeof search.email === "string") out.email = search.email;
-    if (typeof search.promo === "string") out.promo = search.promo;
-    if ([1, 2, 3, 4].includes(Number(search.step))) out.step = Number(search.step);
+    if (typeof search.plan === "string" && search.plan.trim()) {
+      out.plan = search.plan.trim().toLowerCase();
+    }
+    if (search.cycle === "annual" || search.cycle === "monthly") out.cycle = search.cycle;
+    if (
+      typeof search.next === "string" &&
+      search.next.startsWith("/") &&
+      !search.next.startsWith("//")
+    ) {
+      out.next = search.next;
+    }
     return out;
   },
   component: RegisterPage,
@@ -242,10 +276,20 @@ function staffLeaf<TPath extends string>(path: TPath, component: RouteComponent)
   return createRoute({ getParentRoute: () => staffRoute, path, component });
 }
 
+function parseBookingSearch(search: Record<string, unknown>): { booking?: string } {
+  return typeof search.booking === "string" && search.booking.trim()
+    ? { booking: search.booking.trim() }
+    : {};
+}
+
 const consoleOverviewRoute = consoleLeaf("/console/overview", ConsoleOverviewPage);
 const consoleTenantsRoute = consoleLeaf("/console/tenants", ConsoleTenantsPage);
-const consoleBookingsRoute = consoleLeaf("/console/bookings", ConsoleBookingsPage);
-const consoleBookingDetailRoute = consoleLeaf("/console/bookings/$id", ConsoleBookingDetailPage);
+const consoleBookingsRoute = createRoute({
+  getParentRoute: () => consoleRoute,
+  path: "/console/bookings",
+  validateSearch: parseBookingSearch,
+  component: ConsoleBookingsPage,
+});
 const consoleUsersRoute = consoleLeaf("/console/users", ConsoleUsersPage);
 const consoleDomainsRoute = consoleLeaf("/console/domains", ConsoleDomainsPage);
 const consolePayoutsRoute = consoleLeaf("/console/payouts", ConsolePayoutsPage);
@@ -294,9 +338,13 @@ const addonsRoute = tenantLeaf("/addons", AddonsPage);
 const facilitiesRoute = tenantLeaf("/facilities", FacilitiesPage);
 const instructorsRoute = tenantLeaf("/instructors", InstructorsPage);
 const instructorMasterRoute = tenantLeaf("/instructors/master", InstructorMasterPage);
-const bookingsRoute = tenantLeaf("/bookings", BookingsPage);
+const bookingsRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/bookings",
+  validateSearch: parseBookingSearch,
+  component: BookingsPage,
+});
 const bookingNewRoute = tenantLeaf("/bookings/new", BookingFormPage);
-const bookingDetailRoute = tenantLeaf("/bookings/$id", TenantBookingDetailPage);
 const bookingEditRoute = tenantLeaf("/bookings/$id/edit", BookingFormPage);
 const calendarRoute = tenantLeaf("/calendar", CalendarPage);
 const usersRoute = tenantLeaf("/users", UsersPage);
@@ -317,13 +365,31 @@ const eventEditRoute = tenantLeaf("/events/$id/edit", EventFormPage);
 const paymentRoute = tenantLeaf("/payment", PaymentPage);
 const invoicesRoute = tenantLeaf("/invoices", InvoicesPage);
 const promosRoute = tenantLeaf("/promos", PromosPage);
-const customersRoute = tenantLeaf("/customers", CustomersPage);
+const customersRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/customers",
+  validateSearch: (search: Record<string, unknown>): { q?: string } =>
+    typeof search.q === "string" && search.q.trim() ? { q: search.q.trim() } : {},
+  component: CustomersPage,
+});
 const packagesRoute = tenantLeaf("/packages", PackagesPage);
 const settingsRoute = tenantLeaf("/settings", SettingsPage);
 const billingRoute = tenantLeaf("/billing", BillingPage);
 const billingPortalRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/billing/portal",
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { plan?: string; cycle?: "monthly" | "annual" } => {
+    const out: { plan?: string; cycle?: "monthly" | "annual" } = {};
+    if (typeof search.plan === "string" && search.plan.trim()) {
+      out.plan = search.plan.trim().toLowerCase();
+    }
+    if (search.cycle === "annual" || search.cycle === "monthly") {
+      out.cycle = search.cycle;
+    }
+    return out;
+  },
   beforeLoad: () => {
     requireAuth();
     requireRole(["owner", "superadmin"]);
@@ -361,7 +427,6 @@ const routeTree = rootRoute.addChildren([
       consoleOverviewRoute,
       consoleTenantsRoute,
       consoleBookingsRoute,
-      consoleBookingDetailRoute,
       consoleUsersRoute,
       consoleDomainsRoute,
       consolePayoutsRoute,
@@ -391,7 +456,6 @@ const routeTree = rootRoute.addChildren([
       instructorMasterRoute,
       bookingsRoute,
       bookingNewRoute,
-      bookingDetailRoute,
       bookingEditRoute,
       calendarRoute,
       usersRoute,

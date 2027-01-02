@@ -1,60 +1,88 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import * as React from "react";
-import { PasswordField } from "@/features/registration/AuthFields";
-import { readRegistrationDraft, saveRegistrationDraft } from "@/features/registration/draft";
+import { OtpInput, PasswordField } from "@/features/registration/AuthFields";
 import {
   BUSINESS_CATEGORIES,
   isColor,
   isVertical,
-  logoError,
   normalizeWhatsApp,
   type PublicTemplate,
-  type RegistrationDraft,
   TEMPLATE_IDS,
   TIMEZONES,
-  validStep,
 } from "@/features/registration/model";
+import { RegisterTemplateStep } from "@/features/registration/RegisterTemplateStep";
 import {
   type SlugServerError,
   SubdomainField,
   slugifyTenant,
-  TENANT_DOMAIN_SUFFIX,
   useSlugAvailability,
 } from "@/features/registration/SubdomainField";
-import { TemplateThumbnail } from "@/features/registration/templateThumbnail";
-import { PreviewFrame } from "@/features/registration/WebsitePreview";
 import { AuthFlow } from "@/layout/AuthLayout";
 import { publicApi } from "@/lib/api";
 import { homeForRole, useAuth } from "@/lib/auth";
+import { type BillingCycleParam, billingPortalPath } from "@/lib/post-auth";
 import { Button } from "@/shared/Button";
-import { Dialog } from "@/shared/Dialog";
+import { FilterDropdown } from "@/shared/FilterDropdown";
 import { GOOGLE_ENABLED, GoogleButton } from "@/shared/GoogleButton";
 import { Field, Input } from "@/shared/Input";
-import { IconEye, IconGoogle } from "@/shared/icons";
-import { StatePanel } from "@/shared/StatePanel";
-import { LoadingState } from "@/shared/States";
+import { IconGoogle } from "@/shared/icons";
 import { TURNSTILE_ENABLED, TurnstileWidget } from "@/shared/TurnstileWidget";
 
-const STEPS = ["Akun", "Perusahaan", "Template", "Aktivasi"];
+const REG_GRANT_KEY = "sesify.reg_grant";
 const SIX = ["sporty", "clinical", "wellness", "athletic", "daun-raga", "korta"];
-type Promo = {
-  promo_code: string;
-  trial_days: number;
-  remaining_activations?: number;
-  expires_at?: string;
-  confirmed_on_activation: true;
-};
-async function validatePromo(code: string): Promise<Promo> {
-  const res = await publicApi.post("/api/public/v1/auth/registration-promos/validate", {
-    promo_code: code || undefined,
-  });
-  return (res.data as { data: Promo }).data;
+
+type StoredGrant = { grant: string; email: string; expiresAt: number };
+type Screen = "email" | "otp" | "personal" | "company" | "template";
+
+function readStoredGrant(): StoredGrant | null {
+  try {
+    const raw = window.localStorage.getItem(REG_GRANT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredGrant>;
+    if (
+      typeof parsed.grant !== "string" ||
+      typeof parsed.email !== "string" ||
+      typeof parsed.expiresAt !== "number" ||
+      parsed.expiresAt <= Date.now()
+    ) {
+      window.localStorage.removeItem(REG_GRANT_KEY);
+      return null;
+    }
+    return { grant: parsed.grant, email: parsed.email, expiresAt: parsed.expiresAt };
+  } catch {
+    return null;
+  }
 }
+
+function saveStoredGrant(data: StoredGrant | null) {
+  try {
+    if (!data) window.localStorage.removeItem(REG_GRANT_KEY);
+    else window.localStorage.setItem(REG_GRANT_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+}
+
+function apiErr(err: unknown): { code?: string; message: string; data?: Record<string, unknown> } {
+  const resp = (
+    err as {
+      response?: {
+        data?: { error_code?: string; message?: string; data?: Record<string, unknown> };
+      };
+    }
+  )?.response?.data;
+  return {
+    code: resp?.error_code,
+    message: resp?.message ?? "Permintaan gagal. Silakan coba lagi.",
+    data: resp?.data,
+  };
+}
+
 async function fetchTemplates(): Promise<PublicTemplate[]> {
   const res = await publicApi.get("/api/public/v1/templates");
   const items = (res.data as { data?: { items?: PublicTemplate[] } })?.data?.items;
-  if (!Array.isArray(items)) throw new Error("Katalog belum tersedia.");
+  if (!Array.isArray(items)) return [];
   return items.filter(
     (item) =>
       TEMPLATE_IDS.includes(item.id) &&
@@ -62,201 +90,203 @@ async function fetchTemplates(): Promise<PublicTemplate[]> {
       typeof item.font === "string",
   );
 }
+
+function MailIconBadge() {
+  return (
+    <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-[14px] bg-tealTint text-tealDeep dark:bg-tealDeep/30 dark:text-mint">
+      <svg
+        className="h-5 w-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75"
+        />
+      </svg>
+    </div>
+  );
+}
+
 export default function RegisterPage() {
-  const { register, resendVerification, user } = useAuth();
+  const { user, acceptTokens } = useAuth();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as {
     vertical?: string;
     email?: string;
-    promo?: string;
-    step?: number;
+    plan?: string;
+    cycle?: BillingCycleParam;
   };
-  const [step, setStep] = React.useState(1);
-  const [draft, setDraft] = React.useState<RegistrationDraft>(() => ({
-    version: 1,
-    expiresAt: Date.now() + 86_400_000,
-    businessName: "",
-    slug: "",
-    slugEdited: false,
-    vertical: isVertical(search.vertical) ? search.vertical : "padel",
-    templateId: "",
-    color: "#2365CE",
-    explicitTemplate: false,
-    deferred: false,
-    promo: search.promo?.trim().toUpperCase() ?? "",
-    step: 1,
-    category: "padel-sports",
-    timezone: "Asia/Jakarta",
-  }));
-  const [hydrated, setHydrated] = React.useState(false);
-  const [storageUnavailable, setStorageUnavailable] = React.useState(false);
-  const [name, setName] = React.useState("");
+  const planParam = search.plan?.trim().toLowerCase() ?? "";
+  const cycleParam: BillingCycleParam | undefined =
+    search.cycle === "annual" || search.cycle === "monthly" ? search.cycle : undefined;
+  const portalSearch = React.useMemo(
+    () => (planParam ? { plan: planParam, ...(cycleParam ? { cycle: cycleParam } : {}) } : {}),
+    [planParam, cycleParam],
+  );
+  const loginNext = planParam
+    ? billingPortalPath(planParam, cycleParam ?? "monthly")
+    : "/billing/portal";
+
+  const [screen, setScreen] = React.useState<Screen>("email");
   const [email, setEmail] = React.useState(search.email ?? "");
+  const [challengeId, setChallengeId] = React.useState("");
+  const [otpCode, setOtpCode] = React.useState("");
+  const [cooldown, setCooldown] = React.useState(0);
+  const [grant, setGrant] = React.useState<StoredGrant | null>(null);
+  const [google, setGoogle] = React.useState<{ credential: string; expires: number } | null>(null);
+  const [name, setName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [google, setGoogle] = React.useState<{ credential: string; expires: number } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [accountCreated, setAccountCreated] = React.useState(false);
-  const [sentTo, setSentTo] = React.useState("");
-  const [resendNote, setResendNote] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [businessName, setBusinessName] = React.useState("");
+  const [slug, setSlug] = React.useState("");
+  const [slugEdited, setSlugEdited] = React.useState(false);
+  const [vertical] = React.useState(isVertical(search.vertical) ? search.vertical : "padel");
+  const [category, setCategory] = React.useState("padel-sports");
+  const [timezone, setTimezone] = React.useState("Asia/Jakarta");
+  const [templateId, setTemplateId] = React.useState("");
   const [token, setToken] = React.useState<string | null>(null);
   const [turnstileKey, setTurnstileKey] = React.useState(0);
-  const [logoUrl, setLogoUrl] = React.useState("");
-  const [preview, setPreview] = React.useState<PublicTemplate | null>(null);
-  const [agree, setAgree] = React.useState(false);
-  const [promoInput, setPromoInput] = React.useState(draft.promo);
-  const [promoNote, setPromoNote] = React.useState("");
-  const [validatedPromo, setValidatedPromo] = React.useState<Promo | null>(null);
-  const [promoFallback, setPromoFallback] = React.useState<Promo | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [emailTaken, setEmailTaken] = React.useState<string | null>(null);
   const [slugServerError, setSlugServerError] = React.useState<SlugServerError | null>(null);
-  const justRegistered = React.useRef(false);
-  const submitting = React.useRef(false);
+  const completingRef = React.useRef(false);
+  const googleAutoSentRef = React.useRef<string | null>(null);
+
   const templates = useQuery({ queryKey: ["registration-templates"], queryFn: fetchTemplates });
+  const items = React.useMemo(
+    () =>
+      SIX.map((id) => templates.data?.find((t) => t.id === id)).filter(
+        (t): t is PublicTemplate => !!t,
+      ),
+    [templates.data],
+  );
+  const selectedTemplate = items.find((t) => t.id === templateId) ?? items[0];
+
+  React.useEffect(() => {
+    const existing = readStoredGrant();
+    if (existing) {
+      setGrant(existing);
+      setEmail(existing.email);
+      setScreen("personal");
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!user || completingRef.current) return;
+    if (user.role === "owner" && user.tenant_status === "pending_payment") {
+      void navigate({ to: "/billing/portal", search: portalSearch, replace: true });
+      return;
+    }
+    void navigate({ to: homeForRole(user.role), replace: true });
+  }, [user, navigate, portalSearch]);
+
+  React.useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = window.setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldown]);
+
   const slugCheck = useSlugAvailability({
-    businessName: draft.businessName,
-    slug: draft.slug ?? "",
-    enabled: hydrated && step === 2 && !accountCreated,
+    businessName,
+    slug,
+    enabled: screen === "company",
     paused: !!slugServerError,
   });
-  const slugBlockedReason = slugServerError
-    ? slugServerError.message
-    : slugCheck.status === "unavailable" && slugCheck.data
-      ? slugCheck.data.reason === "taken"
-        ? "Subdomain sudah dipakai. Pilih subdomain lain atau gunakan saran yang tersedia."
-        : slugCheck.data.reason === "reserved"
-          ? "Subdomain tidak dapat dipakai. Pilih subdomain lain atau gunakan saran yang tersedia."
-          : "Subdomain tidak valid. Gunakan huruf kecil, angka, dan tanda hubung (maks. 63 karakter)."
-      : null;
-  const resolvedSlug =
-    slugCheck.status === "available" && slugCheck.data?.slug
-      ? slugCheck.data.slug
-      : draft.slug?.trim()
-        ? slugifyTenant(draft.slug.trim())
-        : slugifyTenant(draft.businessName);
-  const websitePreviewUrl = resolvedSlug ? `https://${resolvedSlug}${TENANT_DOMAIN_SUFFIX}` : "—";
-  React.useEffect(() => {
-    if (step !== 4 || accountCreated) return;
-    let cancelled = false;
-    void validatePromo(draft.promo)
-      .then((promo) => {
-        if (!cancelled) {
-          setValidatedPromo(promo);
-          setPromoNote("");
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setValidatedPromo(null);
-          setPromoNote(
-            (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-              "Promo tidak dapat divalidasi.",
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [step, draft.promo, accountCreated]);
-  const items = SIX.map((id) => templates.data?.find((t) => t.id === id)).filter(
-    (t): t is PublicTemplate => !!t,
-  );
-  const selected = items.find((t) => t.id === draft.templateId);
-  const category =
-    BUSINESS_CATEGORIES.find((c) => c.value === draft.category) ?? BUSINESS_CATEGORIES[0];
-  const timezone = TIMEZONES.find((t) => t.value === draft.timezone) ?? TIMEZONES[0];
-  React.useEffect(() => {
-    let cancelled = false;
-    void readRegistrationDraft().then((stored) => {
-      if (cancelled) return;
-      if (stored) {
-        const slugEdited = stored.slugEdited ?? false;
-        setDraft({
-          ...stored,
-          slug: stored.slug ?? (slugEdited ? "" : slugifyTenant(stored.businessName)),
-          slugEdited,
-          category: stored.category ?? "padel-sports",
-          timezone: stored.timezone ?? "Asia/Jakarta",
-          step: 1,
-        });
-        setPromoInput(stored.promo);
-        if (stored.tenantId) setAccountCreated(true);
-      }
-      setHydrated(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  React.useEffect(() => {
-    if (!hydrated || busy || accountCreated || user) return;
-    const timer = window.setTimeout(() => {
-      void saveRegistrationDraft({ ...draft, step }).then((saved) => setStorageUnavailable(!saved));
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [draft, step, hydrated, busy, accountCreated, user]);
-  React.useEffect(() => {
-    if (!draft.logo) {
-      setLogoUrl("");
-      return;
-    }
-    const url = URL.createObjectURL(draft.logo);
-    setLogoUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [draft.logo]);
-  React.useEffect(() => {
-    if (!hydrated || !templates.data?.length) return;
-    if (!draft.templateId || !templates.data.some((t) => t.id === draft.templateId)) {
-      const first = templates.data.find((t) => t.id === "sporty") ?? templates.data[0];
-      setDraft((d) => ({ ...d, templateId: first.id, color: first.primary_color }));
-    }
-  }, [hydrated, templates.data, draft.templateId]);
-  React.useEffect(() => {
-    if (user)
-      void navigate({
-        to:
-          justRegistered.current && user.role === "owner" ? "/onboarding" : homeForRole(user.role),
-        replace: true,
-      });
-  }, [user, navigate]);
-  React.useEffect(() => {
-    const title = document.title;
-    document.title = accountCreated ? "Verifikasi email — SESIFY" : "Daftar — SESIFY";
-    return () => {
-      document.title = title;
-    };
-  }, [accountCreated]);
-  function accountValid() {
-    return (
-      !!name.trim() &&
-      /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) &&
-      /^\+62\d{8,13}$/.test(normalizeWhatsApp(phone)) &&
-      (google ? google.expires > Date.now() : password.length >= 8)
-    );
-  }
-  function goTo(next: number) {
+
+  function resetEmail() {
+    saveStoredGrant(null);
+    googleAutoSentRef.current = null;
+    setGrant(null);
+    setGoogle(null);
+    setChallengeId("");
+    setOtpCode("");
     setError(null);
-    if (next > 1 && !accountValid()) {
-      setStep(1);
-      setError("Lengkapi nama, email, WhatsApp, dan kata sandi atau hubungkan ulang Google.");
+    setEmailTaken(null);
+    setScreen("email");
+  }
+
+  const sendOtpForEmail = React.useCallback(
+    async (rawEmail: string) => {
+      const cleaned = rawEmail.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleaned)) {
+        setError("Masukkan alamat email yang valid.");
+        return;
+      }
+      if (TURNSTILE_ENABLED && !token) {
+        setError("Selesaikan verifikasi keamanan terlebih dahulu.");
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      setEmailTaken(null);
+      try {
+        const res = await publicApi.post("/api/public/v1/auth/register/otp/request", {
+          email: cleaned,
+          turnstile_token: token ?? "",
+        });
+        const data = (res.data as { data: { challenge_id: string; resend_after_seconds: number } })
+          .data;
+        setEmail(cleaned);
+        setChallengeId(data.challenge_id);
+        setCooldown(data.resend_after_seconds || 60);
+        setOtpCode("");
+        setScreen("otp");
+      } catch (err) {
+        const e2 = apiErr(err);
+        if (e2.code === "EMAIL_TAKEN") setEmailTaken(cleaned);
+        else setError(e2.message);
+        setToken(null);
+        setTurnstileKey((k) => k + 1);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [token],
+  );
+
+  async function verifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    const code = otpCode.replace(/\D/g, "");
+    if (code.length !== 6) {
+      setError("Masukkan 6 digit kode verifikasi.");
       return;
     }
-    if (next >= 3 && draft.businessName.trim() && slugBlockedReason) {
-      setStep(2);
-      setError(slugBlockedReason);
-      return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await publicApi.post("/api/public/v1/auth/register/otp/verify", {
+        challenge_id: challengeId,
+        code,
+      });
+      const data = (
+        res.data as {
+          data: { registration_grant: string; email: string; expires_in_minutes: number };
+        }
+      ).data;
+      const saved: StoredGrant = {
+        grant: data.registration_grant,
+        email: data.email,
+        expiresAt: Date.now() + (data.expires_in_minutes || 30) * 60_000,
+      };
+      saveStoredGrant(saved);
+      setGrant(saved);
+      setEmail(saved.email);
+      setError(null);
+      setScreen("personal");
+    } catch (err) {
+      setError(apiErr(err).message);
+    } finally {
+      setBusy(false);
     }
-    setStep(validStep(next, draft));
   }
-  function chooseTemplate(item: PublicTemplate) {
-    setDraft((d) => ({
-      ...d,
-      templateId: item.id,
-      color: item.primary_color,
-      explicitTemplate: true,
-      deferred: false,
-    }));
-  }
+
   const handleGoogle = React.useCallback((credential: string) => {
     try {
       const part = credential.split(".")[1];
@@ -266,814 +296,454 @@ export default function RegisterPage() {
         exp?: number;
       };
       if (!claims.email || !claims.exp || claims.exp * 1000 <= Date.now()) throw new Error();
+      saveStoredGrant(null);
+      setGrant(null);
       setGoogle({ credential, expires: claims.exp * 1000 });
-      setEmail(claims.email);
+      setEmail(claims.email.trim().toLowerCase());
       if (claims.name) setName(claims.name);
-      setPassword("");
       setError(null);
+      setEmailTaken(null);
     } catch {
-      setError("Kredensial Google tidak tersedia. Hubungkan ulang Google.");
+      setError("Kredensial Google tidak tersedia. Coba ulang.");
     }
   }, []);
-  const handleGoogleError = React.useCallback((message: string) => setError(message), []);
-  async function submit() {
-    if (submitting.current || accountCreated) return;
-    if (!accountValid()) {
-      goTo(1);
-      return;
-    }
-    if (slugBlockedReason) {
-      setStep(2);
-      setError(slugBlockedReason);
-      return;
-    }
-    if (!selected) {
-      goTo(3);
-      setError("Pilih template yang tersedia.");
-      return;
-    }
-    if (!agree) {
-      setError("Setujui syarat dan kebijakan privasi untuk melanjutkan.");
-      return;
-    }
-    if (TURNSTILE_ENABLED && !token) {
-      setError("Selesaikan verifikasi keamanan terlebih dahulu.");
-      return;
-    }
+
+  React.useEffect(() => {
     if (
-      !validatedPromo ||
-      promoInput.trim().toUpperCase() !== draft.promo ||
-      (draft.promo && validatedPromo.promo_code !== draft.promo)
+      google &&
+      screen === "email" &&
+      (!TURNSTILE_ENABLED || token) &&
+      googleAutoSentRef.current !== google.credential
     ) {
-      setError("Tunggu validasi promo sebelum aktivasi.");
+      googleAutoSentRef.current = google.credential;
+      void sendOtpForEmail(email);
+    }
+  }, [google, screen, token, email, sendOtpForEmail]);
+
+  function nextFromPersonal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError("Nama lengkap wajib diisi.");
       return;
     }
-    submitting.current = true;
+    if (!/^\+62\d{8,13}$/.test(normalizeWhatsApp(phone))) {
+      setError("Nomor WhatsApp belum valid (contoh: 812-3456-7890).");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Kata sandi minimal 8 karakter.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Konfirmasi kata sandi tidak sama.");
+      return;
+    }
+    setError(null);
+    setScreen("company");
+  }
+
+  function nextFromCompany(e: React.FormEvent) {
+    e.preventDefault();
+    if (!businessName.trim()) {
+      setError("Nama perusahaan / venue wajib diisi.");
+      return;
+    }
+    if (slugServerError || slugCheck.status === "unavailable") {
+      setError(slugServerError?.message ?? "Subdomain belum tersedia. Pilih yang lain.");
+      return;
+    }
+    setError(null);
+    setScreen("template");
+  }
+
+  async function completeRegistration() {
     setBusy(true);
     setError(null);
+    setSlugServerError(null);
+    completingRef.current = true;
     try {
-      await saveRegistrationDraft({ ...draft, step: 4 });
-      justRegistered.current = true;
-      const result = await register({
-        business_name: draft.businessName.trim(),
-        slug: draft.slug?.trim() || undefined,
-        vertical: draft.vertical,
+      const res = await publicApi.post("/api/public/v1/auth/register/complete", {
+        registration_grant: grant?.grant,
+        ...(google ? { google_credential: google.credential } : {}),
+        password,
+        business_name: businessName.trim(),
+        slug: slug.trim() || undefined,
+        vertical,
         name: name.trim(),
-        email,
         phone: normalizeWhatsApp(phone),
-        timezone: timezone.value,
-        business_category: category.value,
-        ...(google ? { google_credential: google.credential } : { password }),
-        promo_code: draft.promo || undefined,
+        timezone,
+        business_category: category,
         turnstile_token: token ?? "",
-        website: { template_id: selected.id, primary_color: selected.primary_color },
+        ...(selectedTemplate
+          ? {
+              website: {
+                template_id: selectedTemplate.id,
+                primary_color: selectedTemplate.primary_color,
+              },
+            }
+          : {}),
       });
-      setAccountCreated(true);
-      setPassword("");
-      setGoogle(null);
-      if (result.verificationSent) setSentTo(result.email ?? email);
+      const data = (
+        res.data as { data: { tokens: { access_token: string; refresh_token: string } } }
+      ).data;
+      saveStoredGrant(null);
+      setGrant(null);
+      await acceptTokens(data.tokens);
+      void navigate({ to: "/billing/portal", search: portalSearch, replace: true });
     } catch (err) {
-      justRegistered.current = false;
-      const response = (
-        err as {
-          response?: {
-            status?: number;
-            data?: {
-              message?: string;
-              code?: unknown;
-              error_code?: string;
-              data?: {
-                account_created?: boolean;
-                email?: string;
-                slug?: string;
-                suggestion?: string;
-                fallback?: Promo;
-              };
-            };
-          };
-        }
-      )?.response;
-      const errorCode =
-        response?.data?.error_code ??
-        (typeof response?.data?.code === "string" ? response.data.code : undefined);
-      if (response?.data?.data?.account_created) {
-        setAccountCreated(true);
-        setPassword("");
-        setGoogle(null);
-        setSentTo(response.data.data.email ?? email);
-        setError(
-          "Akun sudah dibuat, tetapi email belum terkirim. Kirim ulang verifikasi di bawah.",
-        );
+      completingRef.current = false;
+      const e2 = apiErr(err);
+      if (e2.code === "INVALID_GRANT" || e2.code === "GRANT_EXPIRED") {
+        resetEmail();
+        setError(e2.message);
+      } else if (e2.code === "EMAIL_TAKEN") {
+        setEmailTaken(email.trim().toLowerCase());
+        setError(e2.message);
       } else if (
-        errorCode === "INVALID_SLUG" ||
-        errorCode === "RESERVED_SLUG" ||
-        errorCode === "SLUG_TAKEN"
+        e2.code === "INVALID_SLUG" ||
+        e2.code === "RESERVED_SLUG" ||
+        e2.code === "SLUG_TAKEN"
       ) {
-        const reason =
-          errorCode === "INVALID_SLUG"
-            ? "invalid"
-            : errorCode === "RESERVED_SLUG"
-              ? "reserved"
-              : "taken";
-        const fallbackMessage =
-          reason === "invalid"
-            ? "Subdomain tidak valid."
-            : reason === "reserved"
-              ? "Subdomain tidak dapat dipakai."
-              : "Subdomain sudah dipakai.";
         setSlugServerError({
-          slug: response?.data?.data?.slug ?? draft.slug ?? "",
-          reason,
-          message: response?.data?.message || fallbackMessage,
-          suggestion: response?.data?.data?.suggestion ?? "",
+          slug: String(e2.data?.slug ?? slug),
+          reason:
+            e2.code === "INVALID_SLUG"
+              ? "invalid"
+              : e2.code === "RESERVED_SLUG"
+                ? "reserved"
+                : "taken",
+          message: e2.message,
+          suggestion: String(e2.data?.suggestion ?? ""),
         });
-        setError(null);
-        setStep(2);
-      } else if (errorCode === "REGISTRATION_PROMO_UNAVAILABLE") {
-        setPromoFallback(response?.data?.data?.fallback ?? null);
-        setError(
-          "Promo tidak lagi tersedia. Pilih trial default secara eksplisit untuk melanjutkan.",
-        );
-      } else if (errorCode === "REGISTRATION_TEMPLATE_UNAVAILABLE") {
-        await templates.refetch();
-        setStep(3);
-        setError("Template ini sudah tidak tersedia. Pilih tampilan lain.");
-      } else
-        setError(
-          response?.status === 409
-            ? "Email sudah terdaftar. Silakan masuk."
-            : (response?.data?.message ?? "Pendaftaran gagal. Coba lagi."),
-        );
+        setScreen("company");
+      } else {
+        setError(e2.message);
+      }
       setToken(null);
       setTurnstileKey((k) => k + 1);
     } finally {
       setBusy(false);
-      submitting.current = false;
     }
   }
-  async function acceptFallback() {
-    if (!promoFallback) return;
-    if (google && google.expires <= Date.now()) {
-      setStep(1);
-      setError(
-        "Kredensial Google kedaluwarsa. Hubungkan ulang Google; data perusahaan dan template tetap tersimpan.",
-      );
-      return;
-    }
-    setDraft((d) => ({ ...d, promo: promoFallback.promo_code }));
-    setPromoInput(promoFallback.promo_code);
-    setPromoFallback(null);
-    setError("");
-  }
-  async function resend() {
-    setBusy(true);
-    setError(null);
-    try {
-      await resendVerification(sentTo || email);
-      setResendNote("Email verifikasi terkirim. Cek kotak masuk atau spam.");
-    } catch {
-      setError("Email belum berhasil dikirim. Coba lagi beberapa menit lagi.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  function upload(file?: File) {
-    if (!file) return;
-    const message = logoError(file);
-    if (message) {
-      setError(message);
-      return;
-    }
-    setError(null);
-    setDraft((d) => ({ ...d, logo: file }));
-  }
-  const badge = (template: PublicTemplate) =>
-    template.plans?.length ? template.plans.join(" / ") : "";
+
+  const flowWidth =
+    screen === "template" ? 1180 : screen === "personal" || screen === "company" ? 620 : 500;
+
   return (
-    <AuthFlow
-      steps={STEPS}
-      step={step}
-      onStep={accountCreated ? undefined : goTo}
-      width={accountCreated || step === 1 ? 490 : step === 2 ? 580 : step === 3 ? 1040 : 920}
-    >
-      {accountCreated ? (
-        <section className="auth-card auth-stack">
-          <h1>Cek email Anda</h1>
-          <p className="auth-description">
-            Klik tautan verifikasi yang dikirim ke {sentTo || "alamat email pendaftaran Anda"} untuk
-            mengaktifkan akun. Pilihan website dan logo Anda tetap tersimpan.
-          </p>
-          {!sentTo ? (
-            <Field label="Email pendaftaran" htmlFor="register-resend-email">
-              <Input
-                id="register-resend-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </Field>
-          ) : null}
-          {error ? (
-            <p role="alert" className="auth-error">
-              {error}
-            </p>
-          ) : null}
-          {resendNote ? <p role="status">{resendNote}</p> : null}
-          <Button className="auth-primary" disabled={busy || !email} onClick={() => void resend()}>
-            Kirim ulang email
-          </Button>
-          <Link to="/login" className="auth-back">
-            Sudah verifikasi? Masuk →
-          </Link>
-        </section>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (step < 4) goTo(step + 1);
-            else void submit();
-          }}
-        >
-          {step === 1 ? (
-            <section className="auth-card">
-              <h1>Buat akun pemilik</h1>
+    <AuthFlow center={screen !== "template"} width={flowWidth}>
+      <div key={screen} className="auth-screen-enter w-full">
+        {screen === "email" ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendOtpForEmail(email);
+            }}
+            className="auth-card auth-stack"
+          >
+            <div>
+              <h1>Buat akun Sesify</h1>
               <p className="auth-description">
-                Trial gratis 1 bulan penuh · Tanpa kartu kredit · 0% potongan komisi.
+                Verifikasi email dulu untuk memulai. Setelah profil siap, lanjutkan pilih paket
+                &amp; pembayaran.
               </p>
-              <div className="mt-5">
-                {GOOGLE_ENABLED ? (
-                  <GoogleButton onCredential={handleGoogle} onError={handleGoogleError} />
-                ) : (
-                  <Button
-                    block
-                    disabled
-                    className="auth-sso"
-                    title="Google belum tersedia: konfigurasi Google Client ID belum diisi."
-                  >
-                    <IconGoogle size={16} />
-                    Daftar Cepat dengan Google
-                  </Button>
-                )}
-              </div>
-              <div className="auth-divider">atau isi manual</div>
-              {google ? (
-                <p role="status" className="mb-4 auth-link">
-                  Google terhubung · {email}{" "}
-                  <button type="button" className="underline" onClick={() => setGoogle(null)}>
-                    Ganti
-                  </button>
-                </p>
-              ) : null}
-              <div className="auth-stack">
-                <Field label="Nama Lengkap" htmlFor="register-name" required>
-                  <Input
-                    id="register-name"
-                    required
-                    autoComplete="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Contoh: Raka Pratama"
-                  />
-                </Field>
-                <Field label="Email" htmlFor="register-email" required>
-                  <Input
-                    id="register-email"
-                    required
-                    type="email"
-                    autoComplete="email"
-                    readOnly={!!google}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="owner@perusahaan.id"
-                  />
-                </Field>
-                <Field
-                  label="Nomor WhatsApp"
-                  htmlFor="register-phone"
+            </div>
+            {GOOGLE_ENABLED ? (
+              <>
+                <GoogleButton onCredential={handleGoogle} onError={(msg) => setError(msg)} />
+                <div className="auth-divider">atau dengan email</div>
+              </>
+            ) : (
+              <Button block disabled className="auth-sso">
+                <IconGoogle size={16} />
+                Daftar dengan Google (belum aktif)
+              </Button>
+            )}
+            {google ? (
+              <p role="status" className="text-[12.5px] font-medium text-tealDeep dark:text-mint">
+                Google terhubung ({email}). Selesaikan verifikasi keamanan untuk mengirim kode OTP.
+              </p>
+            ) : (
+              <Field label="Email Pemilik" htmlFor="reg-email" required>
+                <Input
+                  id="reg-email"
+                  type="email"
                   required
-                  hint="Digunakan untuk notifikasi booking masuk & aktivasi akun."
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailTaken) setEmailTaken(null);
+                  }}
+                  placeholder="owner@venue.id"
+                />
+              </Field>
+            )}
+            {emailTaken ? (
+              <div
+                role="alert"
+                className="auth-error flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>Email {emailTaken} sudah terdaftar.</span>
+                <Link
+                  to="/login"
+                  search={{ email: emailTaken, next: loginNext }}
+                  className="font-bold underline"
                 >
-                  <div className="auth-phone">
-                    <span>+62</span>
-                    <Input
-                      id="register-phone"
-                      required
-                      type="tel"
-                      autoComplete="tel-national"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value.replace(/[^\d -]/g, ""))}
-                      placeholder="812-3456-7890"
-                    />
-                  </div>
-                </Field>
-                {!google ? (
-                  <PasswordField value={password} onChange={setPassword} label="Kata Sandi" />
-                ) : null}
-                <Button type="submit" className="auth-primary" disabled={!hydrated || busy}>
-                  Lanjutkan ke Profil Perusahaan →
-                </Button>
+                  Masuk →
+                </Link>
               </div>
-            </section>
-          ) : null}
-          {step === 2 ? (
-            <section className="auth-card">
-              <h1>Profil &amp; branding perusahaan</h1>
-              <p className="auth-description">
-                Lengkapi identitas bisnis untuk workspace & halaman booking Anda.
+            ) : null}
+            {error ? (
+              <p role="alert" className="auth-error">
+                {error}
               </p>
-              <div className="auth-stack mt-6">
-                <Field label="Nama Perusahaan" htmlFor="register-company" required>
-                  <Input
-                    id="register-company"
-                    required
-                    maxLength={160}
-                    value={draft.businessName}
-                    onChange={(e) => {
-                      const businessName = e.target.value;
-                      setSlugServerError(null);
-                      setError(null);
-                      setDraft((d) => ({
-                        ...d,
-                        businessName,
-                        slug: d.slugEdited ? d.slug : slugifyTenant(businessName),
-                      }));
-                    }}
-                    placeholder="Contoh: Padel Kuningan"
-                  />
-                </Field>
-                <SubdomainField
-                  slug={draft.slug ?? ""}
-                  businessName={draft.businessName}
-                  slugEdited={!!draft.slugEdited}
-                  state={slugCheck}
-                  serverError={slugServerError}
-                  onChange={(raw) => {
-                    setSlugServerError(null);
-                    setError(null);
-                    setDraft((d) =>
-                      raw === ""
-                        ? { ...d, slug: "", slugEdited: false }
-                        : { ...d, slug: raw.toLowerCase().replace(/\s+/g, "-"), slugEdited: true },
-                    );
-                  }}
-                  onReset={() => {
-                    setSlugServerError(null);
-                    setError(null);
-                    setDraft((d) => ({
-                      ...d,
-                      slug: slugifyTenant(d.businessName),
-                      slugEdited: false,
-                    }));
-                  }}
-                  onUseSuggestion={(suggestion) => {
-                    setSlugServerError(null);
-                    setError(null);
-                    setDraft((d) => ({ ...d, slug: suggestion, slugEdited: true }));
-                  }}
-                />
-                <fieldset>
-                  <legend className="mb-1.5 text-[12px] font-semibold">Kategori Bisnis</legend>
-                  <div className="flex flex-wrap gap-2">
-                    {BUSINESS_CATEGORIES.map((c) => (
-                      <button
-                        type="button"
-                        className="auth-category"
-                        key={c.value}
-                        aria-pressed={category.value === c.value}
-                        onClick={() =>
-                          setDraft((d) => ({ ...d, category: c.value, vertical: c.vertical }))
-                        }
-                      >
-                        {c.label}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-                <fieldset>
-                  <legend className="mb-1.5 text-[12px] font-semibold">
-                    Zona Waktu Operasional
-                  </legend>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {TIMEZONES.map((t, i) => (
-                      <button
-                        type="button"
-                        className="auth-timezone"
-                        key={t.value}
-                        aria-pressed={timezone.value === t.value}
-                        onClick={() => setDraft((d) => ({ ...d, timezone: t.value }))}
-                      >
-                        <div className="flex items-baseline gap-1.5">
-                          <strong>{t.label}</strong>
-                          <small>{t.hint}</small>
-                          <span className="ml-auto">{timezone.value === t.value ? "●" : "○"}</span>
-                        </div>
-                        <p>{["Jawa & Sumatra", "Bali & Sulawesi", "Maluku & Papua"][i]}</p>
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-                <div>
-                  <p className="mb-2 text-xs font-semibold">
-                    Logo Perusahaan{" "}
-                    <span className="font-normal auth-description">
-                      Opsional · Bisa diisi nanti
-                    </span>
-                  </p>
-                  <label
-                    htmlFor="register-logo"
-                    className="flex items-center gap-4 rounded-[18px] border border-dashed border-hairline p-5 cursor-pointer"
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      upload(e.dataTransfer.files[0]);
-                    }}
-                  >
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-subtle">
-                      {logoUrl ? (
-                        <img
-                          src={logoUrl}
-                          className="h-full w-full object-cover"
-                          alt="Logo perusahaan"
-                        />
-                      ) : (
-                        (draft.businessName || "SS")
-                          .split(/\s+/)
-                          .slice(0, 2)
-                          .map((s) => s[0])
-                          .join("")
-                          .toUpperCase()
-                      )}
-                    </span>
-                    <span>
-                      <strong>Klik untuk unggah atau drag & drop</strong>
-                      <small className="block mt-1 auth-description">
-                        PNG, JPG, WebP · Maks. 2 MB
-                      </small>
-                    </span>
-                    <input
-                      id="register-logo"
-                      className="sr-only"
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => {
-                        upload(e.target.files?.[0]);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  {draft.logo ? (
-                    <button
-                      type="button"
-                      className="auth-link mt-2 text-xs"
-                      onClick={() => setDraft((d) => ({ ...d, logo: undefined }))}
-                    >
-                      Hapus logo
-                    </button>
-                  ) : null}
-                </div>
-                <div className="flex items-center justify-between gap-3 pt-2">
-                  <button type="button" className="auth-pill !py-3" onClick={() => goTo(1)}>
-                    ← Kembali
-                  </button>
-                  <Button type="submit" className="auth-primary !w-auto">
-                    Pilih Template Website →
-                  </Button>
-                </div>
-              </div>
-            </section>
-          ) : null}
-          {step === 3 ? (
-            <section className="auth-card !p-5 sm:!p-7">
-              <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                <div>
-                  <h1>Pilih template halaman publik</h1>
-                  <p className="auth-description">
-                    Klik ikon mata untuk melihat pratinjau langsung dengan nama{" "}
-                    <strong>{draft.businessName || "perusahaan Anda"}</strong>.
-                  </p>
-                </div>
-                <span className="auth-description shrink-0">6 gaya visual</span>
-              </div>
-              {templates.isPending ? (
-                <LoadingState rows={3} />
-              ) : templates.isError ? (
-                <StatePanel
-                  kind="error"
-                  title="Katalog gagal dimuat"
-                  description="Periksa koneksi lalu coba lagi."
-                  role="alert"
-                  action={
-                    <Button type="button" onClick={() => void templates.refetch()}>
-                      Coba lagi
-                    </Button>
-                  }
-                />
-              ) : !items.length ? (
-                <StatePanel
-                  kind="empty"
-                  title="Template belum tersedia"
-                  description="Saat ini belum ada template yang dapat dipilih. Silakan periksa kembali nanti."
-                  action={
-                    <Button type="button" onClick={() => void templates.refetch()}>
-                      Muat ulang
-                    </Button>
-                  }
-                />
-              ) : (
-                <div className="auth-template-grid">
-                  {items.map((t) => (
-                    <article
-                      key={t.id}
-                      className="auth-template"
-                      data-selected={selected?.id === t.id}
-                    >
-                      <button
-                        type="button"
-                        className="block w-full text-left"
-                        onClick={() => chooseTemplate(t)}
-                        aria-label={`Pilih template ${t.title}`}
-                      >
-                        <TemplateThumbnail id={t.id} />
-                        <div className="auth-template-info">
-                          <div className="flex items-center justify-between gap-2">
-                            <h2>{t.title}</h2>
-                            {selected?.id === t.id ? (
-                              <small className="auth-link text-[10.5px]">✓ Dipilih</small>
-                            ) : t.id ===
-                              {
-                                "padel-sports": "sporty",
-                                "pilates-yoga": "wellness",
-                                klinik: "clinical",
-                                "gym-fitness": "athletic",
-                                "wellness-spa": "daun-raga",
-                              }[category.value] ? (
-                              <small className="text-[10px] auth-pill">Direkomendasikan</small>
-                            ) : null}
-                          </div>
-                          <p>{t.description}</p>
-                          <span className="flex flex-wrap gap-1.5">
-                            {badge(t)
-                              ? t.plans?.map((plan) => (
-                                  <small className="auth-tier" key={plan}>
-                                    {plan}
-                                  </small>
-                                ))
-                              : null}
-                          </span>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        className="auth-preview-eye absolute grid place-items-center"
-                        aria-label={`Pratinjau ${t.title}`}
-                        onClick={() => setPreview(t)}
-                      >
-                        <IconEye size={16} />
-                      </button>
-                    </article>
-                  ))}
-                </div>
-              )}
-              <div className="mt-7 flex items-center justify-between gap-4">
-                <button type="button" className="auth-back" onClick={() => goTo(2)}>
-                  ← Kembali
-                </button>
-                <Button type="submit" className="auth-primary max-w-[300px]" disabled={!selected}>
-                  Lanjutkan ke Aktivasi →
-                </Button>
-              </div>
-            </section>
-          ) : null}
-          {step === 4 ? (
-            <section>
-              <div className="mb-6 text-center">
-                <h1>Workspace Anda siap diaktifkan</h1>
-                <p className="auth-description">
-                  Periksa ringkasan, lalu mulai trial gratis SESIFY.
-                </p>
-              </div>
-              <div className="auth-summary">
-                <div className="auth-card">
-                  <div className="flex items-center gap-3 mb-5">
-                    {logoUrl ? (
-                      <img
-                        src={logoUrl}
-                        alt="Logo perusahaan"
-                        className="h-14 w-14 rounded-[14px] object-cover"
-                      />
-                    ) : null}
-                    <div>
-                      <h2 className="text-lg">{draft.businessName}</h2>
-                      <p className="auth-description">{email}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="auth-link ml-auto text-xs"
-                      onClick={() => goTo(2)}
-                    >
-                      Ubah
-                    </button>
-                  </div>
-                  <dl>
-                    {[
-                      ["Kategori", category.label],
-                      ["Zona waktu", `${timezone.label} · ${timezone.hint}`],
-                      ["Template", selected?.title ?? "—"],
-                      ["Website", websitePreviewUrl],
-                    ].map(([label, value]) => (
-                      <div className="auth-summary-row" key={label}>
-                        <dt>{label}</dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <button type="button" className="auth-link text-xs mt-3" onClick={() => goTo(3)}>
-                    Ganti template →
-                  </button>
-                  <div className="rounded-[16px] bg-subtle dark:bg-darkSubtle p-4 mt-5">
-                    <h2>
-                      {validatedPromo
-                        ? `Trial gratis ${validatedPromo.trial_days} hari`
-                        : "Memvalidasi trial…"}
-                    </h2>
-                    <p className="auth-description">
-                      {validatedPromo?.promo_code ? `Kode ${validatedPromo.promo_code}. ` : ""}
-                      {validatedPromo?.remaining_activations !== undefined
-                        ? `Sisa ${validatedPromo.remaining_activations} aktivasi. `
-                        : ""}
-                      Manfaat dikonfirmasi saat aktivasi. Alamat booking ditetapkan setelah
-                      aktivasi.
-                    </p>
-                  </div>
-                </div>
-                <div className="auth-card auth-stack">
-                  <h2 className="text-lg">Aktivasi Workspace</h2>
-                  <p className="auth-description">
-                    Tanpa kartu kredit. Semua pengaturan dapat diubah nanti.
-                  </p>
-                  <details className="rounded-[16px] border border-hairline p-4">
-                    <summary className="cursor-pointer font-bold">Punya kode promo?</summary>
-                    <div className="flex gap-2 mt-3">
-                      <label htmlFor="register-promo" className="sr-only">
-                        Kode promo
-                      </label>
-                      <Input
-                        id="register-promo"
-                        value={promoInput}
-                        placeholder="Kode promo"
-                        onChange={(e) => {
-                          setPromoInput(e.target.value.toUpperCase());
-                          setValidatedPromo(null);
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        onClick={async () => {
-                          setBusy(true);
-                          setPromoNote("");
-                          try {
-                            const code = promoInput.trim().toUpperCase();
-                            const promo = await validatePromo(code);
-                            setDraft((d) => ({ ...d, promo: code }));
-                            setValidatedPromo(promo);
-                            setPromoNote(
-                              `${promo.trial_days} hari trial; dikonfirmasi saat aktivasi.`,
-                            );
-                          } catch (err) {
-                            const response = (
-                              err as {
-                                response?: { data?: { error_code?: string; message?: string } };
-                              }
-                            ).response?.data;
-                            setPromoNote(
-                              response?.error_code === "REGISTRATION_PROMO_NOT_SUPPORTED"
-                                ? "SESIFY20 belum didukung untuk langganan."
-                                : response?.error_code === "REGISTRATION_PROMO_INVALID"
-                                  ? "Kode promo tidak valid."
-                                  : (response?.message ?? "Validasi promo gagal."),
-                            );
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        Terapkan
-                      </Button>
-                    </div>
-                    {promoNote ? (
-                      <p role="status" className="auth-description">
-                        {promoNote}
-                      </p>
-                    ) : null}
-                  </details>
-                  {promoFallback && (
-                    <div role="alert" className="auth-error">
-                      Promo tidak lagi tersedia. Trial default {promoFallback.trial_days} hari
-                      tersedia.
-                      <Button type="button" onClick={() => void acceptFallback()}>
-                        Lanjut dengan trial default
-                      </Button>
-                    </div>
-                  )}
-                  <label className="flex items-start gap-2.5 leading-relaxed">
-                    <input
-                      className="mt-1"
-                      type="checkbox"
-                      checked={agree}
-                      onChange={(e) => setAgree(e.target.checked)}
-                    />
-                    <span>
-                      Saya menyetujui{" "}
-                      <a
-                        href="https://sesify.id/terms"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="auth-link"
-                      >
-                        Syarat &amp; Ketentuan
-                      </a>{" "}
-                      serta{" "}
-                      <a
-                        href="https://sesify.id/privacy"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="auth-link"
-                      >
-                        Kebijakan Privasi
-                      </a>{" "}
-                      SESIFY.
-                    </span>
-                  </label>
-                  <TurnstileWidget onToken={setToken} resetKey={turnstileKey} />
-                  <Button
-                    type="submit"
-                    className="auth-primary"
-                    loading={busy}
-                    loadingLabel="Mengaktifkan workspace"
-                    disabled={
-                      !agree ||
-                      !validatedPromo ||
-                      promoInput.trim().toUpperCase() !== draft.promo ||
-                      !!promoFallback
-                    }
-                  >
-                    Aktifkan Workspace & Mulai Trial
-                  </Button>
-                  <button type="button" className="auth-back" onClick={() => goTo(3)}>
-                    ← Kembali ke Pilih Template
-                  </button>
-                </div>
-              </div>
-            </section>
-          ) : null}
-          {error ? (
-            <p role="alert" className="auth-error mt-4">
-              {error}
+            ) : null}
+            {TURNSTILE_ENABLED ? (
+              <TurnstileWidget key={turnstileKey} onToken={(t) => setToken(t)} />
+            ) : null}
+            <Button
+              type="submit"
+              className="auth-primary"
+              loading={busy}
+              loadingLabel="Mengirim OTP"
+            >
+              Kirim Kode Verifikasi →
+            </Button>
+            <p className="text-center text-[12.5px] text-inkSecondary dark:text-darkSecondary">
+              Sudah punya akun?{" "}
+              <Link
+                to="/login"
+                search={{ next: loginNext }}
+                className="font-semibold text-tealAccent hover:underline"
+              >
+                Masuk
+              </Link>
             </p>
-          ) : null}
-          {storageUnavailable ? (
-            <p role="status" className="auth-description text-center mt-4">
-              Draft hanya tersedia selama tab ini terbuka.
-            </p>
-          ) : null}
-        </form>
-      )}
-      <Dialog
-        open={!!preview}
-        onClose={() => setPreview(null)}
-        title={`Pratinjau ${preview?.title ?? "website"}`}
-        description="Konten contoh · booking aktif setelah setup selesai."
-        size="xl"
-      >
-        {preview ? (
-          <div className="auth-suite !min-h-0">
-            <PreviewFrame
-              template={preview}
-              businessName={draft.businessName}
-              vertical={draft.vertical}
-              color={preview.primary_color}
-              logo={draft.logo}
-              mobile={false}
-            />
-            <div className="flex justify-between items-center gap-3 mt-4">
-              <span className="auth-description">Pratinjau website bisnis Anda</span>
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setPreview(null)}>
-                  Tutup
-                </Button>
-                <Button
-                  onClick={() => {
-                    chooseTemplate(preview);
-                    setPreview(null);
-                  }}
+          </form>
+        ) : null}
+
+        {screen === "otp" ? (
+          <div className="auth-card">
+            <div className="mb-6">
+              <MailIconBadge />
+              <h1 className="text-[24px] font-extrabold tracking-[-0.025em]">Cek email Anda</h1>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-inkSecondary dark:text-darkSecondary">
+                Kami telah mengirim kode 6 digit ke{" "}
+                <strong className="text-inkPrimary dark:text-white">{email}</strong>.
+                <button
+                  type="button"
+                  onClick={resetEmail}
+                  className="ml-1 font-semibold text-tealDeep hover:underline dark:text-mint"
                 >
-                  Gunakan Template Ini
-                </Button>
+                  Ubah email
+                </button>
+              </p>
+            </div>
+            {error ? (
+              <div role="alert" className="auth-error mb-4">
+                {error}
               </div>
+            ) : null}
+            <form onSubmit={(e) => void verifyOtp(e)} className="space-y-5" noValidate>
+              <div>
+                <p className="mb-2 text-[12px] font-semibold">Kode Verifikasi 6 Digit</p>
+                <OtpInput value={otpCode} onChange={setOtpCode} disabled={busy} />
+              </div>
+              <Button
+                type="submit"
+                className="auth-primary"
+                loading={busy}
+                loadingLabel="Memverifikasi"
+              >
+                Verifikasi Kode →
+              </Button>
+            </form>
+            <div className="mt-5 flex items-center justify-between gap-2 border-t border-hairline pt-4 text-[12px] text-inkSecondary dark:border-darkHairline">
+              <span>Belum menerima email?</span>
+              {cooldown > 0 ? (
+                <span className="tabular-nums">
+                  Kirim ulang dalam{" "}
+                  <strong className="text-inkPrimary dark:text-white">{cooldown}</strong>d
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void sendOtpForEmail(email)}
+                  className="font-bold text-tealDeep hover:underline dark:text-mint"
+                >
+                  Kirim Ulang Kode
+                </button>
+              )}
             </div>
           </div>
         ) : null}
-      </Dialog>
+
+        {screen === "personal" ? (
+          <form onSubmit={nextFromPersonal} className="auth-card auth-stack">
+            <div>
+              <h1>Data pribadi pemilik</h1>
+              <p className="auth-description">
+                Email sudah terverifikasi. Lengkapi data akun Anda untuk melanjutkan.
+              </p>
+            </div>
+            <Field label="Email Terverifikasi" htmlFor="reg-email-locked">
+              <Input id="reg-email-locked" value={email} disabled readOnly />
+            </Field>
+            <Field label="Nama Lengkap" htmlFor="reg-name" required>
+              <Input
+                id="reg-name"
+                required
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Raka Pratama"
+              />
+            </Field>
+            <Field label="Nomor WhatsApp" htmlFor="reg-phone" required>
+              <div className="auth-phone">
+                <span>+62</span>
+                <Input
+                  id="reg-phone"
+                  required
+                  type="tel"
+                  autoComplete="tel-national"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/[^\d -]/g, ""))}
+                  placeholder="812-3456-7890"
+                />
+              </div>
+            </Field>
+            <PasswordField value={password} onChange={setPassword} label="Kata Sandi" />
+            <PasswordField
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              label="Konfirmasi Kata Sandi"
+              meter={false}
+            />
+            {error ? (
+              <p role="alert" className="auth-error">
+                {error}
+              </p>
+            ) : null}
+            <Button type="submit" className="auth-primary">
+              Lanjutkan ke Profil Perusahaan →
+            </Button>
+          </form>
+        ) : null}
+
+        {screen === "company" ? (
+          <form onSubmit={nextFromCompany} className="auth-card auth-stack">
+            <div>
+              <h1>Profil perusahaan</h1>
+              <p className="auth-description">
+                Atur identitas venue dan alamat website booking Anda.
+              </p>
+            </div>
+            <Field label="Nama Perusahaan / Venue" htmlFor="reg-company" required>
+              <Input
+                id="reg-company"
+                required
+                maxLength={160}
+                value={businessName}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setBusinessName(v);
+                  setSlugServerError(null);
+                  if (!slugEdited) setSlug(slugifyTenant(v));
+                }}
+                placeholder="Contoh: Padel Kuningan"
+              />
+            </Field>
+            <SubdomainField
+              slug={slug}
+              businessName={businessName}
+              slugEdited={slugEdited}
+              state={slugCheck}
+              serverError={slugServerError}
+              onChange={(raw) => {
+                setSlugServerError(null);
+                if (raw === "") {
+                  setSlug("");
+                  setSlugEdited(false);
+                } else {
+                  setSlug(raw.toLowerCase().replace(/\s+/g, "-"));
+                  setSlugEdited(true);
+                }
+              }}
+              onReset={() => {
+                setSlugServerError(null);
+                setSlugEdited(false);
+                setSlug(slugifyTenant(businessName));
+              }}
+              onUseSuggestion={(suggestion) => {
+                setSlugServerError(null);
+                setSlugEdited(true);
+                setSlug(suggestion);
+              }}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Kategori Bisnis">
+                <FilterDropdown
+                  fullWidth
+                  hideEmptyOption
+                  ariaLabel="Pilih kategori bisnis"
+                  placeholder="Pilih kategori"
+                  value={category}
+                  onChange={setCategory}
+                  options={BUSINESS_CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
+                />
+              </Field>
+              <Field label="Zona Waktu">
+                <FilterDropdown
+                  fullWidth
+                  hideEmptyOption
+                  ariaLabel="Pilih zona waktu"
+                  placeholder="Pilih zona waktu"
+                  value={timezone}
+                  onChange={setTimezone}
+                  options={TIMEZONES.map((z) => ({ value: z.value, label: z.label }))}
+                />
+              </Field>
+            </div>
+            {error ? (
+              <p role="alert" className="auth-error">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                className="auth-pill !py-3"
+                onClick={() => setScreen("personal")}
+              >
+                ← Kembali
+              </button>
+              <Button type="submit" className="auth-primary !w-auto">
+                Pilih Template Website →
+              </Button>
+            </div>
+          </form>
+        ) : null}
+
+        {screen === "template" ? (
+          <RegisterTemplateStep
+            businessName={businessName}
+            category={category}
+            vertical={vertical}
+            items={items}
+            selectedId={selectedTemplate?.id ?? ""}
+            isPending={templates.isPending}
+            isError={templates.isError}
+            busy={busy}
+            error={error}
+            onRetry={() => void templates.refetch()}
+            onSelect={setTemplateId}
+            onBack={() => setScreen("company")}
+            onSubmit={() => void completeRegistration()}
+          />
+        ) : null}
+      </div>
     </AuthFlow>
   );
 }

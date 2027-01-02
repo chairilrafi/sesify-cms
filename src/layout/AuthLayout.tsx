@@ -38,32 +38,36 @@ export function AuthFlow({
   step = 1,
   onStep,
   width = 490,
+  center = false,
 }: {
   children: React.ReactNode;
-  steps: string[];
+  steps?: string[];
   step?: number;
   onStep?: (n: number) => void;
   width?: number;
+  center?: boolean;
 }) {
   return (
     <div className="auth-suite auth-flow">
       <div className="auth-atmosphere" aria-hidden="true" />
       <header className="auth-header">
         <AuthBrand />
-        <nav className="auth-stepper" aria-label="Tahapan">
-          {steps.map((label, i) => (
-            <button
-              type="button"
-              key={label}
-              disabled={!onStep || i + 1 >= step}
-              aria-current={i + 1 === step ? "step" : undefined}
-              onClick={() => onStep?.(i + 1)}
-            >
-              <b>{i + 1 < step ? "✓" : String(i + 1).padStart(2, "0")}</b>
-              {label}
-            </button>
-          ))}
-        </nav>
+        {steps?.length ? (
+          <nav className="auth-stepper" aria-label="Tahapan">
+            {steps.map((label, i) => (
+              <button
+                type="button"
+                key={label}
+                disabled={!onStep || i + 1 >= step}
+                aria-current={i + 1 === step ? "step" : undefined}
+                onClick={() => onStep?.(i + 1)}
+              >
+                <b>{i + 1 < step ? "✓" : String(i + 1).padStart(2, "0")}</b>
+                {label}
+              </button>
+            ))}
+          </nav>
+        ) : null}
         <div className="flex items-center gap-2">
           <Link to="/login" className="auth-pill">
             Masuk
@@ -71,14 +75,22 @@ export function AuthFlow({
           <AuthThemeToggle />
         </div>
       </header>
-      <div className="auth-mobile-step">
-        {String(step).padStart(2, "0")} · {steps[step - 1]}
-        <span>
-          {step} / {steps.length}
-        </span>
-        <progress value={step} max={steps.length} />
-      </div>
-      <main className="auth-main" style={{ maxWidth: width }}>
+      {steps?.length ? (
+        <div className="auth-mobile-step">
+          {String(step).padStart(2, "0")} · {steps[step - 1]}
+          <span>
+            {step} / {steps.length}
+          </span>
+          <progress value={step} max={steps.length} />
+        </div>
+      ) : null}
+      <main
+        className="auth-main"
+        style={{
+          maxWidth: width,
+          ...(center ? { display: "flex", flexDirection: "column", justifyContent: "center" } : {}),
+        }}
+      >
         {children}
       </main>
       <AuthFooter />
@@ -119,5 +131,5 @@ export function AuthLayout({ children }: { children?: React.ReactNode }) {
   );
 }
 export function AuthCard({ children }: { children: React.ReactNode }) {
-  return <div className="w-full">{children}</div>;
+  return <div className="auth-screen-enter w-full">{children}</div>;
 }

@@ -5,7 +5,7 @@ import { resetAuthSnapshot, setAuthSnapshot } from "@/lib/auth-snapshot";
 
 export type Role = "superadmin" | "owner" | "staff";
 
-export type TenantStatus = "trial" | "active" | "suspended";
+export type TenantStatus = "trial" | "pending_payment" | "active" | "suspended";
 
 export interface AuthUser {
   id: string;
@@ -70,6 +70,7 @@ interface AuthContextValue {
   resendVerification: (email: string) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;
+  acceptTokens: (tokens: { access_token: string; refresh_token: string }) => Promise<void>;
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
@@ -325,6 +326,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await publicApi.post("/api/public/v1/auth/resend-verification", { email });
   }, []);
 
+  const acceptTokens = React.useCallback(
+    async (tokens: { access_token: string; refresh_token: string }) => {
+      setPendingTwoFactor(null);
+      setTokens(tokens.access_token, tokens.refresh_token ?? "");
+      await refreshMe();
+    },
+    [refreshMe],
+  );
+
   const value = React.useMemo(
     () => ({
       user,
@@ -340,6 +350,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       resendVerification,
       logout,
       refreshMe,
+      acceptTokens,
     }),
     [
       user,
@@ -354,6 +365,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       resendVerification,
       logout,
       refreshMe,
+      acceptTokens,
     ],
   );
 

@@ -1,8 +1,9 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import * as React from "react";
 import { AuthCard } from "@/layout/AuthLayout";
 import { setRememberSession } from "@/lib/api";
 import { homeForRole, useAuth } from "@/lib/auth";
+import { consumePostAuthNext, sanitizeInternalPath, savePostAuthNext } from "@/lib/post-auth";
 import { Button } from "@/shared/Button";
 import { GOOGLE_ENABLED, GoogleButton } from "@/shared/GoogleButton";
 import { Field, Input } from "@/shared/Input";
@@ -12,7 +13,9 @@ import { TurnstileWidget } from "@/shared/TurnstileWidget";
 export default function LoginPage() {
   const { login, loginWithGoogle, resendVerification, pendingTwoFactor, user } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = React.useState("");
+  const search = useSearch({ strict: false }) as { next?: string; email?: string };
+  const safeNext = sanitizeInternalPath(search.next);
+  const [email, setEmail] = React.useState(search.email ?? "");
   const [password, setPassword] = React.useState("");
   const [remember, setRemember] = React.useState(true);
   const [showPassword, setShowPassword] = React.useState(false);
@@ -24,8 +27,29 @@ export default function LoginPage() {
   const [resendNote, setResendNote] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (user) void navigate({ to: homeForRole(user.role), replace: true });
-  }, [user, navigate]);
+    if (!user) return;
+    if (user.role === "owner" || user.role === "superadmin") {
+      const targetPath = safeNext ?? consumePostAuthNext();
+      if (
+        targetPath &&
+        (user.tenant_status !== "pending_payment" || targetPath.startsWith("/billing/portal"))
+      ) {
+        if (safeNext) savePostAuthNext(null);
+        const target = new URL(targetPath, window.location.origin);
+        void navigate({
+          to: target.pathname as never,
+          search: Object.fromEntries(target.searchParams.entries()) as never,
+          replace: true,
+        });
+        return;
+      }
+      if (user.role === "owner" && user.tenant_status === "pending_payment") {
+        void navigate({ to: "/billing/portal", replace: true });
+        return;
+      }
+    }
+    void navigate({ to: homeForRole(user.role), replace: true });
+  }, [user, safeNext, navigate]);
   React.useEffect(() => {
     if (pendingTwoFactor) void navigate({ to: "/two-factor", replace: true });
   }, [pendingTwoFactor, navigate]);
@@ -83,7 +107,10 @@ export default function LoginPage() {
           const email = decodeGoogleEmail(credential);
           void navigate({
             to: "/register",
-            search: email ? { email } : {},
+            search: {
+              ...(email ? { email } : {}),
+              ...(safeNext ? { next: safeNext } : {}),
+            },
             replace: true,
           });
           return;
@@ -93,7 +120,7 @@ export default function LoginPage() {
         setBusy(false);
       }
     },
-    [loginWithGoogle, navigate, remember],
+    [loginWithGoogle, navigate, remember, safeNext],
   );
 
   const handleGoogleError = React.useCallback((message: string) => setError(message), []);
@@ -243,7 +270,11 @@ export default function LoginPage() {
 
       <p className="mt-5 border-t border-hairline pt-4 text-center text-[12.5px] text-inkSecondary dark:text-darkSecondary">
         Belum punya workspace?{" "}
-        <Link to="/register" search={{}} className="text-tealAccent font-semibold hover:underline">
+        <Link
+          to="/register"
+          search={safeNext ? { next: safeNext } : {}}
+          className="text-tealAccent font-semibold hover:underline"
+        >
           Daftar Sekarang →
         </Link>
       </p>

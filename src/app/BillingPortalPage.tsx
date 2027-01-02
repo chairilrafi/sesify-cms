@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import * as React from "react";
 import { BillingCheckoutView } from "@/features/billing-portal/BillingCheckoutView";
 import {
@@ -33,6 +33,7 @@ import {
   type SubscriptionOrder,
   uploadSubscriptionProof,
 } from "@/features/subscription/service";
+import { useAuth } from "@/lib/auth";
 import { ConfirmDialog } from "@/shared/Dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/shared/States";
 import { useToast } from "@/shared/Toast";
@@ -153,6 +154,12 @@ function resultFor(
 
 export default function BillingPortalPage() {
   const navigate = useNavigate();
+  const { user, refreshMe, logout } = useAuth();
+  const wasPendingPaymentRef = React.useRef(user?.tenant_status === "pending_payment");
+  if (user?.tenant_status === "pending_payment") {
+    wasPendingPaymentRef.current = true;
+  }
+  const search = useSearch({ strict: false }) as { plan?: string; cycle?: BillingCycle };
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const plansQuery = useQuery({ queryKey: ["public-plans"], queryFn: listPublicPlans });
@@ -180,6 +187,7 @@ export default function BillingPortalPage() {
   const [attempt, dispatch] = React.useReducer(billingAttemptReducer, initialBillingAttempt);
   const locked = React.useRef(false);
   const promoRevision = React.useRef(0);
+  const appliedUrlPlan = React.useRef(false);
   const billing = billingQuery.data;
   const plans = React.useMemo(
     () => (plansQuery.data ?? []).filter((p) => p.is_active),
@@ -229,6 +237,7 @@ export default function BillingPortalPage() {
       setAutoBackSec(null);
       return;
     }
+    void refreshMe();
     setAutoBackSec(3);
     let left = 3;
     const timer = window.setInterval(() => {
@@ -236,13 +245,16 @@ export default function BillingPortalPage() {
       if (left <= 0) {
         window.clearInterval(timer);
         writeLastOrderId(null);
-        void navigate({ to: "/billing", replace: true });
+        void navigate({
+          to: wasPendingPaymentRef.current ? "/onboarding" : "/billing",
+          replace: true,
+        });
       } else {
         setAutoBackSec(left);
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isPaid, navigate]);
+  }, [isPaid, navigate, refreshMe]);
 
   useBillingPortalReturn({
     active: shouldPoll,
@@ -289,6 +301,45 @@ export default function BillingPortalPage() {
   }, [billing, plans, plansQuery.isSuccess, attempt.phase, navigate]);
 
   const existingPending = billing?.orders.find((item) => item.status === "pending") ?? null;
+
+  // Deep-link from landing pricing (/billing/portal?plan=pro&cycle=annual).
+  React.useEffect(() => {
+    if (appliedUrlPlan.current || !billing || !plansQuery.isSuccess || attempt.phase !== "idle") {
+      return;
+    }
+    const urlPlanCode = search.plan?.trim().toLowerCase();
+    if (!urlPlanCode) {
+      appliedUrlPlan.current = true;
+      return;
+    }
+    const urlCycle: BillingCycle = search.cycle === "annual" ? "annual" : "monthly";
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("tripay_reference") || params.has("tripay_merchant_ref") || existingPending) {
+      appliedUrlPlan.current = true;
+      setCycle(urlCycle);
+      return;
+    }
+    const target = plans.find((p) => p.code.toLowerCase() === urlPlanCode && !p.is_custom);
+    appliedUrlPlan.current = true;
+    if (!target) return;
+    const change = classifyPlanChange(billing.active_subscription ?? null, target);
+    if (change === "downgrade") {
+      setCycle(urlCycle);
+      return;
+    }
+    setCycle(urlCycle);
+    setSelectedPlan(target);
+    setMethod(billing.gateway_available ? "gateway" : "manual");
+    setStep(2);
+  }, [
+    billing,
+    existingPending,
+    plans,
+    plansQuery.isSuccess,
+    attempt.phase,
+    search.plan,
+    search.cycle,
+  ]);
 
   const clearPromo = React.useCallback(() => {
     promoRevision.current += 1;
@@ -621,97 +672,120 @@ export default function BillingPortalPage() {
     <div className="flex min-h-screen flex-col bg-canvas text-inkPrimary dark:bg-darkCanvas dark:text-darkInk">
       <BillingPortalHeader
         name={settingsQuery.data?.name}
-        onBack={() => void navigate({ to: "/billing" })}
+        backLabel={billing.tenant.status === "pending_payment" ? "Ganti akun" : "Kembali"}
+        onBack={() => {
+          if (billing.tenant.status === "pending_payment") {
+            logout();
+            void navigate({ to: "/login", replace: true });
+            return;
+          }
+          void navigate({ to: "/billing" });
+        }}
       />
       {step === 1 && plans.length === 0 && (
         <EmptyState title="Paket belum tersedia" hint="Silakan periksa kembali nanti." />
       )}
       {step === 1 && plans.length > 0 && (
-        <BillingPlanViews
-          plans={plans}
-          billing={billing}
-          cycle={cycle}
-          onCycle={changeCycle}
-          onSelect={selectPlan}
-          pendingOrder={existingPending}
-          cancellingPending={cancelling}
-          onResumePending={(order) => {
-            setSelectedPlan(plans.find((item) => item.code === order.plan_code) ?? null);
-            setCycle(order.billing_cycle);
-            setMethod(order.payment_method);
-            dispatch({ type: "creating" });
-            dispatch({ type: "created", order });
-            setStep(3);
-          }}
-          onCancelPending={(order) => setCancelTarget(order)}
-        />
+        <div key="step-1" className="auth-screen-enter">
+          <BillingPlanViews
+            plans={plans}
+            billing={billing}
+            cycle={cycle}
+            onCycle={changeCycle}
+            onSelect={selectPlan}
+            pendingOrder={existingPending}
+            cancellingPending={cancelling}
+            onResumePending={(order) => {
+              setSelectedPlan(plans.find((item) => item.code === order.plan_code) ?? null);
+              setCycle(order.billing_cycle);
+              setMethod(order.payment_method);
+              dispatch({ type: "creating" });
+              dispatch({ type: "created", order });
+              setStep(3);
+            }}
+            onCancelPending={(order) => setCancelTarget(order)}
+          />
+        </div>
       )}
       {step === 2 && selectedPlan && (
-        <BillingCheckoutView
-          plan={selectedPlan}
-          cycle={cycle}
-          setCycle={changeCycle}
-          method={method}
-          setMethod={setMethod}
-          gatewayAvailable={billing.gateway_available}
-          gatewayReason={billing.gateway_unavailable_reason}
-          manual={billing.manual_instructions}
-          promoInput={promoInput}
-          setPromoInput={changePromo}
-          promoApplied={attempt.order?.promo_code ?? promo?.code ?? ""}
-          promoDiscount={attempt.order?.discount_amount ?? promo?.discount ?? 0}
-          prorationCredit={prorationCredit}
-          prorationNote={prorationNote}
-          applyPromo={() => void applyPromo()}
-          proofFile={proofFile}
-          setProofFile={setProofFile}
-          submitting={submitting}
-          canSubmit={canSubmit}
-          unit={unit}
-          total={total}
-          lockedOrder={Boolean(attempt.order)}
-          changeLabel={
-            changeKind === "upgrade"
-              ? "Upgrade ke"
-              : changeKind === "renewal"
-                ? "Perpanjang"
-                : undefined
-          }
-          timingLabel={
-            changeKind === "upgrade"
-              ? "Aktif segera setelah pembayaran berhasil — sisa hari paket lama memotong tagihan."
-              : changeKind === "renewal"
-                ? "Periode baru disambung setelah masa aktif saat ini berakhir."
-                : undefined
-          }
-          onSubmit={() => void submit()}
-          onBack={() => (attempt.order ? setStep(3) : setStep(1))}
-        />
+        <div key="step-2" className="auth-screen-enter">
+          <BillingCheckoutView
+            plan={selectedPlan}
+            cycle={cycle}
+            setCycle={changeCycle}
+            method={method}
+            setMethod={setMethod}
+            gatewayAvailable={billing.gateway_available}
+            gatewayReason={billing.gateway_unavailable_reason}
+            manual={billing.manual_instructions}
+            promoInput={promoInput}
+            setPromoInput={changePromo}
+            promoApplied={attempt.order?.promo_code ?? promo?.code ?? ""}
+            promoDiscount={attempt.order?.discount_amount ?? promo?.discount ?? 0}
+            prorationCredit={prorationCredit}
+            prorationNote={prorationNote}
+            applyPromo={() => void applyPromo()}
+            proofFile={proofFile}
+            setProofFile={setProofFile}
+            submitting={submitting}
+            canSubmit={canSubmit}
+            unit={unit}
+            total={total}
+            lockedOrder={Boolean(attempt.order)}
+            changeLabel={
+              changeKind === "upgrade"
+                ? "Upgrade ke"
+                : changeKind === "renewal"
+                  ? "Perpanjang"
+                  : undefined
+            }
+            timingLabel={
+              changeKind === "upgrade"
+                ? "Aktif segera setelah pembayaran berhasil — sisa hari paket lama memotong tagihan."
+                : changeKind === "renewal"
+                  ? "Periode baru disambung setelah masa aktif saat ini berakhir."
+                  : undefined
+            }
+            onSubmit={() => void submit()}
+            onBack={() => {
+              if (attempt.order) {
+                setStep(3);
+                return;
+              }
+              setStep(1);
+              if (search.plan || search.cycle) {
+                void navigate({ to: "/billing/portal", search: {}, replace: true });
+              }
+            }}
+          />
+        </div>
       )}
       {step === 3 && (
-        <BillingResultView
-          kind={status.kind}
-          title={redirecting ? "Mengalihkan ke Pembayaran" : status.title}
-          description={
-            message ||
-            (state === "pending_gateway"
-              ? "Menunggu konfirmasi pembayaran otomatis. Halaman ini memperbarui status secara berkala."
-              : state === "active" && autoBackSec !== null
-                ? `${status.description} Kembali otomatis dalam ${autoBackSec} detik…`
-                : status.description)
-          }
-          rows={rows}
-          primaryAction={primary}
-          secondaryAction={
-            secondary ??
-            (attempt.order && attempt.order.status === "pending"
-              ? {
-                  label: "Batalkan order ini",
-                  onClick: () => setCancelTarget(attempt.order),
-                }
-              : undefined)
-          }
-        />
+        <div key="step-3" className="auth-screen-enter">
+          <BillingResultView
+            kind={status.kind}
+            title={redirecting ? "Mengalihkan ke Pembayaran" : status.title}
+            description={
+              message ||
+              (state === "pending_gateway"
+                ? "Menunggu konfirmasi pembayaran otomatis. Halaman ini memperbarui status secara berkala."
+                : state === "active" && autoBackSec !== null
+                  ? `${status.description} Kembali otomatis dalam ${autoBackSec} detik…`
+                  : status.description)
+            }
+            rows={rows}
+            primaryAction={primary}
+            secondaryAction={
+              secondary ??
+              (attempt.order && attempt.order.status === "pending"
+                ? {
+                    label: "Batalkan order ini",
+                    onClick: () => setCancelTarget(attempt.order),
+                  }
+                : undefined)
+            }
+          />
+        </div>
       )}
       <ConfirmDialog
         open={Boolean(cancelTarget)}
